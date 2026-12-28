@@ -40,6 +40,12 @@ const cookieLine = (response: Response) => response.headers['set-cookie']?.[0] ?
 /** What a browser would send back: the name and value, without the settings. */
 const cookieOf = (response: Response) => cookieLine(response).split(';')[0]!;
 
+/** The real session ID with a made-up secret: what someone who learned the ID could send. */
+const forgedCookie = (response: Response) => {
+  const id = cookieOf(response).split('=')[1]!.split('.')[0]!;
+  return `refresh_token=${id}.${randomBytes(32).toString('base64url')}`;
+};
+
 const refresh = (cookie = '') =>
   request(app).post('/api/v1/auth/refresh').set('cookie', cookie);
 const logout = (cookie = '') =>
@@ -52,7 +58,7 @@ const me = (response: Response) =>
 describe('the refresh cookie', () => {
   it('is hidden from scripts, other sites and other addresses', () => {
     const line = cookieLine(registered);
-    expect(line).toMatch(/^refresh_token=[0-9a-f]{24}\.[\w-]{43}; Path=\/api\/v1\/auth;/);
+    expect(line).toMatch(/^refresh_token=[0-9a-f]{32}\.[\w-]{43}; Path=\/api\/v1\/auth;/);
     expect(line).toContain('HttpOnly');
     expect(line).toContain('SameSite=Strict');
     expect(line).not.toContain('Secure');
@@ -80,6 +86,18 @@ describe('the refresh cookie', () => {
   });
 });
 
+describe('session IDs', () => {
+  it('are random, so one ID says nothing about another', async () => {
+    await request(app).post('/api/v1/auth/login').send(ada).expect(200);
+    const ids = (await sessions().find().toArray()).map(({ _id }) => String(_id));
+
+    expect(ids).toHaveLength(2);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{32}$/); // 128 bits.
+    // MongoDB's own IDs start with the time, so two in a row begin the same way.
+    expect(ids[0]!.slice(0, 8)).not.toBe(ids[1]!.slice(0, 8));
+  });
+});
+
 describe('POST /api/v1/auth/refresh', () => {
   it('gives a new access token and a new cookie', async () => {
     const renewed = await refresh(cookieOf(registered)).expect(200);
@@ -88,6 +106,11 @@ describe('POST /api/v1/auth/refresh', () => {
     expect(cookieOf(renewed)).not.toBe(cookieOf(registered));
     await me(renewed).expect(200);
     await refresh(cookieOf(renewed)).expect(200); // The new cookie works too.
+  });
+
+  it('never gives a login to a forged token', async () => {
+    const response = await refresh(forgedCookie(registered)).expect(401);
+    expect(response.body.accessToken).toBeUndefined();
   });
 
   it('never extends the 7 days', async () => {
@@ -135,6 +158,8 @@ describe('POST /api/v1/auth/refresh', () => {
   it.each([
     ['no cookie', ''],
     ['a cookie that makes no sense', 'refresh_token=hello'],
+    ['a guessed session', `refresh_token=${'a'.repeat(32)}.${'b'.repeat(43)}`],
+    ['an ID in the old format', `refresh_token=${'a'.repeat(24)}.${'b'.repeat(43)}`],
   ])('refuses %s', async (_name, cookie) => {
     await refresh(cookie).expect(401);
     await me(registered).expect(200); // Nobody else's session is affected.
@@ -158,6 +183,12 @@ describe('POST /api/v1/auth/logout', () => {
     const phone = await request(app).post('/api/v1/auth/login').send(ada).expect(200);
     await logout(cookieOf(registered)).expect(204);
     await me(phone).expect(200);
+  });
+
+  it('does not end the session for a forged token', async () => {
+    await logout(forgedCookie(registered)).expect(204); // Gives no hint that it failed.
+    await me(registered).expect(200);
+    await refresh(cookieOf(registered)).expect(200);
   });
 
   it('succeeds without a cookie', async () => {

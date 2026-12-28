@@ -1,7 +1,7 @@
 import { ObjectId, type Db } from 'mongodb';
 
 interface SessionDocument {
-  _id: ObjectId;
+  _id: string; // Our own random ID, not MongoDB's. See createSessionId.
   userId: ObjectId;
   refreshTokenHash: string;
   createdAt: Date;
@@ -19,7 +19,6 @@ export interface NewSession extends StoredSession {
 }
 
 export interface SessionsRepository {
-  newId: () => string;
   create: (session: NewSession) => Promise<void>;
   /** Returns undefined if the session is over or `oldHash` is not its current token. */
   replaceToken: (
@@ -28,6 +27,9 @@ export interface SessionsRepository {
     newHash: string,
   ) => Promise<StoredSession | undefined>;
   isActive: (id: string, userId: string) => Promise<boolean>;
+  /** Ends the session only if this is its current token. */
+  endByToken: (id: string, refreshTokenHash: string) => Promise<void>;
+  /** Ends the session without asking for proof. Only for a token that was reused. */
   end: (id: string) => Promise<void>;
 }
 
@@ -51,12 +53,10 @@ export function createSessionsRepository(db: Db): SessionsRepository {
   const notExpired = () => ({ expiresAt: { $gt: new Date() } });
 
   return {
-    newId: () => new ObjectId().toHexString(),
-
     create: async ({ id, userId, refreshTokenHash, expiresAt }) => {
       await ensureCleanup();
       await sessions.insertOne({
-        _id: new ObjectId(id),
+        _id: id,
         userId: new ObjectId(userId),
         refreshTokenHash,
         createdAt: new Date(),
@@ -68,7 +68,7 @@ export function createSessionsRepository(db: Db): SessionsRepository {
       // Checking and replacing is one step. If two requests bring the same token at the
       // same moment, MongoDB lets only one of them through.
       const session = await sessions.findOneAndUpdate(
-        { _id: new ObjectId(id), refreshTokenHash: oldHash, ...notExpired() },
+        { _id: id, refreshTokenHash: oldHash, ...notExpired() },
         { $set: { refreshTokenHash: newHash } },
       );
       return session
@@ -77,16 +77,20 @@ export function createSessionsRepository(db: Db): SessionsRepository {
     },
 
     isActive: async (id, userId) => {
-      if (!ObjectId.isValid(id) || !ObjectId.isValid(userId)) return false;
+      if (!ObjectId.isValid(userId)) return false;
       const session = await sessions.findOne(
-        { _id: new ObjectId(id), userId: new ObjectId(userId), ...notExpired() },
+        { _id: id, userId: new ObjectId(userId), ...notExpired() },
         { projection: { _id: 1 } },
       );
       return session !== null;
     },
 
+    endByToken: async (id, refreshTokenHash) => {
+      await sessions.deleteOne({ _id: id, refreshTokenHash });
+    },
+
     end: async (id) => {
-      await sessions.deleteOne({ _id: new ObjectId(id) });
+      await sessions.deleteOne({ _id: id });
     },
   };
 }

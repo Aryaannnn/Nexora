@@ -3,7 +3,12 @@ import type { Credentials, Session, User } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
 import type { AccessTokens } from './access-token.js';
 import { hashPassword, verifyPassword } from './password.js';
-import { createRefreshToken, hashRefreshToken, sessionIdOf } from './refresh-token.js';
+import {
+  createRefreshToken,
+  createSessionId,
+  hashRefreshToken,
+  sessionIdOf,
+} from './refresh-token.js';
 import type { SessionsRepository } from './sessions.repository.js';
 import type { StoredUser, UsersRepository } from './users.repository.js';
 
@@ -36,7 +41,7 @@ export function createAuthService(
   let decoyHash: Promise<string> | undefined;
 
   async function startSession(user: StoredUser): Promise<Login> {
-    const id = sessions.newId();
+    const id = createSessionId();
     const refreshToken = createRefreshToken(id);
     // Counted from the login and never extended, so a stolen session cannot live on.
     const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY_MS);
@@ -110,7 +115,10 @@ export function createAuthService(
 
     logout: async (refreshToken) => {
       const id = sessionIdOf(refreshToken);
-      if (id) await sessions.end(id);
+      // The ID alone proves nothing. Only the holder of the token may end the session.
+      if (refreshToken && id) {
+        await sessions.endByToken(id, hashRefreshToken(refreshToken));
+      }
     },
 
     authenticate: async (accessToken) => {
