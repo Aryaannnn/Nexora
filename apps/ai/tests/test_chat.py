@@ -16,12 +16,13 @@ from fastapi.testclient import TestClient
 
 from app.core.instructions import INSTRUCTIONS
 from app.core.ollama import OllamaClient
-from tests.helpers import SECRET, ChatAnswer, build_app, fake_ollama, piece, says
+from tests.helpers import PASS, SECRET, ChatAnswer, build_app, fake_ollama, piece, says
 
 OUR_API = {"authorization": f"Bearer {SECRET}"}
 QUESTION = {
     "messages": [{"role": "user", "content": "What is your name?"}],
     "timeZone": "Europe/Paris",
+    "taskPass": PASS,
 }
 
 

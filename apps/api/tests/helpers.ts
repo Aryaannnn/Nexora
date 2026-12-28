@@ -2,6 +2,8 @@ import { createApp } from '../src/app.js';
 import type { AuthService } from '../src/modules/auth/auth.service.js';
 import type { ChatService } from '../src/modules/chat/chat.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
+import type { TaskTools } from '../src/modules/tasks/task-tools.js';
+import type { TasksService } from '../src/modules/tasks/tasks.service.js';
 import { createLogger } from '../src/shared/logger.js';
 
 export const silentLogger = createLogger('silent');
@@ -55,6 +57,21 @@ export const noChat: ChatService = {
   stopAll: async () => {},
 };
 
+/** For tests that are not about tasks. */
+export const noTasks: TasksService = {
+  list: notAvailable,
+  add: notAvailable,
+  change: notAvailable,
+  delete: notAvailable,
+};
+/** An answer gets a pass, but nothing can be done with it. */
+export const noTaskTools: TaskTools = {
+  open: async () => ({ pass: 'the-pass', changes: new Map(), close: async () => {} }),
+  list: notAvailable,
+  add: notAvailable,
+  complete: notAvailable,
+};
+
 export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {}) {
   return createApp({
     logger: silentLogger,
@@ -62,6 +79,8 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     aiService: up('ai-service'),
     auth: noAccounts,
     chat: noChat,
+    tasks: noTasks,
+    taskTools: noTaskTools,
     secureCookies: false,
     ...overrides,
   });

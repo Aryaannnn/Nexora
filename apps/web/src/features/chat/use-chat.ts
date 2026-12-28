@@ -17,6 +17,7 @@ import {
 import { apiGet, apiSend, apiStream } from '../../shared/api-client';
 import { ApiRequestError } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
+import { tasksKey } from '../tasks/use-tasks';
 import type { NewMessage } from './new-message';
 import { browserTimeZone } from './time-zone';
 
@@ -64,6 +65,7 @@ function useKeys() {
     list: ['conversations', userId],
     chat: (id: string | undefined) => ['chat', userId, id],
     live: (id: string) => ['live', userId, id],
+    tasks: tasksKey(userId),
   };
 }
 
@@ -141,6 +143,10 @@ export function useSendMessage() {
               // The same ID again means that a tool has ended.
               tools = [...tools.filter(({ id }) => id !== event.tool.id), event.tool];
               setLive({ hasStarted: true, text, tools });
+              // The Tasks page loads the list again, so nobody has to.
+              if (event.tool.change) {
+                void client.invalidateQueries({ queryKey: keys.tasks });
+              }
               break;
             case 'done':
               return;
@@ -157,6 +163,8 @@ export function useSendMessage() {
     // After a failure too: the server has probably saved the question.
     onSettled: async (_answer, _error, { chatId }) => {
       void client.invalidateQueries({ queryKey: keys.list });
+      // After Stop, a change may have been saved that this page never heard of.
+      void client.invalidateQueries({ queryKey: keys.tasks });
       await client.invalidateQueries({ queryKey: keys.chat(chatId) });
       client.removeQueries({ queryKey: keys.live(chatId) });
     },

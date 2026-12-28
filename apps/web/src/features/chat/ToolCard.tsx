@@ -1,39 +1,91 @@
 import type { ToolUse } from '@assistant/contracts';
-import { Calculator, Clock, CloudSun, type LucideIcon } from 'lucide-react';
+import {
+  Calculator,
+  CircleCheck,
+  Clock,
+  CloudSun,
+  ListPlus,
+  ListTodo,
+  type LucideIcon,
+} from 'lucide-react';
+import { Link } from 'react-router';
 import { LINK } from '../../components/controls';
+import { filterFor, toDay, writeDay } from '../tasks/days';
+import { PRIORITIES } from '../tasks/priorities';
 
 const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   calculate: { title: 'Calculator', icon: Calculator },
   current_time: { title: 'Date and time', icon: Clock },
   weather: { title: 'Weather', icon: CloudSun },
+  list_tasks: { title: 'Your tasks', icon: ListTodo },
+  add_task: { title: 'Add a task', icon: ListPlus },
+  complete_task: { title: 'Complete a task', icon: CircleCheck },
 };
 const STATUS: Record<ToolUse['status'], { text: string; colour: string }> = {
   running: { text: 'Running…', colour: 'text-cyan' },
   done: { text: 'Done', colour: 'text-good' },
   failed: { text: 'Failed', colour: 'text-bad' },
 };
+type Change = NonNullable<ToolUse['change']>;
+const CHANGES: Record<Change['kind'], { text: string; colour: string }> = {
+  added: { text: 'Added', colour: 'text-good' },
+  'already-added': { text: 'Already added', colour: 'text-soft' },
+  updated: { text: 'Updated', colour: 'text-good' },
+  completed: { text: 'Completed', colour: 'text-good' },
+  'already-completed': { text: 'Already completed', colour: 'text-soft' },
+};
+const NO_CHANGE = { text: 'Nothing changed', colour: 'text-warn' };
+const READ = { text: 'Read', colour: 'text-good' }; // "Done" could mean the tasks.
 
 /** Shows that Nexora used a tool, what the tool was given, and how it went. */
 export function ToolCard({ tool }: { tool: ToolUse }) {
-  const { title, icon: Icon } = TOOLS[tool.name];
-  const status = STATUS[tool.status];
+  const { name, input, status, change } = tool;
+  const { title, icon: Icon } = TOOLS[name];
+  const isChanging = name === 'add_task' || name === 'complete_task';
+  const noChange = isChanging ? NO_CHANGE : name === 'list_tasks' ? READ : undefined;
+  const result = change
+    ? CHANGES[change.kind]
+    : ((status === 'done' ? noChange : undefined) ?? STATUS[status]);
+
   return (
     <div className="w-fit max-w-full rounded-2xl border border-line bg-white/4 px-4 py-2.5 text-sm">
       <div className="flex items-center gap-3">
         <Icon
-          className={`size-4 shrink-0 ${status.colour} ${tool.status === 'running' ? 'motion-safe:animate-pulse' : ''}`}
+          className={`size-4 shrink-0 ${result.colour} ${status === 'running' ? 'motion-safe:animate-pulse' : ''}`}
           aria-hidden="true"
         />
-        <span className="font-medium">{title}</span>
         {/* Plain text, because the model chose these words. */}
-        <span className="min-w-0 truncate text-soft" title={tool.input}>
-          {tool.input}
-        </span>
-        <span role="status" className={`ml-auto ${status.colour}`}>
-          {status.text}
+        {change ? (
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+            {change.task.title}
+          </span>
+        ) : (
+          <>
+            <span className="shrink-0 font-medium">{title}</span>
+            <span className="min-w-0 truncate text-soft" title={input}>
+              {input}
+            </span>
+          </>
+        )}
+        <span role="status" className={`ml-auto shrink-0 ${result.colour}`}>
+          {result.text}
         </span>
       </div>
-      {tool.name === 'weather' && (
+      {change && (
+        <p className="mt-0.5 pl-7 text-soft">
+          {change.task.due ? writeDay(change.task.due) : 'No date'},{' '}
+          {PRIORITIES[change.task.priority].toLowerCase()} priority
+        </p>
+      )}
+      {(isChanging || name === 'list_tasks') && status !== 'running' && (
+        <Link
+          to={`/tasks?show=${change ? placeOf(change) : 'today'}`}
+          className={`mt-1 ml-7 inline-block ${LINK} underline`}
+        >
+          Open Tasks
+        </Link>
+      )}
+      {name === 'weather' && (
         <a
           href="https://open-meteo.com/"
           target="_blank"
@@ -46,3 +98,7 @@ export function ToolCard({ tool }: { tool: ToolUse }) {
     </div>
   );
 }
+
+/** The part of the Tasks page where the task was put. */
+const placeOf = ({ kind, task }: Change) =>
+  filterFor({ due: task.due, isDone: kind.endsWith('completed') }, toDay(new Date()));

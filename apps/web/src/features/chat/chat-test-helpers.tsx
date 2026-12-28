@@ -4,6 +4,7 @@ import type {
   Message,
   SendMessage,
   Session,
+  Task,
   ToolUse,
 } from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -67,6 +68,7 @@ export function remoteControlledAi() {
 export function createServer() {
   const chats: StoredChat[] = [];
   const sent: SendMessage[] = [];
+  const tasks: Task[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
   const state = {
     isOffline: false,
@@ -153,6 +155,20 @@ export function createServer() {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const [, id, part, messageId, change] = address.replace('/api/v1/', '').split('/');
 
+    if (address.startsWith('/api/v1/tasks')) {
+      const task = tasks.find((one) => one.id === id);
+      if (method === 'GET') return Response.json(tasks);
+      if (method === 'POST') {
+        const added: Task = { id: `task-${tasks.length + 1}`, isDone: false, ...body };
+        tasks.push(added);
+        return Response.json(added, { status: 201 });
+      }
+      if (!task) return refuse(404, 'This task does not exist.');
+      if (method === 'PATCH') return Response.json(Object.assign(task, body));
+      tasks.splice(tasks.indexOf(task), 1);
+      return new Response(null, { status: 204 });
+    }
+
     if (!id && method === 'POST') {
       return Response.json(withoutMessages(addChat('New chat')), { status: 201 });
     }
@@ -192,7 +208,7 @@ export function createServer() {
     if (method === 'PATCH') chat.title = body.title;
     return Response.json(withoutMessages(chat));
   });
-  return { state, chats, sent, changes, addChat, fetch };
+  return { state, chats, tasks, sent, changes, addChat, fetch };
 }
 
 export function openPage(address = '/') {

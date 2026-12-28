@@ -13,7 +13,14 @@
     },
     "name": {
       "type": "string",
-      "enum": ["calculate", "current_time", "weather"]
+      "enum": [
+        "calculate",
+        "current_time",
+        "weather",
+        "list_tasks",
+        "add_task",
+        "complete_task"
+      ]
     },
     "input": {
       "type": "string",
@@ -23,6 +30,41 @@
     "status": {
       "type": "string",
       "enum": ["running", "done", "failed"]
+    },
+    "change": {
+      "title": "TaskChange",
+      "description": "What Node.js really did with a task. Missing if nothing was changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "task"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["added", "already-added", "updated", "completed", "already-completed"]
+        },
+        "task": {
+          "title": "ChangedTask",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "due", "priority"],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "due": {
+              "type": ["string", "null"],
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "A day such as \"2026-12-31\", or null for no date. It has no time and no time zone."
+            },
+            "priority": {
+              "type": "string",
+              "enum": ["low", "medium", "high"]
+            }
+          }
+        }
+      }
     }
   }
 }

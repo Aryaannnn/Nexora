@@ -9,6 +9,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 
 
+# The name of our own API inside Docker.
+API_HOSTS = LOCAL_HOSTS | {"api"}
+
+
 class Settings(BaseSettings):
     """Every setting this service needs, read from environment variables.
 
@@ -25,6 +29,8 @@ class Settings(BaseSettings):
     mongodb_database: str = Field(default="assistant", min_length=1)
     # Node.js sends this with each chat request. No default: a known secret is no secret.
     ai_service_secret: SecretStr = Field(min_length=32)
+    # Where Node.js is. The task tools ask it to read and change tasks.
+    api_url: str = "http://localhost:4000"
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
 
@@ -39,6 +45,15 @@ class Settings(BaseSettings):
     def check_uri(cls, value: SecretStr) -> SecretStr:
         if not value.get_secret_value().startswith(("mongodb://", "mongodb+srv://")):
             raise ValueError("must be a MongoDB URI")
+        return value
+
+    @field_validator("api_url")
+    @classmethod
+    def only_our_own_api(cls, value: str) -> str:
+        # Tasks and passes are sent here, so it must never be a server on the internet.
+        url = urlsplit(value)
+        if url.scheme != "http" or url.hostname not in API_HOSTS:
+            raise ValueError("the API must run on this computer")
         return value
 
     # The next two checks protect the zero budget. They stop the service from using a

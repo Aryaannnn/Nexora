@@ -23,7 +23,7 @@ class ChatText(BaseModel):
 
 class ChatTool(BaseModel):
     """
-    A tool starts, or has ended. The same as ToolUse, with a type.
+    A tool starts, or has ended.
     """
 
     model_config = ConfigDict(
@@ -35,7 +35,9 @@ class ChatTool(BaseModel):
     """
     Counts the tools in one answer. The same ID again means a new status.
     """
-    name: Literal['calculate', 'current_time', 'weather']
+    name: Literal[
+        'calculate', 'current_time', 'weather', 'list_tasks', 'add_task', 'complete_task'
+    ]
     input: Annotated[str, Field(max_length=200)]
     """
     What the tool was given, for people to read. Empty if it needs nothing.

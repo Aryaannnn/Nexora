@@ -6,6 +6,7 @@ import { RestoreSession } from '../features/auth/RestoreSession';
 import { ChatPage } from '../features/chat/ChatPage';
 import { HomePage } from '../features/home/HomePage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
+import { TasksPage } from '../features/tasks/TasksPage';
 import { Layout } from './Layout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/', element: <HomePage /> },
               { path: '/chats/:chatId', element: <ChatPage /> },
+              { path: '/tasks', element: <TasksPage /> },
             ],
           },
           { path: '/login', element: <LoginPage /> },

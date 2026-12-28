@@ -17,6 +17,7 @@ NODE_ONLY = {
     *("credentials", "session", "user"),
     *("answer-event", "conversation", "edit-message", "message", "send-message"),
     *("regenerate-message", "tool-use"),
+    *("add-task", "change-task", "task"),
 }
 
 

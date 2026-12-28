@@ -12,6 +12,10 @@ export interface ChatRequest {
    * The time zone of the person who is asking. Dates and times are given in it.
    */
   timeZone: string;
+  /**
+   * A signed pass for the tasks of this person, for this answer only. The model must never see it.
+   */
+  taskPass: string;
 }
 export interface ChatTurn {
   role: "user" | "assistant";

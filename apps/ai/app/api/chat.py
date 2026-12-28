@@ -3,6 +3,7 @@ import secrets
 import time
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -35,7 +36,11 @@ def chat_router(
     @router.post("/chat", dependencies=[Depends(require_our_api)])
     async def chat(request: ChatRequest) -> StreamingResponse:
         """Answers the last message of a chat, piece by piece: one ChatEvent per line."""
-        context = ToolContext(time_zone=zone_called(request.time_zone))
+        context = ToolContext(
+            time_zone=zone_called(request.time_zone),
+            asked_at=datetime.now(UTC),
+            task_pass=request.task_pass,
+        )
         try:
             messages = recent_messages(request.messages)
         except MessageTooLongError as error:

@@ -8,6 +8,9 @@ import { chatRoutes } from './modules/chat/chat.routes.js';
 import type { ChatService } from './modules/chat/chat.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
+import type { TaskTools } from './modules/tasks/task-tools.js';
+import { taskRoutes, taskToolRoutes } from './modules/tasks/tasks.routes.js';
+import type { TasksService } from './modules/tasks/tasks.service.js';
 import type { Logger } from './shared/logger.js';
 
 export interface AppDependencies {
@@ -16,6 +19,8 @@ export interface AppDependencies {
   aiService: Dependency;
   auth: AuthService;
   chat: ChatService;
+  tasks: TasksService;
+  taskTools: TaskTools;
   /** Send cookies over HTTPS only. True in production. */
   secureCookies: boolean;
 }
@@ -32,6 +37,8 @@ export function createApp({
   aiService,
   auth,
   chat,
+  tasks,
+  taskTools,
   secureCookies,
 }: AppDependencies): Express {
   const app = express();
@@ -45,6 +52,10 @@ export function createApp({
   app.use('/api/v1/auth', authRoutes(auth, secureCookies));
   app.use('/api/v1/me', meRoutes(auth));
   app.use('/api/v1/conversations', chatRoutes(auth, chat));
+  app.use('/api/v1/tasks', taskRoutes(auth, tasks));
+  // The web server passes on only /api, so browsers do not get here. Even if one did,
+  // it would need a signed pass.
+  app.use('/internal/tasks', taskToolRoutes(taskTools));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.

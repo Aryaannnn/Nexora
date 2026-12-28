@@ -36,7 +36,7 @@ import {
   says,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp } from './helpers.js';
+import { buildApp, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
@@ -61,6 +61,7 @@ beforeEach(async () => {
     createConversationsRepository(database.db),
     createMessagesRepository(database.db),
     askAi,
+    noTaskTools,
   );
   app = buildApp({ auth: tokenIsUserId, chat: chats });
 });

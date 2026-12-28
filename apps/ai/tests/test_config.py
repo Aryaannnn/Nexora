@@ -53,3 +53,17 @@ def test_a_missing_or_short_service_secret_stops_startup(
     with pytest.raises(ValidationError, match="ai_service_secret") as error:
         Settings()
     assert "hunter2" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "value", ["https://api", "http://example.com:4000", "http://api.example.com"]
+)
+def test_tasks_never_go_to_another_computer(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("MONGODB_URI", "mongodb://localhost")
+    monkeypatch.setenv("API_URL", "http://api:4000")
+    assert Settings().api_url == "http://api:4000"
+    monkeypatch.setenv("API_URL", value)
+    with pytest.raises(ValidationError, match="api_url"):
+        Settings()

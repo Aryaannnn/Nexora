@@ -55,6 +55,11 @@ export function Answer(props: AnswerProps) {
           </div>
         )}
         {content && <Markdown text={content} />}
+        {!content && !isLive && !isStopped && (
+          <p className="text-soft">
+            Nexora could not finish this answer. What the card says is saved.
+          </p>
+        )}
         {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
         {isCutOff && (
           <p className="mt-2 text-sm text-soft">
@@ -63,7 +68,7 @@ export function Answer(props: AnswerProps) {
         )}
         {!isLive && (
           <div className="mt-1.5 -ml-2 flex">
-            <CopyButton label="Copy answer" getText={() => content} />
+            {content && <CopyButton label="Copy answer" getText={() => content} />}
             {onRegenerate && (
               <IconButton
                 icon={RotateCcw}

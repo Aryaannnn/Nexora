@@ -96,7 +96,12 @@ def parameters(arguments: type[Arguments]) -> dict[str, object]:
     return {
         "type": "object",
         "properties": {
-            name: {"type": field["type"], "description": field.get("description", "")}
+            name: {
+                "type": field["type"],
+                "description": field.get("description", ""),
+                # An empty choice means "not said". The model just leaves it out.
+                **({"enum": [*filter(None, field["enum"])]} if "enum" in field else {}),
+            }
             for name, field in fields.items()
         },
         "required": schema.get("required", []),

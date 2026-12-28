@@ -60,6 +60,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DATABASE: assistant
+      # The task tools ask Node.js to read and change tasks.
+      API_URL: http://api:4000
       # Ollama runs on your computer, outside Docker, where it can use the graphics
       # chip. host.docker.internal is how a container reaches your computer.
       OLLAMA_URL: http://host.docker.internal:11434

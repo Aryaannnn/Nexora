@@ -13,9 +13,11 @@ from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
 from app.tools.toolbox import Toolbox, ToolResult, WrongCallError
 from app.tools.weather import Weather
-from tests.helpers import PARIS, PARIS_IN_TEXAS, FakeWeather
+from tests.helpers import PARIS, PARIS_IN_TEXAS, PASS, FakeWeather
 
-CONTEXT = ToolContext(time_zone=ZoneInfo("Asia/Kolkata"))
+CONTEXT = ToolContext(
+    time_zone=ZoneInfo("Asia/Kolkata"), asked_at=datetime.now(UTC), task_pass=PASS
+)
 
 
 def use(toolbox: Toolbox, name: str, **arguments: object) -> ToolResult:

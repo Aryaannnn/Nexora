@@ -8,6 +8,7 @@ asks the model again. That repeats until the model answers with text alone.
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
+from dataclasses import replace
 from typing import Literal
 
 from app.contracts import ChatTool, ChatTurn
@@ -101,7 +102,8 @@ async def answer_with_tools(
                 tools_used += 1
                 yield card(tools_used, call, "running")
                 async with asyncio.timeout_at(deadline):
-                    outcome = await toolbox.run(call, context)
+                    numbered = replace(context, tool_number=tools_used)
+                    outcome = await toolbox.run(call, numbered)
                 yield card(tools_used, call, "failed" if outcome.has_failed else "done")
                 result = outcome.text
             result = result[:letters_left] or "There is no room for this result."

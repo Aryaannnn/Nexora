@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ButtonHTMLAttributes } from 'react';
+import { useId, type ButtonHTMLAttributes } from 'react';
 
 const KINDS = {
   primary:
@@ -45,6 +45,38 @@ export function IconButton(props: {
     >
       <Icon className={size === 'small' ? 'size-4' : 'size-5'} aria-hidden="true" />
     </button>
+  );
+}
+
+/** A row of options where exactly one is chosen. */
+export function Choice<T extends string>(props: {
+  label: string;
+  /** What is saved, and the words that people see. */
+  options: Record<T, string>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const name = useId();
+  const options = Object.entries(props.options) as [T, string][];
+  return (
+    <fieldset className="glass flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl p-1">
+      <legend className="sr-only">{props.label}</legend>
+      {options.map(([value, label]) => (
+        <label
+          key={value}
+          className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-sm whitespace-nowrap has-focus-visible:outline-2 has-focus-visible:outline-cyan ${props.value === value ? 'border-line-bright bg-white/9 text-ink' : 'border-transparent text-soft hover:text-ink'}`}
+        >
+          <input
+            type="radio"
+            name={name}
+            className="sr-only"
+            checked={props.value === value}
+            onChange={() => props.onChange(value)}
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

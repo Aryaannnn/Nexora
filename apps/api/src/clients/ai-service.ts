@@ -28,7 +28,14 @@ const eventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('tool'),
     id: z.number().int().min(1),
-    name: z.enum(['calculate', 'current_time', 'weather']),
+    name: z.enum([
+      'calculate',
+      'current_time',
+      'weather',
+      'list_tasks',
+      'add_task',
+      'complete_task',
+    ]),
     input: z.string().max(200),
     status: z.enum(['running', 'done', 'failed']),
   }),
@@ -59,8 +66,8 @@ export function createAiService(
   };
 
   const askAi: AskAi = async (messages, options) => {
-    const { requestId, timeZone, stopped, onText, onTool } = options;
-    const body: ChatRequest = { messages, timeZone };
+    const { requestId, timeZone, taskPass, stopped, onText, onTool } = options;
+    const body: ChatRequest = { messages, timeZone, taskPass };
     try {
       const response = await fetch(new URL('/internal/chat', baseUrl), {
         method: 'POST',

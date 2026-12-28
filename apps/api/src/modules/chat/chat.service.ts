@@ -8,6 +8,7 @@ import type {
   ToolUse,
 } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
+import { isRealChange, type Changes, type TaskTools } from '../tasks/task-tools.js';
 import type {
   ConversationsRepository,
   StoredConversation,
@@ -20,6 +21,8 @@ export interface AskOptions {
   requestId: string;
   /** For dates and times in the answer. */
   timeZone: string;
+  /** Opens the person's tasks for this answer only. Never show it to the model. */
+  taskPass: string;
   /** Fires when nobody wants the answer any more. */
   stopped: AbortSignal;
   /** Receives each piece of the answer, in order. */
@@ -88,6 +91,9 @@ interface Turn extends Listener {
 
 type AnswerText = Pick<StoredMessage, 'content' | 'isCutOff' | 'isStopped' | 'tools'>;
 
+/** `problem` is set if there is no usable text. The tools can matter all the same. */
+type Written = AnswerText & { problem?: unknown };
+
 const TITLE_LENGTH = 50;
 
 /** The rules of chatting. It knows nothing about HTTP. */
@@ -95,6 +101,7 @@ export function createChatService(
   conversations: ConversationsRepository,
   messages: MessagesRepository,
   askAi: AskAi,
+  taskTools: Pick<TaskTools, 'open'>,
 ): ChatService {
   const running = createRunningAnswers();
 
@@ -131,35 +138,58 @@ export function createChatService(
     return [...history, question];
   }
 
-  /** Asks the AI for the next message and passes everything on. Saves nothing. */
+  /**
+   * Asks the AI for the next message and passes everything on. Saves no message. Fails
+   * if there is no text, unless a task was changed: that must never go unnoticed.
+   */
   async function write(
+    userId: string,
     history: StoredMessage[],
-    { requestId, timeZone, stopped, emit }: Turn,
-  ): Promise<AnswerText> {
-    emit({ type: 'started' });
-    let content = '';
+    { answerId, requestId, timeZone, stopped, emit }: Turn,
+  ): Promise<Written> {
+    const question = history.at(-1);
+    if (!question) throw new Error('there is no question to answer');
+    const access = await taskTools.open(userId, answerId, question);
     const tools = new Map<number, ToolUse>();
+    let content = '';
     let isCutOff = false;
-    let isStopped = false;
+    let problem: unknown;
     try {
+      emit({ type: 'started' });
       const onText = (text: string) => {
         content += text;
         emit({ type: 'text', text });
       };
       const onTool = (tool: ToolUse) => {
-        tools.set(tool.id, tool);
-        emit({ type: 'tool', tool });
+        const change = access.changes.get(tool.id);
+        const complete: ToolUse = change ? { ...tool, status: 'done', change } : tool;
+        tools.set(tool.id, complete);
+        emit({ type: 'tool', tool: complete });
       };
-      const options = { requestId, timeZone, stopped, onText, onTool };
+      const taskPass = access.pass;
+      const options = { requestId, timeZone, taskPass, stopped, onText, onTool };
       ({ isCutOff } = await askAi(toTurns(history), options));
     } catch (error) {
-      if (!stopped.aborted) throw error; // A real failure. The unfinished text is lost.
-      isStopped = true;
+      problem = error;
+    } finally {
+      await access.close(); // From now on the pass is worth nothing.
     }
 
-    content = content.trimEnd();
-    if (!content) throw stoppedEarly();
-    return { content, isCutOff, isStopped, tools: [...tools.values()].map(ended) };
+    const isStopped = problem !== undefined && stopped.aborted;
+    // After a real failure the unfinished text is lost.
+    content = problem === undefined || isStopped ? content.trimEnd() : '';
+    if (!content) problem ??= stoppedEarly();
+    if (isStopped) problem = content ? undefined : stoppedEarly();
+
+    const hasChange = [...access.changes.values()].some(isRealChange);
+    if (problem !== undefined && !hasChange) throw problem;
+    return {
+      content,
+      isCutOff,
+      isStopped,
+      tools: finalTools(tools, access.changes),
+      problem,
+    };
   }
 
   /** Answers the question at the end of the chat, and saves the answer. */
@@ -171,14 +201,18 @@ export function createChatService(
   ): Promise<StoredMessage> {
     const question = history.at(-1);
     if (!question) throw new Error('there is no question to answer');
+    const { problem, ...text } = await write(userId, history, turn);
     const finished: StoredMessage = {
       id: turn.answerId,
       role: 'assistant',
-      ...(await write(history, turn)),
+      ...text,
       createdAt: timeAfter(question),
     };
     const answerTo = question.id;
     if (await messages.add(userId, conversationId, { ...finished, answerTo })) {
+      // Someone who pressed Stop knows why there is no text. After a failure, the
+      // person must hear about it, although the card of the changed task is saved.
+      if (problem !== undefined && !text.isStopped) throw problem;
       return finished;
     }
     // Another try can have been faster if this one took longer than the limit.
@@ -269,9 +303,18 @@ export function createChatService(
             'Only the last answer can be written again. Reload the page to see it.',
           );
         }
-        const text = await write(history, turn);
+        const { problem, ...text } = await write(userId, history, turn);
         // Half a new answer is worth more than the old one only to someone who chose so.
-        if (turn.stopped.reason === SHUTTING_DOWN) throw stoppedEarly();
+        const isInterrupted = turn.stopped.reason === SHUTTING_DOWN;
+        if (problem !== undefined || isInterrupted) {
+          // The old answer stays, but a task that was changed must get its card.
+          const tools = [...old.tools, ...text.tools.filter(hasRealChange)];
+          if (tools.length > old.tools.length) {
+            const numbered = tools.map((tool, index) => ({ ...tool, id: index + 1 }));
+            await messages.replaceAnswer(userId, id, { ...old, tools: numbered });
+          }
+          throw problem ?? stoppedEarly();
+        }
         const renewed = { ...old, ...text, createdAt: timeAfter(old) };
         await messages.replaceAnswer(userId, id, renewed);
         return renewed;
@@ -302,9 +345,25 @@ const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'This chat does not e
 const stoppedEarly = () =>
   new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
 
-/** A tool that was interrupted by Stop did not finish. Nothing runs in a saved answer. */
-const ended = (tool: ToolUse): ToolUse =>
-  tool.status === 'running' ? { ...tool, status: 'failed' } : tool;
+/**
+ * The tools as they are saved. Node.js keeps its own record of the tasks it changed, and
+ * that record decides: Stop can come after the change, but before the AI service has
+ * said that the tool is done.
+ */
+function finalTools(seen: ReadonlyMap<number, ToolUse>, changes: Changes): ToolUse[] {
+  const tools = new Map(seen);
+  for (const [id, change] of changes) {
+    const name = change.kind.endsWith('completed') ? 'complete_task' : 'add_task';
+    const tool = tools.get(id) ?? { id, name, input: change.task.title };
+    tools.set(id, { ...tool, status: 'done', change });
+  }
+  return [...tools.values()]
+    .sort((a, b) => a.id - b.id)
+    .map((tool) => (tool.status === 'running' ? { ...tool, status: 'failed' } : tool));
+}
+
+const hasRealChange = ({ change }: ToolUse) =>
+  change !== undefined && isRealChange(change);
 
 /** Now, but always later than the message before, so that the order is never unclear. */
 function timeAfter(previous: StoredMessage | undefined): Date {
@@ -318,9 +377,20 @@ function titleFrom(content: string): string {
 }
 
 function toTurns(history: StoredMessage[]): [ChatTurn, ...ChatTurn[]] {
-  const [first, ...rest] = history.map(({ role, content }) => ({ role, content }));
+  const [first, ...rest] = history.map(({ role, content, tools }) => ({
+    role,
+    content: content || withoutText(tools),
+  }));
   if (!first) throw new Error('a chat without messages cannot be answered');
   return [first, ...rest];
+}
+
+/** Tells the model about an answer that ended after a task was changed. */
+function withoutText(tools: ToolUse[]): string {
+  const changes = tools.flatMap(({ change }) =>
+    change ? [`${change.kind}: ${change.task.title}`] : [],
+  );
+  return `(This answer was interrupted. Tasks: ${changes.join('; ')})`;
 }
 
 function toConversation(stored: StoredConversation): Conversation {

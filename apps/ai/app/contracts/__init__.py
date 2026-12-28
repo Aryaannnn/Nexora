@@ -4,6 +4,10 @@ from app.contracts.generated.api_error import ApiError
 from app.contracts.generated.chat_event import ChatDone, ChatFailed, ChatText, ChatTool
 from app.contracts.generated.chat_request import ChatRequest, ChatTurn
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
+from app.contracts.generated.tool_add_task import ToolAddTask
+from app.contracts.generated.tool_complete_task import ToolCompleteTask
+from app.contracts.generated.tool_list_tasks import ToolListTasks
+from app.contracts.generated.tool_tasks import ToolTasks
 
 __all__ = [
     "ApiError",
@@ -15,4 +19,8 @@ __all__ = [
     "ChatTurn",
     "DependencyCheck",
     "HealthReport",
+    "ToolAddTask",
+    "ToolCompleteTask",
+    "ToolListTasks",
+    "ToolTasks",
 ]

@@ -5,12 +5,15 @@ from typing import Any
 import httpx2 as httpx
 from fastapi import FastAPI
 
+from app.clients.tasks_api import TasksApi
 from app.core.health import Dependency
 from app.core.ollama import OllamaClient
 from app.main import create_app
+from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 
 SECRET = "only-for-tests-" * 3  # noqa: S105 - not a real secret
+PASS = "a-signed-pass-for-tests"  # noqa: S105 - not a real pass
 
 ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
 
@@ -124,3 +127,21 @@ class FakeWeather:
             body = {"results": self.places} if self.places else {}
             return httpx.Response(self.status, json=body)
         return httpx.Response(self.status, json=FORECAST)
+
+
+class FakeTasks:
+    """A Node.js that always gives this answer, and remembers what was sent to it."""
+
+    def __init__(self, outcome: str, *tasks: dict[str, Any], status: int = 200) -> None:
+        self.body = {"outcome": outcome, "total": len(tasks), "tasks": tasks}
+        self.status = status
+        self.requests: list[httpx.Request] = []
+
+    def answer(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(self.status, json=self.body)
+
+    def toolbox(self) -> Toolbox:
+        transport = httpx.MockTransport(self.answer)
+        api = TasksApi(httpx.AsyncClient(transport=transport, base_url="http://api"))
+        return Toolbox([ListTasks(api), AddTask(api), CompleteTask(api)])

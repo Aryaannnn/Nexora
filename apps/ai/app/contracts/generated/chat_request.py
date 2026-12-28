@@ -31,3 +31,7 @@ class ChatRequest(BaseModel):
     """
     The time zone of the person who is asking. Dates and times are given in it.
     """
+    task_pass: Annotated[str, Field(alias='taskPass', min_length=1)]
+    """
+    A signed pass for the tasks of this person, for this answer only. The model must never see it.
+    """

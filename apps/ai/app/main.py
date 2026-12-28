@@ -8,6 +8,7 @@ from pymongo import AsyncMongoClient
 from app.api.chat import chat_router
 from app.api.health import health_router
 from app.api.status import status_router
+from app.clients.tasks_api import TasksApi
 from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.core.health import Dependency
@@ -16,6 +17,7 @@ from app.core.ollama import OllamaClient
 from app.core.request_context import RequestContextMiddleware
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
+from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
 
@@ -52,19 +54,27 @@ def create_production_app() -> FastAPI:
     ollama_http = httpx.AsyncClient(base_url=settings.ollama_url, timeout=5)
     # A separate client, so that nothing meant for Ollama can go to the internet.
     weather_http = httpx.AsyncClient(timeout=10)
+    api_http = httpx.AsyncClient(base_url=settings.api_url, timeout=8)
+    tasks = TasksApi(api_http)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield  # The app runs here. What follows happens at shutdown.
         await ollama_http.aclose()
         await weather_http.aclose()
+        await api_http.aclose()
         await mongo.close()
 
     app = create_app(
         dependencies=[Dependency("mongodb", lambda: database.command("ping"))],
         ollama=OllamaClient(ollama_http),
         chat_model=settings.ollama_chat_model,
-        toolbox=Toolbox([Calculate(), CurrentTime(), Weather(weather_http)]),
+        toolbox=Toolbox(
+            [
+                *(Calculate(), CurrentTime(), Weather(weather_http)),
+                *(ListTasks(tasks), AddTask(tasks), CompleteTask(tasks)),
+            ]
+        ),
         service_secret=settings.ai_service_secret.get_secret_value(),
     )
     app.router.lifespan_context = lifespan

@@ -4,7 +4,7 @@
   "description": "What Node.js sends to the AI service: a chat, oldest message first.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["messages", "timeZone"],
+  "required": ["messages", "timeZone", "taskPass"],
   "properties": {
     "messages": {
       "type": "array",
@@ -31,6 +31,11 @@
       "minLength": 1,
       "maxLength": 64,
       "description": "The time zone of the person who is asking. Dates and times are given in it."
+    },
+    "taskPass": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A signed pass for the tasks of this person, for this answer only. The model must never see it."
     }
   }
 }

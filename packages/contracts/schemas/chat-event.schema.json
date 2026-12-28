@@ -21,7 +21,7 @@
     },
     {
       "title": "ChatTool",
-      "description": "A tool starts, or has ended. The same as ToolUse, with a type.",
+      "description": "A tool starts, or has ended.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "id", "name", "input", "status"],
@@ -36,7 +36,14 @@
         },
         "name": {
           "type": "string",
-          "enum": ["calculate", "current_time", "weather"]
+          "enum": [
+            "calculate",
+            "current_time",
+            "weather",
+            "list_tasks",
+            "add_task",
+            "complete_task"
+          ]
         },
         "input": {
           "type": "string",

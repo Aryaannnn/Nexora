@@ -1,11 +1,14 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
 
-ToolName = Literal["calculate", "current_time", "weather"]
+ToolName = Literal[
+    "calculate", "current_time", "weather", "list_tasks", "add_task", "complete_task"
+]
 
 
 class ToolError(Exception):
@@ -20,13 +23,31 @@ class Arguments(BaseModel):
 
 @dataclass(frozen=True)
 class ToolContext:
-    """What a tool may know about the person. It never includes the chat."""
+    """What a tool may know about the person. It never includes the chat.
+
+    The model sees nothing of this, and cannot choose any of it.
+    """
 
     time_zone: ZoneInfo
+    # When the message arrived. An answer that takes until after midnight must not move
+    # "tomorrow" by a day.
+    asked_at: datetime
+    # Opens the tasks of this person, for this answer only. `repr=False` keeps it out of
+    # logs and error messages.
+    task_pass: str = field(repr=False)
+    tool_number: int = 1  # Counts the tools in this answer.
+
+    @property
+    def today(self) -> date:
+        """The date where the person is."""
+        return self.asked_at.astimezone(self.time_zone).date()
 
 
 class Tool[A: Arguments](ABC):
-    """Something the model can ask for. Tools look things up and change nothing."""
+    """Something the model can ask for.
+
+    Only the task tools change something, and even they only ask Node.js to do it.
+    """
 
     name: ToolName
     description: str  # The model chooses a tool by reading this.

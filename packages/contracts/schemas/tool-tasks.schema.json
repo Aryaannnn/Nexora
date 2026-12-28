@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolTasks",
+  "description": "What Node.js answers to a task tool.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outcome", "total", "tasks"],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "listed",
+        "added",
+        "already-added",
+        "updated",
+        "completed",
+        "already-completed",
+        "unclear",
+        "not-found",
+        "too-many"
+      ],
+      "description": "\"unclear\" means that several tasks match, so nothing was changed."
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many tasks there are. The list may be shorter."
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "title": "ToolTask",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "due", "priority", "isDone"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "due": {
+            "type": ["string", "null"],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A day such as \"2026-12-31\", or null for no date. It has no time and no time zone."
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high"]
+          },
+          "isDone": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

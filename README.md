@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Milestone 4 has begun: Nexora can calculate, and look up the date and the weather. Memory, documents and more tools come later.
+**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Milestone 4 has begun: Nexora can calculate, look up the date and the weather, and work with your task list. Memory, documents and more tools come later.
 
 ## How it fits together
 
@@ -124,15 +124,26 @@ CI fails if the generated files do not match the schemas.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.
 
+## Tasks
+
+- The Tasks page has your own list. Each task has a title, a priority and, if you like, a date.
+- "Today" also shows late tasks. "Upcoming" also shows tasks without a date.
+- You can have 500 open tasks. The page shows all of them, and the last 100 that you finished.
+- In a chat, Nexora can read your tasks, add one and complete one. It cannot delete or edit one. It is told to change something only when you ask for it, but a small model can misunderstand. So every change has a card that shows what was saved, with a link to the page.
+- If several tasks match your words, nothing changes and Nexora asks which one you mean.
+- Trying the same message again never adds a task twice. If you press "Stop" after a task was saved, the card still says so.
+- "Tomorrow" and "Friday" are counted from the moment you send the message, in the time zone of your browser. "Friday" on a Friday means today, and "next Friday" means the one in the week after this.
+- Python never writes tasks itself. It asks Node.js and shows a signed pass, which works for one person and one answer. [This note](docs/decisions/0004-tasks-and-the-signed-pass.md) explains why.
+
 ## Tools
 
-- Nexora has three tools: a calculator, the date and time, and the weather. They look things up and change nothing.
+- Nexora has six tools: a calculator, the date and time, the weather, and three for your tasks.
 - The model cannot run anything itself. It asks for a tool, our code checks the name and the arguments, runs the tool, and gives the result back. The loop is in `apps/ai/app/core/agent.py`, and each tool has a file in `apps/ai/app/tools`.
 - One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds.
 - A small card in the chat shows each tool, what it was given, and whether it worked. It is saved with the answer.
 - The weather comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no key. It receives the name of the place, then its coordinates, and it sees your internet address, as every website does. It never receives your messages.
 - Dates and times use the time zone of your browser. Dates in a forecast are those of the place itself.
-- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks ten questions and takes some minutes:
+- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks sixteen questions and takes about fifteen minutes. The tasks in it are made up, so yours are safe. Add `tasks` at the end to ask only the six questions about tasks:
 
   ```
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.tool_choice

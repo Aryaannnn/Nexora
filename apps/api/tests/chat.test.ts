@@ -22,7 +22,7 @@ import {
   tokenIsUserId,
   type Method,
 } from './chat-helpers.js';
-import { buildApp } from './helpers.js';
+import { buildApp, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const ajv = new Ajv2020({
@@ -52,6 +52,7 @@ beforeEach(async () => {
     createConversationsRepository(database.db),
     createMessagesRepository(database.db),
     askAi,
+    noTaskTools,
   );
   app = buildApp({ auth: tokenIsUserId, chat });
 });

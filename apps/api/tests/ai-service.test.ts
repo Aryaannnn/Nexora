@@ -72,6 +72,7 @@ describe('asking the AI', () => {
     const answer = askAi(question, {
       requestId: 'request-1',
       timeZone: 'Asia/Kolkata',
+      taskPass: 'the-pass',
       stopped: (stop ?? new AbortController()).signal,
       onText: (piece) => pieces.push(piece),
       onTool: (tool) => tools.push(tool),
@@ -93,7 +94,7 @@ describe('asking the AI', () => {
       address: 'POST /internal/chat',
       authorization: `Bearer ${SECRET}`,
       requestId: 'request-1',
-      body: { messages: question, timeZone: 'Asia/Kolkata' },
+      body: { messages: question, timeZone: 'Asia/Kolkata', taskPass: 'the-pass' },
     });
   });
 

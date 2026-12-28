@@ -14,6 +14,7 @@ from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
 from tests.helpers import (
     PARIS,
+    PASS,
     SECRET,
     ChatAnswer,
     FakeWeather,
@@ -29,6 +30,7 @@ OUR_API = {"authorization": f"Bearer {SECRET}"}
 QUESTION = {
     "messages": [{"role": "user", "content": "My private question"}],
     "timeZone": "Asia/Kolkata",
+    "taskPass": PASS,
 }
 GOOD_SUM = ("calculate", {"expression": "18 * 24"})
 BAD_SUM = ("calculate", {"expression": "eighteen times two"})
@@ -192,7 +194,8 @@ def test_hanging_up_ends_the_tool() -> None:
     with running(app) as url, httpx.Client() as node:
         address = f"{url}/internal/chat"
         with node.stream("POST", address, json=QUESTION, headers=OUR_API) as response:
-            assert '"running"' in next(response.iter_lines())
+            lines = response.iter_lines()  # Without a name, it would hang up at once.
+            assert '"running"' in next(lines)
             assert not ended.is_set()
         assert ended.wait(timeout=3)
     assert len(script.requests) == 1

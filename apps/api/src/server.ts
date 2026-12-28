@@ -9,6 +9,10 @@ import { createUsersRepository } from './modules/auth/users.repository.js';
 import { createChatService } from './modules/chat/chat.service.js';
 import { createConversationsRepository } from './modules/chat/conversations.repository.js';
 import { createMessagesRepository } from './modules/chat/messages.repository.js';
+import { createTaskPasses } from './modules/tasks/task-pass.js';
+import { createTaskTools } from './modules/tasks/task-tools.js';
+import { createTasksRepository } from './modules/tasks/tasks.repository.js';
+import { createTasksService } from './modules/tasks/tasks.service.js';
 import { createLogger } from './shared/logger.js';
 
 // The only file that connects real services together and opens a port.
@@ -22,10 +26,13 @@ const auth = createAuthService(
   createSessionsRepository(mongo.db),
   createAccessTokens(env.ACCESS_TOKEN_SECRET),
 );
+const tasks = createTasksRepository(mongo.db);
+const taskTools = createTaskTools(tasks, createTaskPasses(env.ACCESS_TOKEN_SECRET));
 const chat = createChatService(
   createConversationsRepository(mongo.db),
   createMessagesRepository(mongo.db),
   aiService.askAi,
+  taskTools,
 );
 
 const app = createApp({
@@ -34,6 +41,8 @@ const app = createApp({
   aiService: aiService.dependency,
   auth,
   chat,
+  tasks: createTasksService(tasks),
+  taskTools,
   secureCookies: env.NODE_ENV === 'production',
 });
 

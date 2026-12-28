@@ -13,7 +13,7 @@ export interface ChatText {
   text: string;
 }
 /**
- * A tool starts, or has ended. The same as ToolUse, with a type.
+ * A tool starts, or has ended.
  */
 export interface ChatTool {
   type: "tool";
@@ -21,7 +21,7 @@ export interface ChatTool {
    * Counts the tools in one answer. The same ID again means a new status.
    */
   id: number;
-  name: "calculate" | "current_time" | "weather";
+  name: "calculate" | "current_time" | "weather" | "list_tasks" | "add_task" | "complete_task";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
    */
