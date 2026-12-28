@@ -16,7 +16,8 @@ export async function connectTestDatabase(
     | 'changes'
     | 'tools'
     | 'tasks'
-    | 'task-tools',
+    | 'task-tools'
+    | 'cards',
 ) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   await client.connect().catch((cause: unknown) => {

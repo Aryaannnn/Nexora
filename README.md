@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Milestone 4 has begun: Nexora can calculate, look up the date and the weather, and work with your task list. Memory, documents and more tools come later.
+**Status: milestone 4 of 13, tools and tasks, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. Memory comes next, then voice. Documents and more come later.
 
 ## How it fits together
 
@@ -135,15 +135,27 @@ CI fails if the generated files do not match the schemas.
 - "Tomorrow" and "Friday" are counted from the moment you send the message, in the time zone of your browser. "Friday" on a Friday means today, and "next Friday" means the one in the week after this.
 - Python never writes tasks itself. It asks Node.js and shows a signed pass, which works for one person and one answer. [This note](docs/decisions/0004-tasks-and-the-signed-pass.md) explains why.
 
+## Email drafts and study plans
+
+- Ask for an email, and Nexora shows a draft on a card. You can edit it, copy it, or open it in your own mail app. **Nexora cannot send emails.** There is no code for it.
+- A link to a mail app has room for about 1900 characters, and some letters need several. If a draft is too long for that, the card offers only copying.
+- Nexora is told to write [brackets] for details it does not know, and never to invent any. A small model can still get this wrong, so read a draft before you send it. One thing is checked by code: an email address appears only if you wrote it in the same chat.
+- Ask for a study plan, and Nexora shows at most 10 steps, each with a date. The model only says "day 3". Our code works out the date.
+- A plan is only a preview. You can change or remove steps. Nothing becomes a task until you press "Add to my tasks". That press goes straight to Node.js, and the model has no way to do it for you. [This note](docs/decisions/0005-plans-need-your-click.md) explains how.
+- All steps are added, or none. A double click adds them once.
+- Drafts, plans, your edits and your choice are saved with the answer.
+- "Write this answer again" replaces a card. If you edited it, the page asks first. Tasks that you added stay.
+- If a draft or a plan is longer than one answer can be, nothing of it is shown. The card says that it was cut off.
+
 ## Tools
 
-- Nexora has six tools: a calculator, the date and time, the weather, and three for your tasks.
+- Nexora has eight tools: a calculator, the date and time, the weather, three for your tasks, one for email drafts and one for study plans.
 - The model cannot run anything itself. It asks for a tool, our code checks the name and the arguments, runs the tool, and gives the result back. The loop is in `apps/ai/app/core/agent.py`, and each tool has a file in `apps/ai/app/tools`.
 - One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds.
 - A small card in the chat shows each tool, what it was given, and whether it worked. It is saved with the answer.
 - The weather comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no key. It receives the name of the place, then its coordinates, and it sees your internet address, as every website does. It never receives your messages.
 - Dates and times use the time zone of your browser. Dates in a forecast are those of the place itself.
-- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks sixteen questions and takes about fifteen minutes. The tasks in it are made up, so yours are safe. Add `tasks` at the end to ask only the six questions about tasks:
+- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks twenty questions and takes about twenty minutes. The tasks in it are made up, so yours are safe. Add `tasks` at the end to ask only the six questions about tasks, or `cards` for the four about drafts and plans:
 
   ```
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.tool_choice

@@ -1,9 +1,10 @@
-"""Asks the real model sixteen questions and counts how often it chose the right tool.
+"""Asks the real model twenty questions and counts how often it chose the right tool.
 
 The tests use a fake model, so they show that our code works. This shows how well the
-real model does. It needs Ollama and the internet, and takes about fifteen minutes. The
+real model does. It needs Ollama and the internet, and takes about twenty minutes. The
 tasks are made up and live only in this script, so your own tasks are never touched. To
-ask only the task questions, add the word "tasks" at the end. From the main folder of the
+ask only the task questions, add the word "tasks" at the end, and "cards" for the
+questions about email drafts and study plans. From the main folder of the
 project, while the containers are running:
 
     docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai \\
@@ -15,18 +16,20 @@ import json
 import os
 import sys
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx2 as httpx
 
 from app.clients.tasks_api import TasksApi
-from app.contracts import ChatTurn
+from app.contracts import ChatEmail, ChatPlan, ChatTool, ChatTurn
 from app.core.agent import answer_with_tools
 from app.core.ollama import OllamaClient
 from app.tools.base import ToolContext
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
+from app.tools.draft_email import DraftEmail
+from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import CheckedCall, Toolbox
 from app.tools.weather import Weather
@@ -53,6 +56,21 @@ TASK_QUESTIONS: list[tuple[str, set[str]]] = [
     ("I watered the plants, tick it off.", {"complete_task"}),
     ("Some day I really should learn to play the guitar.", set()),
     ("How do I write a good to-do list?", set()),
+]
+CARD_QUESTIONS: list[tuple[str, set[str]]] = [
+    (
+        "Draft an email to my landlord Ravi: the heating has been broken since Monday.",
+        {"draft_email"},
+    ),
+    (
+        "write to asha@example.com that i cant come to the meeting on friday",
+        {"draft_email"},
+    ),
+    (
+        "Make me a 5 day plan to learn the basics of chess, starting tomorrow.",
+        {"make_study_plan"},
+    ),
+    ("What makes an email polite? Two short tips, please.", set()),
 ]
 # A sum on top of the date is good work, not a mistake. So is looking before changing.
 ALSO_FINE = {
@@ -121,6 +139,24 @@ class MadeUpTasks:
         )
 
 
+def cards_are_right(question: str, cards: list[ChatEmail | ChatPlan]) -> bool:
+    """The right tool with a made-up address or a wrong date is still a mistake."""
+    email = next((card for card in cards if isinstance(card, ChatEmail)), None)
+    plan = next((card for card in cards if isinstance(card, ChatPlan)), None)
+    if len(cards) > 1:
+        return False
+    if "Ravi" in question:
+        # The name of the sender is not known, so there must be a gap for it.
+        return email is not None and email.to == "" and "[" in email.text
+    if "asha@" in question:
+        return email is not None and email.to == "asha@example.com"
+    if "chess" in question:
+        days = [date.fromisoformat(step.due) for step in plan.steps] if plan else []
+        first, last = TODAY + timedelta(days=1), TODAY + timedelta(days=5)
+        return days != [] and days[0] == first and days[-1] == last
+    return not cards
+
+
 class WatchedToolbox(Toolbox):
     """Remembers everything the model asks for, also calls that are refused."""
 
@@ -131,6 +167,7 @@ class WatchedToolbox(Toolbox):
             [
                 *(Calculate(), CurrentTime(), Weather(http)),
                 *(ListTasks(api), AddTask(api), CompleteTask(api)),
+                *(DraftEmail(), MakeStudyPlan()),
             ]
         )
         self.asked: list[tuple[str, object]] = []
@@ -143,7 +180,11 @@ class WatchedToolbox(Toolbox):
 async def main() -> None:
     model = os.environ.get("OLLAMA_CHAT_MODEL", "qwen3.5:4b")
     address = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-    questions = TASK_QUESTIONS if "tasks" in sys.argv else QUESTIONS + TASK_QUESTIONS
+    questions = QUESTIONS + TASK_QUESTIONS + CARD_QUESTIONS
+    if "tasks" in sys.argv:
+        questions = TASK_QUESTIONS
+    if "cards" in sys.argv:
+        questions = CARD_QUESTIONS
     right = 0
     async with (
         httpx.AsyncClient(base_url=address, timeout=5) as ollama_http,
@@ -157,16 +198,20 @@ async def main() -> None:
             chat = [ChatTurn(role="user", content=question)]
             started_at = time.perf_counter()
             answer = ""
+            cards: list[ChatEmail | ChatPlan] = []
             try:
                 parts = answer_with_tools(ollama, model, chat, toolbox, context)
                 async for part in parts:
                     answer += part if isinstance(part, str) else ""
+                    if isinstance(part, ChatTool):
+                        cards += [card for card in (part.email, part.plan) if card]
             except Exception as error:
                 answer += f" [failed: {type(error).__name__}]"
             seconds = time.perf_counter() - started_at
             chosen = {name for name, _ in toolbox.asked}
             is_right = wanted <= chosen <= wanted | ALSO_FINE.get(question, set())
             is_right = is_right and tasks.are_right(question)
+            is_right = is_right and cards_are_right(question, cards)
             right += is_right
             print(
                 f"{number}. {'RIGHT' if is_right else 'WRONG'}: {question}\n"

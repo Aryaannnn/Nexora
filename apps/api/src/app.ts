@@ -4,6 +4,8 @@ import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
 import { authRoutes, meRoutes } from './modules/auth/auth.routes.js';
 import type { AuthService } from './modules/auth/auth.service.js';
+import { cardRoutes } from './modules/cards/cards.routes.js';
+import type { CardsService } from './modules/cards/cards.service.js';
 import { chatRoutes } from './modules/chat/chat.routes.js';
 import type { ChatService } from './modules/chat/chat.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
@@ -19,6 +21,7 @@ export interface AppDependencies {
   aiService: Dependency;
   auth: AuthService;
   chat: ChatService;
+  cards: CardsService;
   tasks: TasksService;
   taskTools: TaskTools;
   /** Send cookies over HTTPS only. True in production. */
@@ -37,6 +40,7 @@ export function createApp({
   aiService,
   auth,
   chat,
+  cards,
   tasks,
   taskTools,
   secureCookies,
@@ -52,6 +56,7 @@ export function createApp({
   app.use('/api/v1/auth', authRoutes(auth, secureCookies));
   app.use('/api/v1/me', meRoutes(auth));
   app.use('/api/v1/conversations', chatRoutes(auth, chat));
+  app.use('/api/v1/conversations', cardRoutes(auth, cards));
   app.use('/api/v1/tasks', taskRoutes(auth, tasks));
   // The web server passes on only /api, so browsers do not get here. Even if one did,
   // it would need a signed pass.

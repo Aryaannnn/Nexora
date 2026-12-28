@@ -8,6 +8,14 @@ import type {
   ToolUse,
 } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
+import {
+  addressesIn,
+  describeCards,
+  isCard,
+  toToolUse,
+  type AiTool,
+} from '../cards/cards.js';
+import type { Plans } from '../cards/plans.js';
 import { isRealChange, type Changes, type TaskTools } from '../tasks/task-tools.js';
 import type {
   ConversationsRepository,
@@ -28,7 +36,7 @@ export interface AskOptions {
   /** Receives each piece of the answer, in order. */
   onText: (text: string) => void;
   /** Hears when a tool starts, and again with the same ID when it has ended. */
-  onTool: (tool: ToolUse) => void;
+  onTool: (tool: AiTool) => void;
 }
 
 /** Asks the AI for the next message. Fails if it cannot finish, or is stopped. */
@@ -102,6 +110,7 @@ export function createChatService(
   messages: MessagesRepository,
   askAi: AskAi,
   taskTools: Pick<TaskTools, 'open'>,
+  plans: Plans,
 ): ChatService {
   const running = createRunningAnswers();
 
@@ -140,7 +149,8 @@ export function createChatService(
 
   /**
    * Asks the AI for the next message and passes everything on. Saves no message. Fails
-   * if there is no text, unless a task was changed: that must never go unnoticed.
+   * if there is neither text nor a card, unless a task was changed: that must never go
+   * unnoticed.
    */
   async function write(
     userId: string,
@@ -149,6 +159,10 @@ export function createChatService(
   ): Promise<Written> {
     const question = history.at(-1);
     if (!question) throw new Error('there is no question to answer');
+    const known = {
+      addresses: addressesIn(history),
+      wasPlanAdded: await plans.wasAdded(userId, question.id),
+    };
     const access = await taskTools.open(userId, answerId, question);
     const tools = new Map<number, ToolUse>();
     let content = '';
@@ -160,7 +174,8 @@ export function createChatService(
         content += text;
         emit({ type: 'text', text });
       };
-      const onTool = (tool: ToolUse) => {
+      const onTool = (fromAi: AiTool) => {
+        const tool = toToolUse(fromAi, known);
         const change = access.changes.get(tool.id);
         const complete: ToolUse = change ? { ...tool, status: 'done', change } : tool;
         tools.set(tool.id, complete);
@@ -178,11 +193,16 @@ export function createChatService(
     const isStopped = problem !== undefined && stopped.aborted;
     // After a real failure the unfinished text is lost.
     content = problem === undefined || isStopped ? content.trimEnd() : '';
-    if (!content) problem ??= stoppedEarly();
-    if (isStopped) problem = content ? undefined : stoppedEarly();
+    // A finished draft or plan is an answer, even if the sentence after it is missing.
+    const isAnswer =
+      content !== '' ||
+      [...tools.values()].some((tool) => isCard(tool) || tool.name === 'unfinished');
+    if (!isAnswer) problem ??= stoppedEarly();
+    if (isStopped) problem = isAnswer ? undefined : stoppedEarly();
 
-    const hasChange = [...access.changes.values()].some(isRealChange);
-    if (problem !== undefined && !hasChange) throw problem;
+    const isWorthSaving =
+      [...access.changes.values()].some(isRealChange) || [...tools.values()].some(isCard);
+    if (problem !== undefined && !isWorthSaving) throw problem;
     return {
       content,
       isCutOff,
@@ -230,6 +250,7 @@ export function createChatService(
     work: (turn: Turn) => Promise<StoredMessage>,
   ): Promise<void> {
     await find(userId, id);
+    await plans.finish(userId); // A new answer may replace the plan.
     const answerId = await conversations.startAnswer(userId, id);
     if (!answerId) {
       throw new AppError(
@@ -274,12 +295,14 @@ export function createChatService(
       // list and can be deleted again, so no hidden messages stay behind.
       await find(userId, id);
       await running.stop(id); // Do not keep the computer busy for nothing.
+      await plans.finish(userId);
       await messages.deleteAll(userId, id);
       if (!(await conversations.delete(userId, id))) throw notFound();
     },
 
     messages: async (userId, id) => {
       await find(userId, id);
+      await plans.finish(userId);
       return (await messages.list(userId, id)).map(toMessage);
     },
 
@@ -303,15 +326,21 @@ export function createChatService(
             'Only the last answer can be written again. Reload the page to see it.',
           );
         }
-        const { problem, ...text } = await write(userId, history, turn);
+        const { problem: failure, ...text } = await write(userId, history, turn);
+        // A draft that got too long must not push out a good one.
+        const isUnfinished = text.tools.some(({ name }) => name === 'unfinished');
+        const problem = failure ?? (isUnfinished ? tooLong() : undefined);
         // Half a new answer is worth more than the old one only to someone who chose so.
         const isInterrupted = turn.stopped.reason === SHUTTING_DOWN;
         if (problem !== undefined || isInterrupted) {
           // The old answer stays, but a task that was changed must get its card.
-          const tools = [...old.tools, ...text.tools.filter(hasRealChange)];
-          if (tools.length > old.tools.length) {
-            const numbered = tools.map((tool, index) => ({ ...tool, id: index + 1 }));
-            await messages.replaceAnswer(userId, id, { ...old, tools: numbered });
+          const changes = text.tools.filter(hasRealChange);
+          if (changes.length > 0) {
+            const current = (await messages.find(userId, id, old.id)) ?? old;
+            const first = Math.max(0, ...current.tools.map((tool) => tool.id)) + 1;
+            const added = changes.map((tool, index) => ({ ...tool, id: first + index }));
+            const tools = [...current.tools, ...added];
+            await messages.replaceAnswer(userId, id, { ...current, tools });
           }
           throw problem ?? stoppedEarly();
         }
@@ -345,6 +374,13 @@ const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'This chat does not e
 const stoppedEarly = () =>
   new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
 
+const tooLong = () =>
+  new AppError(
+    502,
+    'CUT_OFF',
+    'The new draft or plan got too long and was cut off. Ask for a shorter one.',
+  );
+
 /**
  * The tools as they are saved. Node.js keeps its own record of the tasks it changed, and
  * that record decides: Stop can come after the change, but before the AI service has
@@ -377,16 +413,23 @@ function titleFrom(content: string): string {
 }
 
 function toTurns(history: StoredMessage[]): [ChatTurn, ...ChatTurn[]] {
-  const [first, ...rest] = history.map(({ role, content, tools }) => ({
-    role,
-    content: content || withoutText(tools),
-  }));
+  const newestCard = history.findLast(({ tools }) => tools.some(isCard));
+  const [first, ...rest] = history.map((message) => {
+    const { role, content, tools } = message;
+    // With the person's own edits, so that "make it shorter" is about the right text.
+    const cards = describeCards(tools, message === newestCard);
+    const text = [content, cards].filter(Boolean).join('\n\n');
+    return { role, content: text || withoutText(tools) };
+  });
   if (!first) throw new Error('a chat without messages cannot be answered');
   return [first, ...rest];
 }
 
 /** Tells the model about an answer that ended after a task was changed. */
 function withoutText(tools: ToolUse[]): string {
+  if (tools.some(({ name }) => name === 'unfinished')) {
+    return '(This draft or plan got too long. Nothing of it was kept.)';
+  }
   const changes = tools.flatMap(({ change }) =>
     change ? [`${change.kind}: ${change.task.title}`] : [],
   );
@@ -404,7 +447,7 @@ function toConversation(stored: StoredConversation): Conversation {
   };
 }
 
-function toMessage(stored: StoredMessage): Message {
+export function toMessage(stored: StoredMessage): Message {
   const { id, role, content, isCutOff, isStopped, tools, createdAt } = stored;
   return {
     id,

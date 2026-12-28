@@ -42,7 +42,10 @@
             "weather",
             "list_tasks",
             "add_task",
-            "complete_task"
+            "complete_task",
+            "draft_email",
+            "make_study_plan",
+            "unfinished"
           ]
         },
         "input": {
@@ -53,6 +56,66 @@
         "status": {
           "type": "string",
           "enum": ["running", "done", "failed"]
+        },
+        "email": {
+          "title": "ChatEmail",
+          "description": "A finished email draft.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "subject", "text"],
+          "properties": {
+            "to": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "subject": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          }
+        },
+        "plan": {
+          "title": "ChatPlan",
+          "description": "A finished study plan.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["goal", "steps"],
+          "properties": {
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "title": "ChatStep",
+                "description": "One step of the plan.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["title", "due"],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "due": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "A day such as \"2026-12-31\"."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

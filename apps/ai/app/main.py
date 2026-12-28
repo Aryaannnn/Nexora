@@ -17,6 +17,8 @@ from app.core.ollama import OllamaClient
 from app.core.request_context import RequestContextMiddleware
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
+from app.tools.draft_email import DraftEmail
+from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
@@ -73,6 +75,7 @@ def create_production_app() -> FastAPI:
             [
                 *(Calculate(), CurrentTime(), Weather(weather_http)),
                 *(ListTasks(tasks), AddTask(tasks), CompleteTask(tasks)),
+                *(DraftEmail(), MakeStudyPlan()),
             ]
         ),
         service_secret=settings.ai_service_secret.get_secret_value(),

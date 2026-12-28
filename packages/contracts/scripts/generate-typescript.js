@@ -14,6 +14,7 @@ const files = (await readdir(schemasDir)).filter((name) => name.endsWith('.schem
 for (const file of files.sort()) {
   const source = await compileFromFile(join(schemasDir, file), {
     bannerComment: `/* Generated from schemas/${file}. Do not edit by hand. */`,
+    maxItems: 1, // Otherwise it writes out every possible length of a short list.
   });
   const outputName = file.replace('.schema.json', '.ts');
   await writeFile(join(outputDir, outputName), source);

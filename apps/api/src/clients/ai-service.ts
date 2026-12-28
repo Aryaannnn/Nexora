@@ -23,6 +23,7 @@ const reportSchema = z.object({
   ),
 }) satisfies z.ZodType<HealthReport>;
 
+const step = z.object({ title: z.string().min(1).max(120), due: z.iso.date() });
 const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string().min(1) }),
   z.object({
@@ -35,9 +36,22 @@ const eventSchema = z.discriminatedUnion('type', [
       'list_tasks',
       'add_task',
       'complete_task',
+      'draft_email',
+      'make_study_plan',
+      'unfinished',
     ]),
     input: z.string().max(200),
     status: z.enum(['running', 'done', 'failed']),
+    email: z
+      .object({
+        to: z.string().max(254),
+        subject: z.string().max(200),
+        text: z.string().min(1).max(4000),
+      })
+      .exactOptional(),
+    plan: z
+      .object({ goal: z.string().min(1).max(120), steps: z.tuple([step], step) })
+      .exactOptional(),
   }),
   z.object({ type: z.literal('done'), isCutOff: z.boolean() }),
   z.object({
@@ -89,8 +103,12 @@ export function createAiService(
         if (event.type === 'done') return { isCutOff: event.isCutOff };
         if (event.type === 'failed') throw problemFor(STATUS_FOR_REASON[event.reason]);
         if (event.type === 'tool') {
-          const { id, name, input, status } = event;
-          onTool({ id, name, input, status });
+          const { id, name, input, status, email, plan } = event;
+          onTool({
+            ...{ id, name, input, status },
+            ...(email && { email }),
+            ...(plan && { plan }),
+          });
         } else onText(event.text);
       }
       throw new Error('the AI service stopped halfway');

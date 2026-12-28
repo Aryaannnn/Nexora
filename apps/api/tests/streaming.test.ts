@@ -3,6 +3,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import answerEventSchema from '@assistant/contracts/schemas/answer-event.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
+import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
+import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
 import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import express, { type Express } from 'express';
@@ -36,11 +38,16 @@ import {
   says,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noTaskTools } from './helpers.js';
+import { buildApp, noPlans, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
-  schemas: { 'message.schema.json': messageSchema, 'tool-use.schema.json': toolSchema },
+  schemas: {
+    'message.schema.json': messageSchema,
+    'tool-use.schema.json': toolSchema,
+    'email-draft.schema.json': emailSchema,
+    'study-plan.schema.json': planSchema,
+  },
   formats: { uuid: true, 'date-time': true },
 }).compile(answerEventSchema);
 
@@ -62,6 +69,7 @@ beforeEach(async () => {
     createMessagesRepository(database.db),
     askAi,
     noTaskTools,
+    noPlans,
   );
   app = buildApp({ auth: tokenIsUserId, chat: chats });
 });

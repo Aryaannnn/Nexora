@@ -59,7 +59,7 @@ export interface LiveAnswer {
 }
 
 /** Names of the cached answers. The user's ID keeps two people's chats apart. */
-function useKeys() {
+export function useKeys() {
   const userId = useSession((state) => state.session?.user.id);
   return {
     list: ['conversations', userId],

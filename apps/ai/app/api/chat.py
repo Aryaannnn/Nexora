@@ -107,7 +107,7 @@ def zone_called(name: str) -> ZoneInfo:
 
 
 def line(event: ChatText | ChatTool | ChatDone | ChatFailed) -> str:
-    return event.model_dump_json(by_alias=True) + "\n"
+    return event.model_dump_json(by_alias=True, exclude_none=True) + "\n"
 
 
 def reason_for(error: Exception) -> Literal["unavailable", "too-slow", "broken"]:

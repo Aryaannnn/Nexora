@@ -1,10 +1,17 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { IconButton } from '../../components/controls';
+import { Button, IconButton } from '../../components/controls';
 
 const SHOW_RESULT_MS = 2000;
 
-export function CopyButton(props: { label: string; getText: () => string }) {
+interface CopyButtonProps {
+  label: string;
+  getText: () => string;
+  /** Shows the label as words, instead of only an icon. */
+  hasWords?: boolean;
+}
+
+export function CopyButton({ label, getText, hasWords = false }: CopyButtonProps) {
   const [result, setResult] = useState<'copied' | 'failed'>();
 
   useEffect(() => {
@@ -15,22 +22,24 @@ export function CopyButton(props: { label: string; getText: () => string }) {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(props.getText());
+      await navigator.clipboard.writeText(getText());
       setResult('copied');
     } catch {
       setResult('failed'); // The browser may forbid it.
     }
   }
 
+  const icon = result === 'copied' ? Check : Copy;
   return (
     <span className="flex items-center">
-      <IconButton
-        icon={result === 'copied' ? Check : Copy}
-        label={props.label}
-        size="small"
-        onClick={() => void copy()}
-      />
-      <span role="status" className="text-sm text-soft">
+      {hasWords ? (
+        <Button icon={icon} onClick={() => void copy()}>
+          {label}
+        </Button>
+      ) : (
+        <IconButton icon={icon} label={label} size="small" onClick={() => void copy()} />
+      )}
+      <span role="status" className="text-sm text-soft not-empty:pl-2">
         {result === 'copied' && 'Copied'}
         {result === 'failed' && 'Not copied. Select the text instead.'}
       </span>

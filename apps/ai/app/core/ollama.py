@@ -33,6 +33,9 @@ class Ending:
     """Comes after the last piece of an answer."""
 
     is_cut_off: bool
+    # Ollama shows a tool request only when it is complete. If one gets cut off, Ollama
+    # says nothing about it, so we notice it by the missing text.
+    has_hidden_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class OllamaClient:
         messages: Sequence[OllamaMessage],
         tools: Sequence[dict[str, object]],
         deadline: float,
+        max_tokens: int = ANSWER_TOKENS,
     ) -> AsyncGenerator[str | ToolRequest | Ending]:
         """Yields the model's answer piece by piece, and an Ending after the last one.
 
@@ -92,7 +96,7 @@ class OllamaClient:
                 **({"tools": list(tools)} if tools else {}),
                 "stream": True,
                 "think": False,  # Thinking gives better answers, but far too slowly.
-                "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": ANSWER_TOKENS},
+                "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": max_tokens},
             },
             timeout=httpx.Timeout(READ_SECONDS, connect=5),
         )
@@ -104,6 +108,7 @@ class OllamaClient:
             response.raise_for_status()
 
             has_text = False
+            bytes_shown = 0
             lines = response.aiter_lines()  # One JSON object per line.
             while True:
                 async with asyncio.timeout_at(deadline):
@@ -115,6 +120,7 @@ class OllamaClient:
                     raise BrokenAnswerError(str(reply["error"]))
 
                 text = str(reply["message"].get("content") or "")
+                bytes_shown += len(text.encode())
                 for marker in THINKING_MARKERS:
                     text = text.replace(marker, "")
                 if not has_text:
@@ -126,7 +132,11 @@ class OllamaClient:
                     wanted = call["function"]
                     yield ToolRequest(str(wanted["name"]), wanted.get("arguments"))
                 if reply["done"]:
-                    yield Ending(is_cut_off=reply.get("done_reason") == "length")
+                    yield Ending(
+                        is_cut_off=reply.get("done_reason") == "length",
+                        # Ordinary text has several bytes for each token.
+                        has_hidden_text=bytes_shown < reply.get("eval_count", 0),
+                    )
                     return
         finally:
             await response.aclose()

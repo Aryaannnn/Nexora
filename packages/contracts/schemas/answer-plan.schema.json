@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerPlan",
+  "description": "What the browser sends when the person presses a button under a plan. The model has no way to send this.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["choice", "version", "timeZone"],
+  "properties": {
+    "choice": {
+      "type": "string",
+      "enum": ["add", "decline"]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Goes up with every edit. A request about an older version is refused."
+    },
+    "timeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The browser's time zone, such as \"Europe/Paris\"."
+    }
+  }
+}

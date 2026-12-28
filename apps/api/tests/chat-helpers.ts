@@ -11,11 +11,10 @@ export const ada = 'a'.repeat(24);
 export const eve = 'e'.repeat(24);
 export const tokenIsUserId = {
   ...noAccounts,
-  authenticate: async (id: string) => ({
-    id,
-    email: `${id}@example.com`,
-    createdAt: new Date().toISOString(),
-  }),
+  authenticate: async (id: string) =>
+    id === ada || id === eve
+      ? { id, email: `${id}@example.com`, createdAt: new Date().toISOString() }
+      : undefined,
 };
 
 export const timeZone = 'Asia/Kolkata';

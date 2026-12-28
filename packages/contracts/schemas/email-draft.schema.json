@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EmailDraft",
+  "description": "A draft on a card. Nothing here can send it. The browser sends the same shape back after an edit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["to", "subject", "text", "version"],
+  "properties": {
+    "to": {
+      "type": "string",
+      "maxLength": 254,
+      "description": "An email address, or empty. Only an address that the person wrote."
+    },
+    "subject": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Goes up with every edit. A request about an older version is refused."
+    }
+  }
+}

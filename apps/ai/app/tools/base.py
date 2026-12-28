@@ -6,13 +6,30 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
 
+from app.contracts import ChatEmail, ChatPlan
+
 ToolName = Literal[
-    "calculate", "current_time", "weather", "list_tasks", "add_task", "complete_task"
+    "calculate",
+    "current_time",
+    "weather",
+    "list_tasks",
+    "add_task",
+    "complete_task",
+    "draft_email",
+    "make_study_plan",
 ]
 
 
 class ToolError(Exception):
     """The tool could not do it. The model reads this text, so keep it safe to share."""
+
+
+@dataclass(frozen=True)
+class Card:
+    """Something that the person reads on a card, instead of in the answer."""
+
+    content: ChatEmail | ChatPlan
+    result: str  # What the model is told.
 
 
 class Arguments(BaseModel):
@@ -58,5 +75,5 @@ class Tool[A: Arguments](ABC):
         """What the tool was given, in a few words, for the card in the chat."""
 
     @abstractmethod
-    async def run(self, arguments: A, context: ToolContext) -> dict[str, object]:
+    async def run(self, arguments: A, context: ToolContext) -> dict[str, object] | Card:
         """Does the work. Raises ToolError if it cannot."""

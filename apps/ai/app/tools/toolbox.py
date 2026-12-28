@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.tools.base import Arguments, Tool, ToolContext, ToolError
+from app.tools.base import Arguments, Card, Tool, ToolContext, ToolError
 
 logger = logging.getLogger("app.tools")
 
@@ -35,6 +35,7 @@ class CheckedCall:
 class ToolResult:
     text: str
     has_failed: bool = False
+    card: Card | None = None
 
 
 class Toolbox:
@@ -77,6 +78,8 @@ class Toolbox:
         try:
             async with asyncio.timeout(TOOL_SECONDS):
                 result = await call.tool.run(call.arguments, context)
+            if isinstance(result, Card):
+                return ToolResult(result.result, card=result)
             text = json.dumps(result, ensure_ascii=False)
             return ToolResult(text[:RESULT_LETTERS])
         except ToolError as error:
@@ -96,13 +99,29 @@ def parameters(arguments: type[Arguments]) -> dict[str, object]:
     return {
         "type": "object",
         "properties": {
-            name: {
-                "type": field["type"],
-                "description": field.get("description", ""),
-                # An empty choice means "not said". The model just leaves it out.
-                **({"enum": [*filter(None, field["enum"])]} if "enum" in field else {}),
-            }
+            name: parameter(field, schema.get("$defs", {}))
             for name, field in fields.items()
         },
         "required": schema.get("required", []),
     }
+
+
+def parameter(field: dict[str, Any], shapes: dict[str, Any]) -> dict[str, object]:
+    """Keeps only what the model needs, because every word costs reading time."""
+    told: dict[str, object] = {"type": field["type"]}
+    if "description" in field:
+        told["description"] = field["description"]
+    if "enum" in field:
+        # An empty choice means "not said". The model just leaves it out.
+        told["enum"] = [*filter(None, field["enum"])]
+    if "items" in field:  # A list of objects.
+        item = shapes[field["items"]["$ref"].rsplit("/", 1)[-1]]
+        told["items"] = {
+            "type": "object",
+            "properties": {
+                name: parameter(inner, shapes)
+                for name, inner in item["properties"].items()
+            },
+            "required": item["required"],
+        }
+    return told

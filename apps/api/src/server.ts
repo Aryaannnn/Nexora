@@ -6,6 +6,8 @@ import { createAccessTokens } from './modules/auth/access-token.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createSessionsRepository } from './modules/auth/sessions.repository.js';
 import { createUsersRepository } from './modules/auth/users.repository.js';
+import { createCardsService } from './modules/cards/cards.service.js';
+import { createPlans } from './modules/cards/plans.js';
 import { createChatService } from './modules/chat/chat.service.js';
 import { createConversationsRepository } from './modules/chat/conversations.repository.js';
 import { createMessagesRepository } from './modules/chat/messages.repository.js';
@@ -28,11 +30,15 @@ const auth = createAuthService(
 );
 const tasks = createTasksRepository(mongo.db);
 const taskTools = createTaskTools(tasks, createTaskPasses(env.ACCESS_TOKEN_SECRET));
+const conversations = createConversationsRepository(mongo.db);
+const messages = createMessagesRepository(mongo.db);
+const plans = createPlans(messages, tasks);
 const chat = createChatService(
-  createConversationsRepository(mongo.db),
-  createMessagesRepository(mongo.db),
+  conversations,
+  messages,
   aiService.askAi,
   taskTools,
+  plans,
 );
 
 const app = createApp({
@@ -41,7 +47,8 @@ const app = createApp({
   aiService: aiService.dependency,
   auth,
   chat,
-  tasks: createTasksService(tasks),
+  cards: createCardsService(conversations, messages, tasks, plans),
+  tasks: createTasksService(tasks, plans),
   taskTools,
   secureCookies: env.NODE_ENV === 'production',
 });

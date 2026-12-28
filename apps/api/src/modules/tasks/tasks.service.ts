@@ -1,5 +1,6 @@
 import type { AddTask, ChangeTask, Task } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
+import type { Plans } from '../cards/plans.js';
 import { OPEN_LIMIT, type StoredTask, type TasksRepository } from './tasks.repository.js';
 
 export interface TasksService {
@@ -10,9 +11,15 @@ export interface TasksService {
 }
 
 /** What a person does with their tasks on the Tasks page. */
-export function createTasksService(tasks: TasksRepository): TasksService {
+export function createTasksService(
+  tasks: TasksRepository,
+  plans: Pick<Plans, 'finish'>,
+): TasksService {
   return {
-    list: async (userId) => (await tasks.list(userId)).map(toTask),
+    list: async (userId) => {
+      await plans.finish(userId); // Never show half a study plan.
+      return (await tasks.list(userId)).map(toTask);
+    },
 
     add: async (userId, task) => {
       const isFull = (await tasks.countOpen(userId)) >= OPEN_LIMIT;

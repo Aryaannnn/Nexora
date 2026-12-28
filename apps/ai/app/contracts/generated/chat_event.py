@@ -21,6 +21,49 @@ class ChatText(BaseModel):
     text: Annotated[str, Field(min_length=1)]
 
 
+class ChatEmail(BaseModel):
+    """
+    A finished email draft.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    to: Annotated[str, Field(max_length=254)]
+    subject: Annotated[str, Field(max_length=200)]
+    text: Annotated[str, Field(max_length=4000, min_length=1)]
+
+
+class ChatStep(BaseModel):
+    """
+    One step of the plan.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    title: Annotated[str, Field(max_length=120, min_length=1)]
+    due: Annotated[str, Field(pattern='^\\d{4}-\\d{2}-\\d{2}$')]
+    """
+    A day such as "2026-12-31".
+    """
+
+
+class ChatPlan(BaseModel):
+    """
+    A finished study plan.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    goal: Annotated[str, Field(max_length=120, min_length=1)]
+    steps: Annotated[list[ChatStep], Field(max_length=10, min_length=1)]
+
+
 class ChatTool(BaseModel):
     """
     A tool starts, or has ended.
@@ -36,13 +79,29 @@ class ChatTool(BaseModel):
     Counts the tools in one answer. The same ID again means a new status.
     """
     name: Literal[
-        'calculate', 'current_time', 'weather', 'list_tasks', 'add_task', 'complete_task'
+        'calculate',
+        'current_time',
+        'weather',
+        'list_tasks',
+        'add_task',
+        'complete_task',
+        'draft_email',
+        'make_study_plan',
+        'unfinished',
     ]
     input: Annotated[str, Field(max_length=200)]
     """
     What the tool was given, for people to read. Empty if it needs nothing.
     """
     status: Literal['running', 'done', 'failed']
+    email: Annotated[ChatEmail | None, Field(title='ChatEmail')] = None
+    """
+    A finished email draft.
+    """
+    plan: Annotated[ChatPlan | None, Field(title='ChatPlan')] = None
+    """
+    A finished study plan.
+    """
 
 
 class ChatDone(BaseModel):

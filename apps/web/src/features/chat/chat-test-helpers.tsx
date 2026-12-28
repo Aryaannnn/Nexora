@@ -70,8 +70,12 @@ export function createServer() {
   const sent: SendMessage[] = [];
   const tasks: Task[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
+  const cardRequests: { action: string; body: object }[] = [];
   const state = {
     isOffline: false,
+    /** Why the next request about a card is refused. */
+    cardError: undefined as string | undefined,
+    beforeCard: async () => {},
     ai: says('I am', ' Nexora.'),
     /** Breaks the connection to the browser. The answer itself goes on. */
     cutConnection: () => {},
@@ -153,7 +157,9 @@ export function createServer() {
     if (state.isOffline) throw new TypeError('Failed to fetch');
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const [, id, part, messageId, change] = address.replace('/api/v1/', '').split('/');
+    const [, id, part, messageId, change, toolId, ...action] = address
+      .replace('/api/v1/', '')
+      .split('/');
 
     if (address.startsWith('/api/v1/tasks')) {
       const task = tasks.find((one) => one.id === id);
@@ -179,6 +185,22 @@ export function createServer() {
     if (part === 'stop') {
       stops.get(chat.id)?.();
       return new Response(null, { status: 204 });
+    }
+    if (change === 'cards') {
+      cardRequests.push({ action: action.join('/'), body });
+      await state.beforeCard();
+      if (state.cardError) return refuse(409, state.cardError);
+      const message = chat.messages.find((one) => one.id === messageId)!;
+      const tool = message.tools.find((one) => one.id === Number(toolId))!;
+      const version = body.version + 1;
+      if (action[0] === 'email') tool.email = { ...body, version };
+      else if (action[1] === 'answer') {
+        tool.plan = {
+          ...tool.plan!,
+          status: body.choice === 'add' ? 'added' : 'declined',
+        };
+      } else tool.plan = { ...tool.plan!, steps: body.steps, version };
+      return Response.json(message);
     }
     if (change) {
       changes.push({ messageId: messageId!, change, ...body });
@@ -208,7 +230,7 @@ export function createServer() {
     if (method === 'PATCH') chat.title = body.title;
     return Response.json(withoutMessages(chat));
   });
-  return { state, chats, tasks, sent, changes, addChat, fetch };
+  return { state, chats, tasks, sent, changes, cardRequests, addChat, fetch };
 }
 
 export function openPage(address = '/') {

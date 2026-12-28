@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTasksRepository } from '../src/modules/tasks/tasks.repository.js';
 import { createTasksService } from '../src/modules/tasks/tasks.service.js';
 import { ada, eve, tokenIsUserId, type Method } from './chat-helpers.js';
-import { buildApp } from './helpers.js';
+import { buildApp, noPlans } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 let database: Awaited<ReturnType<typeof connectTestDatabase>>;
@@ -15,7 +15,7 @@ let app: Express;
 
 beforeAll(async () => {
   database = await connectTestDatabase('tasks');
-  const tasks = createTasksService(createTasksRepository(database.db));
+  const tasks = createTasksService(createTasksRepository(database.db), noPlans);
   app = buildApp({ auth: tokenIsUserId, tasks });
 });
 beforeEach(() => database.clear());

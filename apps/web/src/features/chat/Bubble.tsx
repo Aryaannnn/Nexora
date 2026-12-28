@@ -38,11 +38,17 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit'> {
   isLive?: boolean;
   /** Given only for the last answer, while nothing else is being written. */
   onRegenerate?: () => void;
+  /** Where this answer is saved. Missing while its cards cannot be changed. */
+  savedAs?: { chatId: string; messageId: string };
 }
 
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
-  const { content, tools, isCutOff, isStopped, isLive, onRegenerate } = props;
+  const { content, tools, isCutOff, isStopped, isLive, onRegenerate, savedAs } = props;
+  // A draft or a plan is a whole answer, and a cut-off one explains itself.
+  const needsNoText = tools.some(
+    ({ name, email, plan }) => email || plan || name === 'unfinished',
+  );
   return (
     <article aria-label="Nexora" className="flex max-w-full gap-4">
       <img src="/icon.svg" alt="" className="hidden size-8 shrink-0 sm:block" />
@@ -50,12 +56,16 @@ export function Answer(props: AnswerProps) {
         {tools.length > 0 && (
           <div className="mb-3 flex flex-col gap-2">
             {tools.map((tool) => (
-              <ToolCard key={tool.id} tool={tool} />
+              <ToolCard
+                key={tool.id}
+                tool={tool}
+                place={savedAs && { ...savedAs, toolId: tool.id }}
+              />
             ))}
           </div>
         )}
         {content && <Markdown text={content} />}
-        {!content && !isLive && !isStopped && (
+        {!content && !isLive && !isStopped && !needsNoText && (
           <p className="text-soft">
             Nexora could not finish this answer. What the card says is saved.
           </p>

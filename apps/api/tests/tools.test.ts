@@ -20,7 +20,7 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noTaskTools } from './helpers.js';
+import { buildApp, noPlans, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 let database: Awaited<ReturnType<typeof connectTestDatabase>>;
@@ -40,6 +40,7 @@ beforeEach(async () => {
     createMessagesRepository(database.db),
     askAi,
     noTaskTools,
+    noPlans,
   );
   app = buildApp({ auth: tokenIsUserId, chat: chats });
 });

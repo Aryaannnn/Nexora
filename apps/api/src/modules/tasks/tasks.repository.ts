@@ -1,4 +1,4 @@
-import type { AddTask, ChangeTask, Task } from '@assistant/contracts';
+import type { AddTask, ChangeTask, PlanStep, Task } from '@assistant/contracts';
 import { randomUUID } from 'node:crypto';
 import { MongoServerError, ObjectId, type Db } from 'mongodb';
 
@@ -24,6 +24,8 @@ interface TaskDocument {
   addedBy?: Origin & { key: string };
   /** Only on tasks that Nexora completed. */
   completedBy?: Origin;
+  /** Only on tasks from a study plan: the chat message that asked for the plan. */
+  planFrom?: string;
 }
 
 export interface StoredTask extends Task {
@@ -53,6 +55,9 @@ export interface TasksRepository {
   setAddedBy: (userId: string, id: string, origin: Origin) => Promise<void>;
   /** Returns false if there was nothing to delete. */
   delete: (userId: string, id: string) => Promise<boolean>;
+  /** Adds a task for each step. Steps that are tasks already stay as they are. */
+  addPlan: (userId: string, steps: PlanStep[], questionId: string) => Promise<void>;
+  hasPlanFrom: (userId: string, questionId: string) => Promise<boolean>;
   addedBy: (userId: string, messageId: string) => Promise<StoredTask[]>;
   completedBy: (userId: string, messageId: string) => Promise<StoredTask[]>;
 }
@@ -167,6 +172,27 @@ export function createTasksRepository(db: Db): TasksRepository {
       const { deletedCount } = await tasks.deleteOne(owned(userId, id));
       return deletedCount === 1;
     },
+
+    addPlan: async (userId, steps, questionId) => {
+      const createdAt = new Date();
+      await tasks.bulkWrite(
+        steps.map(({ id, title, due }) => ({
+          updateOne: {
+            filter: owned(userId, id),
+            update: {
+              $setOnInsert: {
+                ...{ title, due, priority: 'medium' as const, isDone: false },
+                ...{ createdAt, completedAt: null, planFrom: questionId },
+              },
+            },
+            upsert: true,
+          },
+        })),
+      );
+    },
+
+    hasPlanFrom: async (userId, questionId) =>
+      (await tasks.findOne({ ...ownedBy(userId), planFrom: questionId })) !== null,
 
     addedBy: async (userId, messageId) => {
       const found = await tasks

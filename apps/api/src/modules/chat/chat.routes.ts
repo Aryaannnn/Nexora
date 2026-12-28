@@ -10,6 +10,7 @@ import { requireUser } from '../../middleware/require-user.js';
 import { AppError, toAppError } from '../../shared/app-error.js';
 import { createEventStream } from '../../shared/event-stream.js';
 import { parse } from '../../shared/parse.js';
+import { isTimeZone } from '../../shared/time-zone.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { ChatService, Listener } from './chat.service.js';
 
@@ -138,16 +139,6 @@ async function stream(
     events.send({ type: 'failed', code, message });
   }
   events.close();
-}
-
-/** The list of time zones is built into Node.js. It refuses a name that is not in it. */
-function isTimeZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: name });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Always from the checked token, never from anything else in the request. */

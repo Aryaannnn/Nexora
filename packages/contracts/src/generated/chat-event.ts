@@ -21,12 +21,52 @@ export interface ChatTool {
    * Counts the tools in one answer. The same ID again means a new status.
    */
   id: number;
-  name: "calculate" | "current_time" | "weather" | "list_tasks" | "add_task" | "complete_task";
+  name:
+    | "calculate"
+    | "current_time"
+    | "weather"
+    | "list_tasks"
+    | "add_task"
+    | "complete_task"
+    | "draft_email"
+    | "make_study_plan"
+    | "unfinished";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
    */
   input: string;
   status: "running" | "done" | "failed";
+  email?: ChatEmail;
+  plan?: ChatPlan;
+}
+/**
+ * A finished email draft.
+ */
+export interface ChatEmail {
+  to: string;
+  subject: string;
+  text: string;
+}
+/**
+ * A finished study plan.
+ */
+export interface ChatPlan {
+  goal: string;
+  /**
+   * @minItems 1
+   * @maxItems 10
+   */
+  steps: [ChatStep, ...ChatStep[]];
+}
+/**
+ * One step of the plan.
+ */
+export interface ChatStep {
+  title: string;
+  /**
+   * A day such as "2026-12-31".
+   */
+  due: string;
 }
 /**
  * The model has finished.

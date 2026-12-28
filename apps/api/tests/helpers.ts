@@ -1,5 +1,7 @@
 import { createApp } from '../src/app.js';
 import type { AuthService } from '../src/modules/auth/auth.service.js';
+import type { CardsService } from '../src/modules/cards/cards.service.js';
+import type { Plans } from '../src/modules/cards/plans.js';
 import type { ChatService } from '../src/modules/chat/chat.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
@@ -57,6 +59,14 @@ export const noChat: ChatService = {
   stopAll: async () => {},
 };
 
+/** For tests that are not about study plans. */
+export const noPlans: Plans = { finish: async () => {}, wasAdded: async () => false };
+export const noCards: CardsService = {
+  editEmail: notAvailable,
+  editPlan: notAvailable,
+  answerPlan: notAvailable,
+};
+
 /** For tests that are not about tasks. */
 export const noTasks: TasksService = {
   list: notAvailable,
@@ -79,6 +89,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     aiService: up('ai-service'),
     auth: noAccounts,
     chat: noChat,
+    cards: noCards,
     tasks: noTasks,
     taskTools: noTaskTools,
     secureCookies: false,

@@ -6,6 +6,7 @@ import type { NewMessage } from './new-message';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 interface MessageListProps {
+  chatId: string;
   messages: Message[];
   /** Sent from this page, but not confirmed by the server yet. */
   unsaved?: NewMessage;
@@ -25,7 +26,8 @@ interface MessageListProps {
 
 /** The messages of one chat, newest at the bottom. */
 export function MessageList(props: MessageListProps) {
-  const { messages, unsaved, jump, progress, failure, editing, canChange } = props;
+  const { chatId, messages, unsaved, jump, progress, failure, editing, canChange } =
+    props;
   const newest = messages.at(-1);
   const content = `${newest?.id} ${newest?.createdAt} ${progress?.note} ${progress?.text} ${progress?.tools.length} ${failure?.reason}`;
   const { box, onScroll } = useStickToBottom(content, jump);
@@ -38,6 +40,7 @@ export function MessageList(props: MessageListProps) {
         <Answer
           key={id}
           {...message}
+          savedAs={canChange ? { chatId, messageId: id } : undefined}
           onRegenerate={
             canChange && isLast ? () => props.onRegenerate(message) : undefined
           }

@@ -19,8 +19,12 @@
         "weather",
         "list_tasks",
         "add_task",
-        "complete_task"
-      ]
+        "complete_task",
+        "draft_email",
+        "make_study_plan",
+        "unfinished"
+      ],
+      "description": "\"unfinished\" is a draft or plan that got too long. Nothing of it was kept."
     },
     "input": {
       "type": "string",
@@ -65,6 +69,12 @@
           }
         }
       }
+    },
+    "email": {
+      "$ref": "email-draft.schema.json"
+    },
+    "plan": {
+      "$ref": "study-plan.schema.json"
     }
   }
 }

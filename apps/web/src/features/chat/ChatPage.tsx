@@ -1,7 +1,8 @@
 import type { Message } from '@assistant/contracts';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { LINK } from '../../components/controls';
+import { Button, LINK } from '../../components/controls';
+import { Dialog } from '../../components/Dialog';
 import { ApiRequestError, messageFor } from '../../shared/http';
 import { ChatHeader } from './ChatHeader';
 import { MessageBox } from './MessageBox';
@@ -36,6 +37,7 @@ function OpenChat({ chatId }: { chatId: string }) {
   const stop = useStopAnswer(chatId);
   const [editing, setEditing] = useState<{ id: string; openedAt: number }>();
   const [jump, setJump] = useState(0);
+  const [replacing, setReplacing] = useState<Message>();
 
   const isPending = last?.status === 'pending';
   const sending = last?.sending;
@@ -56,6 +58,15 @@ function OpenChat({ chatId }: { chatId: string }) {
       jumpDown();
     };
     ask({ action: 'edit', chatId, message: { id, content }, onAccepted });
+  }
+
+  function regenerate(answer: Message) {
+    // Never throw away what the person wrote on a card without asking.
+    const isEdited = answer.tools.some(
+      ({ email, plan }) => (email?.version ?? plan?.version ?? 1) > 1,
+    );
+    if (isEdited) setReplacing(answer);
+    else ask({ action: 'regenerate', chatId, answer });
   }
 
   // With an older copy at hand, a failed update is no reason to hide the chat.
@@ -160,7 +171,29 @@ function OpenChat({ chatId }: { chatId: string }) {
   return (
     <>
       <ChatHeader conversation={conversation} />
+      {replacing && (
+        <Dialog title="Replace your edited card?" onClose={() => setReplacing(undefined)}>
+          <p className="text-soft">
+            A new answer replaces this one, together with the changes that you made on the
+            card. Tasks that you added stay.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button onClick={() => setReplacing(undefined)}>Keep it</Button>
+            <Button
+              kind="danger"
+              disabled={isWaiting}
+              onClick={() => {
+                setReplacing(undefined);
+                ask({ action: 'regenerate', chatId, answer: replacing });
+              }}
+            >
+              Write a new one
+            </Button>
+          </div>
+        </Dialog>
+      )}
       <MessageList
+        chatId={chatId}
         messages={messages}
         unsaved={unsaved}
         jump={jump}
@@ -169,7 +202,7 @@ function OpenChat({ chatId }: { chatId: string }) {
         editing={editing && { id: editing.id, isBusy: isWaiting, error: editError }}
         onEdit={(id) => setEditing(id ? { id, openedAt: Date.now() } : undefined)}
         onSaveEdit={saveEdit}
-        onRegenerate={(answer) => ask({ action: 'regenerate', chatId, answer })}
+        onRegenerate={regenerate}
         canChange={!isWaiting}
       />
       {stop.error && isWaiting && (

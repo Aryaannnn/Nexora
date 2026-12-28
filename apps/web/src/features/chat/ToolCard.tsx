@@ -4,14 +4,20 @@ import {
   CircleCheck,
   Clock,
   CloudSun,
+  CalendarDays,
   ListPlus,
   ListTodo,
+  Mail,
+  Scissors,
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { LINK } from '../../components/controls';
 import { filterFor, toDay, writeDay } from '../tasks/days';
 import { PRIORITIES } from '../tasks/priorities';
+import { EmailCard } from './EmailCard';
+import { PlanCard } from './PlanCard';
+import type { CardPlace } from './use-cards';
 
 const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   calculate: { title: 'Calculator', icon: Calculator },
@@ -20,6 +26,9 @@ const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   list_tasks: { title: 'Your tasks', icon: ListTodo },
   add_task: { title: 'Add a task', icon: ListPlus },
   complete_task: { title: 'Complete a task', icon: CircleCheck },
+  draft_email: { title: 'Email draft', icon: Mail },
+  make_study_plan: { title: 'Study plan', icon: CalendarDays },
+  unfinished: { title: 'Not finished', icon: Scissors },
 };
 const STATUS: Record<ToolUse['status'], { text: string; colour: string }> = {
   running: { text: 'Running…', colour: 'text-cyan' },
@@ -38,8 +47,11 @@ const NO_CHANGE = { text: 'Nothing changed', colour: 'text-warn' };
 const READ = { text: 'Read', colour: 'text-good' }; // "Done" could mean the tasks.
 
 /** Shows that Nexora used a tool, what the tool was given, and how it went. */
-export function ToolCard({ tool }: { tool: ToolUse }) {
-  const { name, input, status, change } = tool;
+export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) {
+  const { name, input, status, change, email, plan } = tool;
+  if (email) return <EmailCard email={email} place={place} />;
+  if (plan) return <PlanCard plan={plan} place={place} />;
+
   const { title, icon: Icon } = TOOLS[name];
   const isChanging = name === 'add_task' || name === 'complete_task';
   const noChange = isChanging ? NO_CHANGE : name === 'list_tasks' ? READ : undefined;
@@ -84,6 +96,11 @@ export function ToolCard({ tool }: { tool: ToolUse }) {
         >
           Open Tasks
         </Link>
+      )}
+      {name === 'unfinished' && (
+        <p className="mt-0.5 pl-7 text-soft">
+          This got too long and was cut off. Ask for a shorter one.
+        </p>
       )}
       {name === 'weather' && (
         <a

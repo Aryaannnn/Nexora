@@ -1,4 +1,4 @@
-import type { Message, ToolUse } from '@assistant/contracts';
+import type { EmailDraft, Message, StudyPlan, ToolUse } from '@assistant/contracts';
 import { MongoServerError, ObjectId, type Db } from 'mongodb';
 
 interface MessageDocument {
@@ -29,6 +29,21 @@ export interface StoredMessage {
 
 export type NewMessage = StoredMessage & { answerTo?: string };
 
+interface CardPlace {
+  conversationId: string;
+  messageId: string;
+  toolId: number;
+}
+
+/** A plan that the person said yes to, but whose tasks may not all be saved yet. */
+export interface PlanToAdd {
+  messageId: string;
+  toolId: number;
+  plan: StudyPlan;
+  /** The message that asked for the plan. */
+  questionId: string;
+}
+
 /** As with conversations, every function needs the user's ID. */
 export interface MessagesRepository {
   /** Returns false if this message, or an answer to the same question, exists. */
@@ -57,6 +72,22 @@ export interface MessagesRepository {
     conversationId: string,
     question: StoredMessage,
   ) => Promise<void>;
+  /** Returns false if the draft has another version now. */
+  changeEmail: (
+    userId: string,
+    place: CardPlace,
+    version: number,
+    email: EmailDraft,
+  ) => Promise<boolean>;
+  /** Returns false if the plan has another version now, or is not waiting any more. */
+  changePlan: (
+    userId: string,
+    place: CardPlace,
+    version: number,
+    plan: StudyPlan,
+  ) => Promise<boolean>;
+  findPlansToAdd: (userId: string) => Promise<PlanToAdd[]>;
+  markPlanAdded: (userId: string, messageId: string, toolId: number) => Promise<void>;
   deleteAll: (userId: string, conversationId: string) => Promise<void>;
 }
 
@@ -77,6 +108,11 @@ export function createMessagesRepository(db: Db): MessagesRepository {
           key: { answerTo: 1 },
           unique: true,
           partialFilterExpression: { answerTo: { $exists: true } },
+        },
+        {
+          // Nearly always empty, so looking for unfinished plans costs almost nothing.
+          key: { userId: 1, 'tools.plan.status': 1 },
+          partialFilterExpression: { 'tools.plan.status': 'adding' },
         },
       ])
       .catch((error: unknown) => {
@@ -155,6 +191,62 @@ export function createMessagesRepository(db: Db): MessagesRepository {
           },
         },
       ]);
+    },
+
+    // Checking and changing is one step in each of these, so of two requests at the same
+    // moment only one gets through.
+    changeEmail: async (userId, place, version, email) => {
+      const { matchedCount } = await messages.updateOne(
+        {
+          ...owned(userId, place.conversationId),
+          _id: place.messageId,
+          tools: { $elemMatch: { id: place.toolId, 'email.version': version } },
+        },
+        { $set: { 'tools.$.email': email } },
+      );
+      return matchedCount === 1;
+    },
+
+    changePlan: async (userId, place, version, plan) => {
+      const { matchedCount } = await messages.updateOne(
+        {
+          ...owned(userId, place.conversationId),
+          _id: place.messageId,
+          tools: {
+            $elemMatch: {
+              id: place.toolId,
+              'plan.version': version,
+              'plan.status': 'waiting',
+            },
+          },
+        },
+        { $set: { 'tools.$.plan': plan } },
+      );
+      return matchedCount === 1;
+    },
+
+    findPlansToAdd: async (userId) => {
+      const found = await messages
+        .find({ userId: new ObjectId(userId), 'tools.plan.status': 'adding' })
+        .toArray();
+      return found.flatMap(({ _id, tools = [], answerTo }) =>
+        tools.flatMap(({ id, plan }) =>
+          plan?.status === 'adding'
+            ? [{ messageId: _id, toolId: id, plan, questionId: answerTo ?? _id }]
+            : [],
+        ),
+      );
+    },
+
+    markPlanAdded: async (userId, messageId, toolId) => {
+      await messages.updateOne(
+        {
+          userId: new ObjectId(userId),
+          _id: messageId,
+          tools: { $elemMatch: { id: toolId, 'plan.status': 'adding' } },
+        },
+        { $set: { 'tools.$.plan.status': 'added' } },
+      );
     },
 
     deleteAll: async (userId, conversationId) => {
