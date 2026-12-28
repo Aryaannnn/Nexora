@@ -1,10 +1,12 @@
 import type { Credentials } from '@assistant/contracts';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
 import { AppError } from '../../shared/app-error.js';
-import type { AuthService } from './auth.service.js';
+import type { AuthService, Login } from './auth.service.js';
 import { createLoginLimiter } from './login-limiter.js';
+import { createRefreshCookie } from './refresh-cookie.js';
+import { createRegisterLimiter } from './register-limiter.js';
 
 const MISSING = 'Send an email and a password.';
 
@@ -33,18 +35,46 @@ const loginSchema = z.object(
   MISSING,
 ) satisfies z.ZodType<Credentials>;
 
-/** /api/v1/auth: the two addresses that work without a token. */
-export function authRoutes(auth: AuthService): Router {
+/** /api/v1/auth: everything that starts, renews or ends a login. */
+export function authRoutes(auth: AuthService, secureCookies: boolean): Router {
   const router = Router();
+  const cookie = createRefreshCookie(secureCookies);
 
-  router.post('/register', async (req, res) => {
-    const session = await auth.register(parse(registerSchema, req.body));
-    res.status(201).setHeader('cache-control', 'no-store').json(session);
+  function sendLogin(res: Response, { session, refreshToken, expiresAt }: Login): void {
+    cookie.write(res, refreshToken, expiresAt);
+    res.json(session);
+  }
+
+  // These answers contain tokens, so nothing on the way may keep a copy.
+  router.use((_req, res, next) => {
+    res.setHeader('cache-control', 'no-store');
+    next();
+  });
+
+  router.post('/register', createRegisterLimiter(), async (req, res) => {
+    const login = await auth.register(parse(registerSchema, req.body));
+    sendLogin(res.status(201), login);
   });
 
   router.post('/login', createLoginLimiter(), async (req, res) => {
-    const session = await auth.login(parse(loginSchema, req.body));
-    res.setHeader('cache-control', 'no-store').json(session);
+    sendLogin(res, await auth.login(parse(loginSchema, req.body)));
+  });
+
+  router.post('/refresh', async (req, res) => {
+    try {
+      sendLogin(res, await auth.refresh(cookie.read(req)));
+    } catch (error) {
+      // Remove a cookie that is of no use. Keep it if the problem was ours.
+      if (error instanceof AppError) cookie.clear(res);
+      throw error;
+    }
+  });
+
+  // Always succeeds, even without a cookie: the person is logged out either way.
+  router.post('/logout', async (req, res) => {
+    await auth.logout(cookie.read(req));
+    cookie.clear(res);
+    res.status(204).end();
   });
 
   return router;

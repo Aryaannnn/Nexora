@@ -39,7 +39,7 @@ const refuse = (status: number, code: string, message: string) =>
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  useSession.setState(useSession.getInitialState());
+  useSession.setState({ ...useSession.getInitialState(), restoring: 'done' });
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -84,9 +84,9 @@ describe('login and registration', () => {
     expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
   });
 
-  it('asks for a new login when the token has expired', async () => {
+  it('asks for a new login when the session is over', async () => {
     useSession.getState().start(session);
-    fetchMock.mockResolvedValue(refuse(401, 'NOT_LOGGED_IN', 'Please log in.'));
+    fetchMock.mockImplementation(async () => refuse(401, 'SESSION_OVER', 'Over.'));
     openPage('/');
     expect(await screen.findByText(/session has ended/)).toBeInTheDocument();
     expect(useSession.getState().session).toBeNull();

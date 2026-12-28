@@ -21,13 +21,17 @@ export const frozen = (name: string): Dependency => ({
 });
 
 /** For tests that are not about accounts: nobody is ever logged in. */
-const noAccounts: AuthService = {
+export const noAccounts: AuthService = {
   register: async () => {
     throw new Error('not available in this test');
   },
   login: async () => {
     throw new Error('not available in this test');
   },
+  refresh: async () => {
+    throw new Error('not available in this test');
+  },
+  logout: async () => {},
   authenticate: async () => undefined,
 };
 
@@ -37,6 +41,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     mongo: up('mongodb'),
     aiService: up('ai-service'),
     auth: noAccounts,
+    secureCookies: false,
     ...overrides,
   });
 }

@@ -1,8 +1,9 @@
-import type { Credentials, Session } from '@assistant/contracts';
+import type { Credentials } from '@assistant/contracts';
 import { useMutation } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
 import { Navigate } from 'react-router';
-import { ApiRequestError, apiPost } from '../../shared/api-client';
+import { logIn } from '../../shared/auth-client';
+import { ApiRequestError } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
 
 interface AuthFormProps {
@@ -19,13 +20,12 @@ interface AuthFormProps {
 
 /** The form that login and registration share. Both end with a session. */
 export function AuthForm(props: AuthFormProps) {
-  const { session, start } = useSession();
+  const session = useSession((state) => state.session);
   const { mutate, error, isPending } = useMutation({
-    mutationFn: (credentials: Credentials) => apiPost<Session>(props.path, credentials),
-    onSuccess: start,
+    mutationFn: (credentials: Credentials) => logIn(props.path, credentials),
   });
 
-  // Also runs right after a successful submit, because `start` changes the session.
+  // Also runs right after a successful submit, because `logIn` changes the session.
   if (session) return <Navigate to="/" replace />;
 
   function submit(event: FormEvent<HTMLFormElement>) {

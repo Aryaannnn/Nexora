@@ -5,17 +5,23 @@ export const ACCESS_TOKEN_SECONDS = 15 * 60;
 const ALGORITHM = 'HS256';
 const ISSUER = 'assistant-api';
 
+/** Whose token it is, and which login it belongs to. */
+export interface Identity {
+  userId: string;
+  sessionId: string;
+}
+
 export interface AccessTokens {
   lifetimeSeconds: number;
-  sign: (userId: string) => Promise<string>;
-  /** Returns the user's ID, or undefined if the token is false or too old. */
-  verify: (token: string) => Promise<string | undefined>;
+  sign: (identity: Identity) => Promise<string>;
+  /** Returns undefined if the token is false or too old. */
+  verify: (token: string) => Promise<Identity | undefined>;
 }
 
 /**
  * Creates and checks login tokens.
  *
- * A token is readable by anyone, so it holds only the user's ID. The signature is
+ * A token is readable by anyone, so it holds only two IDs. The signature is
  * what matters: without the secret, nobody can create or change one.
  */
 export function createAccessTokens(
@@ -27,9 +33,9 @@ export function createAccessTokens(
   return {
     lifetimeSeconds,
 
-    sign: (userId) => {
+    sign: ({ userId, sessionId }) => {
       const now = Math.floor(Date.now() / 1000);
-      return new SignJWT()
+      return new SignJWT({ sid: sessionId })
         .setProtectedHeader({ alg: ALGORITHM })
         .setIssuer(ISSUER)
         .setSubject(userId)
@@ -43,9 +49,12 @@ export function createAccessTokens(
         const { payload } = await jwtVerify(token, key, {
           algorithms: [ALGORITHM], // Never let the token choose its own algorithm.
           issuer: ISSUER,
-          requiredClaims: ['sub', 'exp'],
+          requiredClaims: ['sub', 'sid', 'exp'],
         });
-        return payload.sub;
+        const { sub, sid } = payload;
+        return sub && typeof sid === 'string'
+          ? { userId: sub, sessionId: sid }
+          : undefined;
       } catch (error) {
         if (error instanceof errors.JOSEError) return undefined;
         throw error; // Not about the token, so it is a bug. Do not hide it.

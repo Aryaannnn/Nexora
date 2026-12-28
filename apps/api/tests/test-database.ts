@@ -1,27 +1,26 @@
 import { MongoClient } from 'mongodb';
 
 const uri = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27017';
-const name = process.env.MONGODB_TEST_DATABASE ?? 'assistant_test';
 
 /**
- * Connects to a database that exists only for tests, because they delete everything
- * in it. The name check makes it impossible to point them at real data by accident.
+ * Connects to a database that exists only for tests, because they delete everything in
+ * it. The name always ends in "_test", so it can never be the real one. Each test file
+ * uses its own label: files run at the same time and must not empty each other's data.
  */
-export async function connectTestDatabase() {
-  if (!name.endsWith('_test')) {
-    throw new Error(`Refusing to run: "${name}" does not end in "_test"`);
-  }
-
+export async function connectTestDatabase(label: 'auth' | 'sessions') {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   await client.connect().catch((cause: unknown) => {
     const hint = 'These tests need MongoDB. Run: docker compose up mongodb --wait';
     throw new Error(hint, { cause });
   });
 
-  const db = client.db(name);
+  const db = client.db(`assistant_${label}_test`);
   return {
     db,
-    clear: () => db.collection('users').deleteMany({}),
+    clear: async () => {
+      await db.collection('users').deleteMany({});
+      await db.collection('sessions').deleteMany({});
+    },
     close: async () => {
       await db.dropDatabase();
       await client.close();

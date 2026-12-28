@@ -1,15 +1,19 @@
-import type { Session } from '@assistant/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import type { Login } from '../src/modules/auth/auth.service.js';
 import { MAX_FAILED_LOGINS } from '../src/modules/auth/login-limiter.js';
 import { AppError } from '../src/shared/app-error.js';
-import { buildApp } from './helpers.js';
+import { buildApp, noAccounts } from './helpers.js';
 
 const ada = { email: 'ada@example.com', password: 'right' };
-const session: Session = {
-  accessToken: 'token',
-  expiresInSeconds: 900,
-  user: { id: '1', email: ada.email, createdAt: '2026-01-01T00:00:00.000Z' },
+const success: Login = {
+  session: {
+    accessToken: 'token',
+    expiresInSeconds: 900,
+    user: { id: '1', email: ada.email, createdAt: '2026-01-01T00:00:00.000Z' },
+  },
+  refreshToken: 'refresh-token',
+  expiresAt: new Date(Date.now() + 60_000),
 };
 
 /**
@@ -19,10 +23,9 @@ const session: Session = {
 function buildLogin() {
   const app = buildApp({
     auth: {
-      register: async () => session,
-      authenticate: async () => undefined,
+      ...noAccounts,
       login: async ({ password }) => {
-        if (password === ada.password) return session;
+        if (password === ada.password) return success;
         throw new AppError(401, 'INVALID_LOGIN', 'The email or password is wrong.');
       },
     },

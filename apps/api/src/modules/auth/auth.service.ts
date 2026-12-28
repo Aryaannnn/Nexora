@@ -3,28 +3,64 @@ import type { Credentials, Session, User } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
 import type { AccessTokens } from './access-token.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { createRefreshToken, hashRefreshToken, sessionIdOf } from './refresh-token.js';
+import type { SessionsRepository } from './sessions.repository.js';
 import type { StoredUser, UsersRepository } from './users.repository.js';
 
-export interface AuthService {
-  register: (credentials: Credentials) => Promise<Session>;
-  login: (credentials: Credentials) => Promise<Session>;
-  /** Returns the token's owner, or undefined if the token cannot be trusted. */
-  authenticate: (token: string) => Promise<User | undefined>;
+export const SESSION_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** What a login produces. The refresh token travels apart, in a cookie. */
+export interface Login {
+  session: Session;
+  refreshToken: string;
+  expiresAt: Date;
 }
 
-/** The rules of registering and logging in. It knows nothing about HTTP. */
+export interface AuthService {
+  register: (credentials: Credentials) => Promise<Login>;
+  login: (credentials: Credentials) => Promise<Login>;
+  /** Exchanges a refresh token for a new pair of tokens. */
+  refresh: (refreshToken: string | undefined) => Promise<Login>;
+  logout: (refreshToken: string | undefined) => Promise<void>;
+  /** Returns the token's owner, or undefined if the token cannot be trusted. */
+  authenticate: (accessToken: string) => Promise<User | undefined>;
+}
+
+/** The rules of registering, logging in and logging out. It knows nothing about HTTP. */
 export function createAuthService(
   users: UsersRepository,
+  sessions: SessionsRepository,
   tokens: AccessTokens,
 ): AuthService {
   let decoyHash: Promise<string> | undefined;
 
-  async function startSession(user: StoredUser): Promise<Session> {
-    return {
-      accessToken: await tokens.sign(user.id),
+  async function startSession(user: StoredUser): Promise<Login> {
+    const id = sessions.newId();
+    const refreshToken = createRefreshToken(id);
+    // Counted from the login and never extended, so a stolen session cannot live on.
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY_MS);
+    await sessions.create({
+      id,
+      userId: user.id,
+      refreshTokenHash: hashRefreshToken(refreshToken),
+      expiresAt,
+    });
+    return toLogin(user, id, refreshToken, expiresAt);
+  }
+
+  async function toLogin(
+    user: StoredUser,
+    sessionId: string,
+    refreshToken: string,
+    expiresAt: Date,
+  ): Promise<Login> {
+    const session = {
+      accessToken: await tokens.sign({ userId: user.id, sessionId }),
       expiresInSeconds: tokens.lifetimeSeconds,
       user: toPublicUser(user),
     };
+    return { session, refreshToken, expiresAt };
   }
 
   return {
@@ -51,14 +87,49 @@ export function createAuthService(
       return startSession(user);
     },
 
-    authenticate: async (token) => {
-      const userId = await tokens.verify(token);
-      // Look the user up each time: the account may be gone while the token is valid.
-      const user = userId && (await users.findById(userId));
-      return user ? toPublicUser(user) : undefined;
+    refresh: async (oldToken) => {
+      const id = sessionIdOf(oldToken);
+      if (!oldToken || !id) throw sessionOver();
+
+      const newToken = createRefreshToken(id);
+      const session = await sessions.replaceToken(
+        id,
+        hashRefreshToken(oldToken),
+        hashRefreshToken(newToken),
+      );
+      const user = session && (await users.findById(session.userId));
+
+      if (!session || !user) {
+        // Each token works once. Seeing one again means that two parties have it, and we
+        // cannot tell the owner from a thief. Ending the session stops both.
+        await sessions.end(id);
+        throw sessionOver();
+      }
+      return toLogin(user, id, newToken, session.expiresAt);
+    },
+
+    logout: async (refreshToken) => {
+      const id = sessionIdOf(refreshToken);
+      if (id) await sessions.end(id);
+    },
+
+    authenticate: async (accessToken) => {
+      const identity = await tokens.verify(accessToken);
+      if (!identity) return undefined;
+
+      // The token alone would keep working for 15 minutes after a logout. Asking the
+      // database each time makes logging out work at once.
+      const [isActive, user] = await Promise.all([
+        sessions.isActive(identity.sessionId, identity.userId),
+        users.findById(identity.userId),
+      ]);
+      return isActive && user ? toPublicUser(user) : undefined;
     },
   };
 }
+
+const sessionOver = () =>
+  new AppError(401, 'SESSION_OVER', 'Your session has ended. Please log in again.');
 
 /** Copies fields one by one, so that the password hash can never slip through. */
 function toPublicUser({ id, email, createdAt }: StoredUser): User {

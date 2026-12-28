@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 2 of 12, accounts, in progress.** You can register and log in. Chat and AI features come in later milestones.
+**Status: milestone 2 of 12, accounts, in progress.** You can register, log in, stay logged in and log out. Chat and AI features come in later milestones.
 
 ## How it fits together
 
@@ -71,7 +71,7 @@ npm run dev:web
 
 ## Run the checks
 
-You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python. The API tests use MongoDB, in a separate database called `assistant_test`. They never touch your own data.
+You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python. The API tests use MongoDB, in separate databases whose names end in `_test`. They never touch your own data.
 
 ```bash
 npm ci
@@ -95,8 +95,12 @@ CI fails if the generated files do not match the schemas.
 ## Accounts
 
 - Passwords are stored as scrypt hashes, never as text.
-- A login lasts 15 minutes. The token is kept in memory only, so refreshing the page also logs you out.
+- A login lasts 7 days, or until you log out. It is not extended by using the app.
+- The page holds an access token, in memory only, that works for 15 minutes. To get the next one it uses a refresh token, kept in a cookie that scripts cannot read.
+- Each refresh token works once. If an old one is used again, someone may have copied it, so that login ends.
+- Logging out works at once, because every request checks that the login still exists.
 - After 5 failed logins for one email from one network address, further attempts must wait 15 minutes.
+- One network address can create 5 accounts per hour.
 
 ## Decisions
 

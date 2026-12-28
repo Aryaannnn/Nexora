@@ -13,6 +13,8 @@ export interface AppDependencies {
   mongo: Dependency;
   aiService: Dependency;
   auth: AuthService;
+  /** Send cookies over HTTPS only. True in production. */
+  secureCookies: boolean;
 }
 
 /**
@@ -21,7 +23,13 @@ export interface AppDependencies {
  *
  * Order matters: Express runs these from top to bottom.
  */
-export function createApp({ logger, mongo, aiService, auth }: AppDependencies): Express {
+export function createApp({
+  logger,
+  mongo,
+  aiService,
+  auth,
+  secureCookies,
+}: AppDependencies): Express {
   const app = express();
 
   app.use(requestContext(logger)); // First, so that every later step can log.
@@ -30,7 +38,7 @@ export function createApp({ logger, mongo, aiService, auth }: AppDependencies): 
 
   app.use('/health', healthRoutes([mongo]));
   app.use('/api/v1/status', statusRoutes([mongo, aiService]));
-  app.use('/api/v1/auth', authRoutes(auth));
+  app.use('/api/v1/auth', authRoutes(auth, secureCookies));
   app.use('/api/v1/me', meRoutes(auth));
 
   app.use(notFound); // Reached only when nothing above answered.

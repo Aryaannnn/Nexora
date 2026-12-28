@@ -11,6 +11,7 @@ import {
 } from '../src/modules/auth/access-token.js';
 import { createAuthService } from '../src/modules/auth/auth.service.js';
 import { hashPassword, verifyPassword } from '../src/modules/auth/password.js';
+import { createSessionsRepository } from '../src/modules/auth/sessions.repository.js';
 import { createUsersRepository } from '../src/modules/auth/users.repository.js';
 import { buildApp } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
@@ -38,13 +39,14 @@ let database: Awaited<ReturnType<typeof connectTestDatabase>>;
 let app: Express;
 
 beforeAll(async () => {
-  database = await connectTestDatabase();
+  database = await connectTestDatabase('auth');
 });
 beforeEach(async () => {
   await database.clear();
   // A new app for each test, so that login attempts are counted from zero.
   const users = createUsersRepository(database.db);
-  app = buildApp({ auth: createAuthService(users, tokens) });
+  const sessions = createSessionsRepository(database.db);
+  app = buildApp({ auth: createAuthService(users, sessions, tokens) });
 });
 afterAll(() => database?.close());
 
@@ -135,20 +137,22 @@ describe('GET /api/v1/me', () => {
 
   it('refuses an expired token', async () => {
     const { body } = await register(ada);
-    // Signed with the right secret for a real user. Only its age is wrong.
-    const expired = await createAccessTokens(secret, -1).sign(body.user.id);
+    // Signed with the right secret for a real session. Only its age is wrong.
+    const identity = (await tokens.verify(body.accessToken))!;
+    const expired = await createAccessTokens(secret, -1).sign(identity);
     await me(expired).expect(401);
   });
 
   it('refuses a token signed with another secret', async () => {
     const { body } = await register(ada);
-    const forged = await createAccessTokens('x'.repeat(32)).sign(body.user.id);
+    const identity = (await tokens.verify(body.accessToken))!;
+    const forged = await createAccessTokens('x'.repeat(32)).sign(identity);
     await me(forged).expect(401);
   });
 
   it('refuses the token of a deleted account', async () => {
     const { body } = await register(ada);
-    await database.clear();
+    await database.db.collection('users').deleteMany({});
     await me(body.accessToken).expect(401);
   });
 });

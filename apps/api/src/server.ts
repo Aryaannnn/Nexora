@@ -4,6 +4,7 @@ import { createMongo } from './clients/mongo.js';
 import { loadEnv } from './config/env.js';
 import { createAccessTokens } from './modules/auth/access-token.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createSessionsRepository } from './modules/auth/sessions.repository.js';
 import { createUsersRepository } from './modules/auth/users.repository.js';
 import { createLogger } from './shared/logger.js';
 
@@ -15,6 +16,7 @@ const mongo = createMongo(env.MONGODB_URI, env.MONGODB_DATABASE);
 const aiService = createAiService(env.AI_SERVICE_URL);
 const auth = createAuthService(
   createUsersRepository(mongo.db),
+  createSessionsRepository(mongo.db),
   createAccessTokens(env.ACCESS_TOKEN_SECRET),
 );
 
@@ -23,6 +25,7 @@ const app = createApp({
   mongo: mongo.dependency,
   aiService: aiService.dependency,
   auth,
+  secureCookies: env.NODE_ENV === 'production',
 });
 
 const server = app.listen(env.PORT, (error) => {

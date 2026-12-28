@@ -1,4 +1,5 @@
 import { Link, Outlet } from 'react-router';
+import { LogoutButton } from '../features/auth/LogoutButton';
 import { useTheme } from '../shared/theme-store';
 
 /** The frame around every page. <Outlet /> is where the current page appears. */
@@ -26,6 +27,7 @@ export function Layout() {
           >
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </button>
+          <LogoutButton />
         </nav>
       </header>
       <main className="flex-1">
