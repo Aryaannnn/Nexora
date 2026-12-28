@@ -8,23 +8,23 @@
    never need to know which theme is active. */
 :root {
   color-scheme: light;
-  --canvas: #f3f6f5;
+  --canvas: #f4f6fb;
   --panel: #ffffff;
-  --line: #d9e1de;
-  --ink: #14201d;
-  --muted: #55655f;
-  --accent: #0f6b5c;
+  --line: #dae0ee;
+  --ink: #121a33;
+  --muted: #55607d;
+  --accent: #2b4fd8;
   --good: #14804a;
   --bad: #b93a26;
 }
 [data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #0c1211;
-  --panel: #131b19;
-  --line: #26322f;
-  --ink: #e7efec;
-  --muted: #94a59f;
-  --accent: #57c7b1;
+  --canvas: #090d1a;
+  --panel: #10162a;
+  --line: #232c47;
+  --ink: #e8edfb;
+  --muted: #97a3c2;
+  --accent: #8fb0ff;
   --good: #4cc38a;
   --bad: #f0846f;
 }

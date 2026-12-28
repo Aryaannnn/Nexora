@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0f6b5c"/><path d="M9 21.5V14a7 7 0 0 1 14 0v7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="20.5" r="2.4" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="54%" r="52%">
+      <stop offset="0" stop-color="#1d3fae"/>
+      <stop offset="1" stop-color="#070b1c"/>
+    </radialGradient>
+    <linearGradient id="light" x1="16" y1="48" x2="48" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d7dff"/>
+      <stop offset="1" stop-color="#d6f1ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#glow)"/>
+  <path d="M19 47V24c0-5.5 7.6-7 9.4-1.9l7.2 19.8c1.8 5.1 9.4 3.6 9.4-1.9V17" fill="none" stroke="url(#light)" stroke-width="6.5" stroke-linecap="round"/>
+</svg>

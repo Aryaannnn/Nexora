@@ -10,7 +10,7 @@ export function Layout() {
       <header className="flex items-center justify-between border-b border-line px-5 py-3">
         <Link to="/" className="flex items-center gap-2.5 font-semibold">
           <img src="/icon.svg" alt="" className="size-7" />
-          AI Personal Assistant
+          Nexora
         </Link>
         <nav className="flex items-center gap-1">
           <Link

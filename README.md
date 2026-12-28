@@ -1,4 +1,6 @@
-# AI Personal Assistant
+# Nexora
+
+A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
