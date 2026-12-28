@@ -4,7 +4,7 @@
   "description": "One message in a chat, from the person or from the assistant.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "role", "content", "createdAt", "isCutOff"],
+  "required": ["id", "role", "content", "createdAt", "isCutOff", "isStopped"],
   "properties": {
     "id": {
       "type": "string",
@@ -24,6 +24,10 @@
     "isCutOff": {
       "type": "boolean",
       "description": "True if the answer reached its length limit before it was finished."
+    },
+    "isStopped": {
+      "type": "boolean",
+      "description": "True if the person stopped the answer before it was finished."
     }
   }
 }

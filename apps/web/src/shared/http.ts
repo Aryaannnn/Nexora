@@ -22,15 +22,29 @@ export function messageFor(error: Error): string {
   return 'The server cannot be reached. Please try again.';
 }
 
+/** Sends one request to the API and returns the data in its answer. */
+export async function send<T>(
+  path: string,
+  init?: RequestInit,
+  accessToken?: string,
+): Promise<T> {
+  const response = await open(path, init, accessToken);
+  if (response.status === 204) return undefined as T; // "Done, nothing to add."
+
+  // TypeScript trusts this type without checking it. The API's contract tests are
+  // what make that safe.
+  return (await response.json()) as T;
+}
+
 /**
  * Sends one request to the API and turns a failure into an ApiRequestError. It knows
  * nothing about logins: that is the job of api-client.ts and auth-client.ts.
  */
-export async function send<T>(
+export async function open(
   path: string,
   init: RequestInit = {},
   accessToken?: string,
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
 
@@ -47,9 +61,5 @@ export async function send<T>(
     );
   }
 
-  if (response.status === 204) return undefined as T; // "Done, nothing to add."
-
-  // TypeScript trusts this type without checking it. The API's contract tests are
-  // what make that safe.
-  return (await response.json()) as T;
+  return response;
 }

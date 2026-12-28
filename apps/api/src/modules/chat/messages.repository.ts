@@ -8,6 +8,8 @@ interface MessageDocument {
   role: Message['role'];
   content: string;
   isCutOff: boolean;
+  /** Missing on messages from before answers could be stopped. */
+  isStopped?: boolean;
   createdAt: Date;
   /** Only on answers: the message that this one answers. */
   answerTo?: string;
@@ -18,6 +20,7 @@ export interface StoredMessage {
   role: Message['role'];
   content: string;
   isCutOff: boolean;
+  isStopped: boolean;
   createdAt: Date;
 }
 
@@ -111,6 +114,6 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 }
 
 function toStored(document: MessageDocument): StoredMessage {
-  const { _id, role, content, isCutOff, createdAt } = document;
-  return { id: _id, role, content, isCutOff, createdAt };
+  const { _id, role, content, isCutOff, isStopped = false, createdAt } = document;
+  return { id: _id, role, content, isCutOff, isStopped, createdAt };
 }

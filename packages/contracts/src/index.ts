@@ -1,7 +1,8 @@
 // The public face of this package. Everything here is a type, so importing it
 // adds nothing to the compiled output.
+export type { AnswerEvent } from './generated/answer-event.js';
 export type { ApiError } from './generated/api-error.js';
-export type { ChatReply } from './generated/chat-reply.js';
+export type { ChatEvent } from './generated/chat-event.js';
 export type { ChatRequest, ChatTurn } from './generated/chat-request.js';
 export type { Conversation } from './generated/conversation.js';
 export type { Credentials } from './generated/credentials.js';

@@ -1,8 +1,9 @@
-import type { SendMessage } from '@assistant/contracts';
+import type { AnswerEvent, SendMessage } from '@assistant/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, toAppError } from '../../shared/app-error.js';
+import { createEventStream } from '../../shared/event-stream.js';
 import { parse } from '../../shared/parse.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { ChatService } from './chat.service.js';
@@ -72,8 +73,21 @@ export function chatRoutes(auth: AuthService, chat: ChatService): Router {
   // If the browser goes away, this carries on and the answer is still saved.
   router.post('/:id/messages', async (req, res) => {
     const message = parse(sendSchema, req.body);
-    const answer = await chat.send(userId(req), req.params.id, message, req.requestId);
-    res.status(201).json(answer);
+    const events = createEventStream<AnswerEvent>(res);
+    try {
+      await chat.send(userId(req), req.params.id, message, req.requestId, events.send);
+    } catch (error) {
+      if (!events.hasStarted()) throw error; // An ordinary error answer still works.
+      const { statusCode, code, message: text } = toAppError(error);
+      if (statusCode >= 500) req.log.error({ err: error }, 'answer failed');
+      events.send({ type: 'failed', code, message: text });
+    }
+    events.close();
+  });
+
+  router.post('/:id/stop', async (req, res) => {
+    await chat.stop(userId(req), req.params.id);
+    res.status(204).end();
   });
 
   return router;

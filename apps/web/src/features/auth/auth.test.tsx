@@ -63,6 +63,7 @@ describe('login and registration', () => {
     submit(button);
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
+    expect(await screen.findByText('No chats yet.')).toBeInTheDocument();
     expect(fetchMock.mock.calls[0]?.[0]).toBe(address);
     const [chatsAddress, chatsInit] = fetchMock.mock.calls[1]!;
     expect(chatsAddress).toBe('/api/v1/conversations');

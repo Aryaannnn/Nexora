@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChatEvent",
+  "description": "What the AI service sends to Node.js, one per line. Any number of \"text\", and at the end one \"done\" or \"failed\".",
+  "oneOf": [
+    {
+      "title": "ChatText",
+      "description": "The next piece of the answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "title": "ChatDone",
+      "description": "The model has finished.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "isCutOff"],
+      "properties": {
+        "type": {
+          "const": "done"
+        },
+        "isCutOff": {
+          "type": "boolean",
+          "description": "True if the answer reached its length limit before it was finished."
+        }
+      }
+    },
+    {
+      "title": "ChatFailed",
+      "description": "The model could not finish.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": {
+          "const": "failed"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["unavailable", "too-slow", "broken"]
+        }
+      }
+    }
+  ]
+}

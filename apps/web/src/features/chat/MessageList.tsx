@@ -1,36 +1,41 @@
 import type { Message, SendMessage } from '@assistant/contracts';
-import { useEffect, useRef } from 'react';
+import { useStickToBottom } from './use-stick-to-bottom';
 
 interface MessageListProps {
   messages: Message[];
   /** Sent from this page, but not confirmed by the server yet. */
   unsaved?: SendMessage;
-  isWaiting: boolean;
+  /** Sending a message always goes to the bottom, wherever you were reading. */
+  lastSentId?: string;
+  /** The answer that is being written: its text so far, or a note while there is none. */
+  progress?: { text: string; note?: string };
   failure?: { reason: string; retry: () => void };
 }
 
 /** The messages of one chat, newest at the bottom. */
-export function MessageList({ messages, unsaved, isWaiting, failure }: MessageListProps) {
-  const end = useRef<HTMLDivElement>(null);
-  const count = messages.length + (unsaved ? 1 : 0);
-  const hasFailed = failure !== undefined;
-
-  // Keep the newest message in view.
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end' });
-  }, [count, isWaiting, hasFailed]);
+export function MessageList({
+  messages,
+  unsaved,
+  lastSentId,
+  progress,
+  failure,
+}: MessageListProps) {
+  const newest = messages.at(-1);
+  const content = `${newest?.id} ${progress?.note} ${progress?.text} ${failure?.reason}`;
+  const { box, onScroll } = useStickToBottom(content, lastSentId);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
-        {messages.map(({ id, role, content, isCutOff }) => (
-          <Bubble key={id} role={role} content={content} isCutOff={isCutOff} />
+        {messages.map(({ id, ...message }) => (
+          <Bubble key={id} {...message} />
         ))}
         {unsaved && <Bubble role="user" content={unsaved.content} />}
 
-        {isWaiting && (
+        {progress?.text && <Bubble role="assistant" content={progress.text} />}
+        {progress?.note && (
           <p role="status" className="text-muted motion-safe:animate-pulse">
-            Nexora is writing an answer. This can take a few minutes.
+            {progress.note}
           </p>
         )}
         {failure && (
@@ -45,15 +50,15 @@ export function MessageList({ messages, unsaved, isWaiting, failure }: MessageLi
             </button>
           </div>
         )}
-        <div ref={end} />
       </div>
     </div>
   );
 }
 
-type BubbleProps = Pick<Message, 'role' | 'content'> & { isCutOff?: boolean };
+type BubbleProps = Pick<Message, 'role' | 'content'> &
+  Partial<Pick<Message, 'isCutOff' | 'isStopped'>>;
 
-function Bubble({ role, content, isCutOff }: BubbleProps) {
+function Bubble({ role, content, isCutOff, isStopped }: BubbleProps) {
   const isUser = role === 'user';
   return (
     <article
@@ -66,6 +71,7 @@ function Bubble({ role, content, isCutOff }: BubbleProps) {
       >
         {content}
       </p>
+      {isStopped && <p className="mt-2 text-sm text-muted">You stopped this answer.</p>}
       {isCutOff && (
         <p className="mt-2 text-sm text-muted">
           This answer reached its length limit. Write “continue” to get more.

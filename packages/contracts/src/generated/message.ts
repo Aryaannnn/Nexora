@@ -12,4 +12,8 @@ export interface Message {
    * True if the answer reached its length limit before it was finished.
    */
   isCutOff: boolean;
+  /**
+   * True if the person stopped the answer before it was finished.
+   */
+  isStopped: boolean;
 }

@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Sequence
+import json
+from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass
 
 import httpx2 as httpx
@@ -13,19 +14,23 @@ CONTEXT_TOKENS = 8000
 ANSWER_TOKENS = 600
 # Node.js waits 290 seconds for us, so we must give up first to explain what happened.
 ANSWER_SECONDS = 280
+# Marks where a model's thinking begins and ends. Small models sometimes write one even
+# with thinking turned off. Each marker is one token, so it is never cut in two.
+THINKING_MARKERS = ("<think>", "</think>")
 
 
 class ModelNotDownloadedError(Exception):
     """Ollama is running, but it does not have the model we need."""
 
 
-class EmptyAnswerError(Exception):
-    """The model finished without writing anything."""
+class BrokenAnswerError(Exception):
+    """The model stopped halfway, or finished without writing anything."""
 
 
 @dataclass(frozen=True)
-class Answer:
-    text: str
+class Ending:
+    """Comes after the last piece of an answer."""
+
     is_cut_off: bool
 
 
@@ -55,34 +60,62 @@ class OllamaClient:
 
     async def chat(
         self, model: str, instructions: str, messages: Sequence[ChatTurn]
-    ) -> Answer:
-        """Asks the model for the next message. Slow: this can take minutes."""
-        body = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": instructions},
-                *({"role": turn.role, "content": turn.content} for turn in messages),
-            ],
-            "stream": False,
-            "think": False,  # Thinking first gives better answers, but far too slowly.
-            "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": ANSWER_TOKENS},
-        }
-        # asyncio limits the whole answer. The client's own limit is per network step.
-        async with asyncio.timeout(ANSWER_SECONDS):
-            response = await self._http.post(
-                "/api/chat",
-                json=body,
-                timeout=httpx.Timeout(ANSWER_SECONDS, connect=5),
-            )
-        if response.status_code == httpx.codes.NOT_FOUND:
-            raise ModelNotDownloadedError(f"Run: ollama pull {model}")
-        response.raise_for_status()
+    ) -> AsyncGenerator[str | Ending]:
+        """Yields the model's answer piece by piece, and an Ending after the last one.
 
-        reply = response.json()
-        text = str(reply["message"]["content"]).strip()
-        if not text:
-            raise EmptyAnswerError
-        return Answer(text=text, is_cut_off=reply.get("done_reason") == "length")
+        Closing this generator early closes the request, and that makes Ollama stop.
+        """
+        # The time limit covers the whole answer. It surrounds only the waiting, because
+        # a timeout must not stay open while the caller works with a piece.
+        deadline = asyncio.get_running_loop().time() + ANSWER_SECONDS
+        request = self._http.build_request(
+            "POST",
+            "/api/chat",
+            json={
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": instructions},
+                    *({"role": turn.role, "content": turn.content} for turn in messages),
+                ],
+                "stream": True,
+                "think": False,  # Thinking gives better answers, but far too slowly.
+                "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": ANSWER_TOKENS},
+            },
+            timeout=httpx.Timeout(ANSWER_SECONDS, connect=5),
+        )
+        async with asyncio.timeout_at(deadline):
+            response = await self._http.send(request, stream=True)
+        try:
+            if response.status_code == httpx.codes.NOT_FOUND:
+                raise ModelNotDownloadedError(f"Run: ollama pull {model}")
+            response.raise_for_status()
+
+            has_text = False
+            lines = response.aiter_lines()  # One JSON object per line.
+            while True:
+                async with asyncio.timeout_at(deadline):
+                    line = await anext(lines, None)
+                if line is None:
+                    raise BrokenAnswerError("the answer ended too early")
+                reply = json.loads(line)
+                if "error" in reply:
+                    raise BrokenAnswerError(str(reply["error"]))
+
+                text = str(reply["message"]["content"])
+                for marker in THINKING_MARKERS:
+                    text = text.replace(marker, "")
+                if not has_text:
+                    text = text.lstrip()  # Models often begin with an empty line.
+                if text:
+                    has_text = True
+                    yield text
+                if reply["done"]:
+                    if not has_text:
+                        raise BrokenAnswerError("the answer is empty")
+                    yield Ending(is_cut_off=reply.get("done_reason") == "length")
+                    return
+        finally:
+            await response.aclose()
 
 
 def _with_tag(name: str) -> str:

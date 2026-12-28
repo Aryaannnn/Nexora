@@ -1,4 +1,4 @@
-import type { ChatReply, ChatRequest, HealthReport } from '@assistant/contracts';
+import type { ChatEvent, ChatRequest, HealthReport } from '@assistant/contracts';
 import { z } from 'zod';
 import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
@@ -23,10 +23,16 @@ const reportSchema = z.object({
   ),
 }) satisfies z.ZodType<HealthReport>;
 
-const replySchema = z.object({
-  content: z.string().min(1),
-  isCutOff: z.boolean(),
-}) satisfies z.ZodType<ChatReply>;
+const eventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string().min(1) }),
+  z.object({ type: z.literal('done'), isCutOff: z.boolean() }),
+  z.object({
+    type: z.literal('failed'),
+    reason: z.enum(['unavailable', 'too-slow', 'broken']),
+  }),
+]) satisfies z.ZodType<ChatEvent>;
+
+const STATUS_FOR_REASON = { unavailable: 503, 'too-slow': 504, broken: 502 };
 
 export function createAiService(
   baseUrl: string,
@@ -45,7 +51,7 @@ export function createAiService(
     },
   };
 
-  const askAi: AskAi = async (messages, requestId) => {
+  const askAi: AskAi = async (messages, { requestId, stopped, onText }) => {
     const body: ChatRequest = { messages };
     try {
       const response = await fetch(new URL('/internal/chat', baseUrl), {
@@ -56,13 +62,20 @@ export function createAiService(
           'x-request-id': requestId,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(chatTimeoutMs),
+        // Closing this request makes the AI service close its request to Ollama.
+        signal: AbortSignal.any([stopped, AbortSignal.timeout(chatTimeoutMs)]),
       });
-      if (!response.ok) {
+      if (!response.ok || !response.body) {
         await response.body?.cancel(); // Free the connection.
         throw problemFor(response.status);
       }
-      return replySchema.parse(await response.json());
+      for await (const line of linesOf(response.body)) {
+        const event = eventSchema.parse(JSON.parse(line));
+        if (event.type === 'done') return { isCutOff: event.isCutOff };
+        if (event.type === 'failed') throw problemFor(STATUS_FOR_REASON[event.reason]);
+        onText(event.text);
+      }
+      throw new Error('the AI service stopped halfway');
     } catch (error) {
       if (error instanceof AppError) throw error;
       // `cause` puts the real reason in our log. The person never sees it.
@@ -71,6 +84,17 @@ export function createAiService(
   };
 
   return { dependency, askAi };
+}
+
+/** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */
+async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = '';
+  for await (const packet of body) {
+    const lines = (rest + decoder.decode(packet, { stream: true })).split('\n');
+    rest = lines.pop() ?? '';
+    yield* lines;
+  }
 }
 
 /** Finds the status that fits when the AI service gave none. */
@@ -94,6 +118,6 @@ function problemFor(status: number, cause?: unknown): AppError {
         : status === 504
           ? new AppError(504, 'AI_TOO_SLOW', 'The AI took too long to answer.')
           : new AppError(502, 'AI_FAILED', 'The AI could not answer.');
-  problem.cause = cause ?? new Error(`AI service answered ${status}`);
+  problem.cause = cause ?? new Error(`AI service reported ${status}`);
   return problem;
 }

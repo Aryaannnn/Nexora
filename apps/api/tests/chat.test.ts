@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import conversationSchema from '@assistant/contracts/schemas/conversation.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
-import type { ChatReply, ChatTurn } from '@assistant/contracts';
+import type { ChatTurn } from '@assistant/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -10,20 +10,18 @@ import { createChatService, type AskAi } from '../src/modules/chat/chat.service.
 import { createConversationsRepository } from '../src/modules/chat/conversations.repository.js';
 import { createMessagesRepository } from '../src/modules/chat/messages.repository.js';
 import { AppError } from '../src/shared/app-error.js';
-import { buildApp, noAccounts } from './helpers.js';
+import {
+  ada,
+  createClient,
+  eve,
+  eventsOf,
+  remoteControlledAi,
+  says,
+  tokenIsUserId,
+  type Method,
+} from './chat-helpers.js';
+import { buildApp } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
-
-// In these tests a person's token is simply their ID. Real logins have their own tests.
-const ada = 'a'.repeat(24);
-const eve = 'e'.repeat(24);
-const auth = {
-  ...noAccounts,
-  authenticate: async (id: string) => ({
-    id,
-    email: `${id}@example.com`,
-    createdAt: new Date().toISOString(),
-  }),
-};
 
 const ajv = new Ajv2020({
   formats: {
@@ -34,7 +32,7 @@ const ajv = new Ajv2020({
 const isConversation = ajv.compile(conversationSchema);
 const isMessage = ajv.compile(messageSchema);
 
-const says = (content: string): ChatReply => ({ content, isCutOff: false });
+const HELLO = 'Hello, I am Nexora.';
 const aiIsClosed = () => new AppError(503, 'AI_UNAVAILABLE', 'The AI is not running.');
 
 let database: Awaited<ReturnType<typeof connectTestDatabase>>;
@@ -46,48 +44,23 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await database.clear();
-  askAi.mockReset().mockResolvedValue(says('Hello, I am Nexora.'));
+  askAi.mockReset().mockImplementation(says('Hello, ', 'I am Nexora.'));
   const chat = createChatService(
     createConversationsRepository(database.db),
     createMessagesRepository(database.db),
     askAi,
   );
-  app = buildApp({ auth, chat });
+  app = buildApp({ auth: tokenIsUserId, chat });
 });
 afterAll(() => database?.close());
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
-const as = (user: string, method: Method, path = '') => {
-  const address = `/api/v1/conversations${path}`;
-  return request(app)[method](address).set('authorization', `Bearer ${user}`);
-};
-
-async function newChat(user = ada): Promise<string> {
-  const response = await as(user, 'post').expect(201);
-  return response.body.id as string;
-}
-const send = (chat: string, content: string, id: string = randomUUID(), user = ada) =>
-  as(user, 'post', `/${chat}/messages`).send({ id, content });
-const texts = async (chat: string) => {
-  const response = await as(ada, 'get', `/${chat}/messages`).expect(200);
-  return (response.body as { content: string }[]).map(({ content }) => content);
-};
+const { as, send, newChat, ask, messagesIn } = createClient(() => app);
+const texts = async (chat: string) =>
+  (await messagesIn(chat)).map(({ content }) => content);
 const countAll = async () => ({
   conversations: await database.db.collection('conversations').countDocuments(),
   messages: await database.db.collection('messages').countDocuments(),
 });
-
-/** An AI that answers only when the test says so. */
-function slowAi() {
-  let finish!: (reply: ChatReply) => void;
-  const started = new Promise<void>((resolve) => {
-    askAi.mockImplementationOnce(() => {
-      resolve();
-      return new Promise((done) => (finish = done));
-    });
-  });
-  return { started, finish: (reply: ChatReply) => finish(reply) };
-}
 
 describe('conversations', () => {
   it('can be created, listed, opened, renamed and deleted', async () => {
@@ -103,7 +76,7 @@ describe('conversations', () => {
     expect(opened.body).toMatchObject({ title: 'Travel plans', isAnswering: false });
     expect((await as(ada, 'get').expect(200)).body).toEqual([opened.body]);
 
-    await send(id, 'Hi').expect(201);
+    await ask(id, 'Hi');
     await as(ada, 'delete', `/${id}`).expect(204);
     await as(ada, 'get', `/${id}`).expect(404);
     expect(await countAll()).toEqual({ conversations: 0, messages: 0 });
@@ -111,7 +84,7 @@ describe('conversations', () => {
 
   it('lists the most recently used one first', async () => {
     const [older, newer] = [await newChat(), await newChat()];
-    await send(older, 'Hi').expect(201);
+    await ask(older, 'Hi');
     const { body } = await as(ada, 'get').expect(200);
     expect((body as { id: string }[]).map(({ id }) => id)).toEqual([older, newer]);
   });
@@ -139,12 +112,13 @@ describe("another person's chat", () => {
     ['patch', '', { title: 'Mine now' }],
     ['delete', ''],
     ['get', '/messages'],
+    ['post', '/stop'],
     ['post', '/messages', { id: randomUUID(), content: 'Hi' }],
   ];
 
   it.each(addresses)('cannot be reached with %s %s', async (method, path, body) => {
     const chat = await newChat(ada);
-    await send(chat, 'My secret plan').expect(201);
+    await ask(chat, 'My secret plan');
     askAi.mockClear();
 
     const theirs = await as(eve, method, `/${chat}${path}`).send(body).expect(404);
@@ -153,7 +127,7 @@ describe("another person's chat", () => {
     expect({ ...theirs.body, requestId: '' }).toEqual({ ...missing.body, requestId: '' });
 
     expect(askAi).not.toHaveBeenCalled();
-    expect(await texts(chat)).toEqual(['My secret plan', 'Hello, I am Nexora.']);
+    expect(await texts(chat)).toEqual(['My secret plan', HELLO]);
     const mine = await as(ada, 'get', `/${chat}`).expect(200);
     expect(mine.body.title).toBe('My secret plan');
   });
@@ -165,7 +139,7 @@ describe("another person's chat", () => {
 
   it('is not revealed by reusing the ID of a message', async () => {
     const id = randomUUID();
-    await send(await newChat(ada), 'My secret plan', id).expect(201);
+    await ask(await newChat(ada), 'My secret plan', id);
 
     const response = await send(await newChat(eve), 'Hi', id, eve).expect(409);
 
@@ -177,41 +151,41 @@ describe("another person's chat", () => {
 describe('sending a message', () => {
   it('saves the question and the answer, and names the chat', async () => {
     const chat = await newChat();
-    const response = await send(chat, 'What is\n  your name?').expect(201);
+    const answer = await ask(chat, 'What is\n  your name?');
 
-    expect(isMessage(response.body), ajv.errorsText(isMessage.errors)).toBe(true);
-    expect(response.body).toMatchObject({
-      role: 'assistant',
-      content: 'Hello, I am Nexora.',
-    });
-    const saved = await as(ada, 'get', `/${chat}/messages`).expect(200);
-    expect(saved.body).toHaveLength(2);
-    expect(saved.body[1]).toEqual(response.body);
+    expect(isMessage(answer), ajv.errorsText(isMessage.errors)).toBe(true);
+    expect(answer).toMatchObject({ role: 'assistant', content: HELLO });
+    const saved = await messagesIn(chat);
+    expect(saved).toHaveLength(2);
+    expect(saved[1]).toEqual(answer);
     const { body } = await as(ada, 'get', `/${chat}`);
     expect(body).toMatchObject({ title: 'What is your name?', isAnswering: false });
   });
 
   it('gives the AI the whole chat so far, in order', async () => {
     const chat = await newChat();
-    await send(chat, 'First').expect(201);
-    await send(chat, 'Second').expect(201);
+    await ask(chat, 'First');
+    await ask(chat, 'Second');
 
     const turns: ChatTurn[] = [
       { role: 'user', content: 'First' },
-      { role: 'assistant', content: 'Hello, I am Nexora.' },
+      { role: 'assistant', content: HELLO },
       { role: 'user', content: 'Second' },
     ];
-    expect(askAi).toHaveBeenLastCalledWith(turns, expect.stringMatching(/^[\w-]{36}$/));
+    expect(askAi).toHaveBeenLastCalledWith(
+      turns,
+      expect.objectContaining({ requestId: expect.stringMatching(/^[\w-]{36}$/) }),
+    );
   });
 
   it('keeps a title that the person chose, and shortens a long first message', async () => {
     const chosen = await newChat();
     await as(ada, 'patch', `/${chosen}`).send({ title: 'Chosen' });
-    await send(chosen, 'Hi').expect(201);
+    await ask(chosen, 'Hi');
     expect((await as(ada, 'get', `/${chosen}`)).body.title).toBe('Chosen');
 
     const long = await newChat();
-    await send(long, '🙂'.repeat(200)).expect(201);
+    await ask(long, '🙂'.repeat(200));
     expect((await as(ada, 'get', `/${long}`)).body.title).toBe(`${'🙂'.repeat(50)}…`);
   });
 
@@ -235,22 +209,25 @@ describe('when the AI fails', () => {
     const id = randomUUID();
     askAi.mockRejectedValueOnce(aiIsClosed());
 
-    const failed = await send(chat, 'Are you there?', id).expect(503);
-    expect(failed.body.code).toBe('AI_UNAVAILABLE');
+    const failed = await send(chat, 'Are you there?', id);
+    expect(eventsOf(failed)).toEqual([
+      { type: 'started' },
+      { type: 'failed', code: 'AI_UNAVAILABLE', message: 'The AI is not running.' },
+    ]);
     expect(await texts(chat)).toEqual(['Are you there?']);
     expect((await as(ada, 'get', `/${chat}`)).body.isAnswering).toBe(false);
 
-    await send(chat, 'Are you there?', id).expect(201);
-    expect(await texts(chat)).toEqual(['Are you there?', 'Hello, I am Nexora.']);
+    await ask(chat, 'Are you there?', id);
+    expect(await texts(chat)).toEqual(['Are you there?', HELLO]);
     expect(askAi.mock.lastCall?.[0]).toHaveLength(1);
   });
 
   it('returns the saved answer if only the connection to the browser broke', async () => {
     const chat = await newChat();
     const id = randomUUID();
-    const first = await send(chat, 'Hi', id).expect(201);
-    const again = await send(chat, 'Hi', id).expect(201);
-    expect(again.body).toEqual(first.body);
+    const first = await ask(chat, 'Hi', id);
+    const again = await ask(chat, 'Hi', id);
+    expect(again).toEqual(first);
     expect(askAi).toHaveBeenCalledTimes(1);
   });
 
@@ -258,41 +235,43 @@ describe('when the AI fails', () => {
     const chat = await newChat();
     const id = randomUUID();
     askAi.mockRejectedValueOnce(aiIsClosed());
-    await send(chat, 'First', id).expect(503);
-    await send(chat, 'Second').expect(201);
+    await send(chat, 'First', id);
+    await ask(chat, 'Second');
 
     const response = await send(chat, 'First', id).expect(409);
     expect(response.body.code).toBe('MESSAGE_EXISTS');
-    expect(await texts(chat)).toEqual(['First', 'Second', 'Hello, I am Nexora.']);
+    expect(await texts(chat)).toEqual(['First', 'Second', HELLO]);
   });
 });
 
 describe('one answer at a time', () => {
   it('refuses a second message in the same chat, but not in another', async () => {
     const [chat, other] = [await newChat(), await newChat()];
-    const ai = slowAi();
-    const first = send(chat, 'First').then((response) => response);
-    await ai.started;
+    const remote = remoteControlledAi();
+    askAi.mockImplementationOnce(remote.ai);
+    const first = ask(chat, 'First');
+    await remote.started;
 
     expect((await as(ada, 'get', `/${chat}`)).body.isAnswering).toBe(true);
     const second = await send(chat, 'Second').expect(409);
     expect(second.body.code).toBe('ALREADY_ANSWERING');
-    await send(other, 'Hi').expect(201);
+    await ask(other, 'Hi');
 
-    ai.finish(says('Done'));
-    expect((await first).status).toBe(201);
+    remote.write('Done');
+    remote.finish();
+    await first;
     expect(await texts(chat)).toEqual(['First', 'Done']);
-    await send(chat, 'Second').expect(201);
+    await ask(chat, 'Second');
   });
 
   it('lets only one through when two arrive together', async () => {
     const chat = await newChat();
-    askAi.mockImplementation(async () => {
+    askAi.mockImplementation(async (...question) => {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      return says('Done');
+      return says('Done')(...question);
     });
     const answers = await Promise.all([send(chat, 'One'), send(chat, 'Two')]);
-    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
     expect(await texts(chat)).toHaveLength(2);
   });
 
@@ -302,16 +281,17 @@ describe('one answer at a time', () => {
     await database.db
       .collection('conversations')
       .updateMany({}, { $set: { answer: { id: 'from-before', until } } });
-    await send(chat, 'Hi').expect(201);
+    await ask(chat, 'Hi');
   });
 
   it('leaves nothing behind when the chat is deleted meanwhile', async () => {
     const chat = await newChat();
-    const ai = slowAi();
+    const remote = remoteControlledAi();
+    askAi.mockImplementationOnce(remote.ai);
     const answer = send(chat, 'Hi').then((response) => response);
-    await ai.started;
+    await remote.started;
+    remote.write('Once');
     await as(ada, 'delete', `/${chat}`).expect(204);
-    ai.finish(says('Too late'));
     await answer;
     expect(await countAll()).toEqual({ conversations: 0, messages: 0 });
   });

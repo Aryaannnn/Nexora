@@ -4,10 +4,13 @@ interface MessageBoxProps {
   /** While true you can write, but not send. */
   isBusy: boolean;
   onSend: (content: string) => void | Promise<void>;
+  /** Given while an answer can be stopped. "Send" then becomes "Stop". */
+  onStop?: () => void;
+  isStopping?: boolean;
 }
 
 /** Where you write. Enter sends, Shift+Enter starts a new line. */
-export function MessageBox({ isBusy, onSend }: MessageBoxProps) {
+export function MessageBox({ isBusy, onSend, onStop, isStopping }: MessageBoxProps) {
   const [text, setText] = useState('');
   const canSend = !isBusy && text.trim() !== '';
 
@@ -49,13 +52,27 @@ export function MessageBox({ isBusy, onSend }: MessageBoxProps) {
         enterKeyHint="send"
         className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none rounded-xl border border-line bg-panel px-4 py-3"
       />
-      <button
-        type="submit"
-        disabled={!canSend}
-        className="cursor-pointer rounded-xl bg-accent px-5 py-3 font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50"
-      >
-        Send
-      </button>
+      {/* With their own keys, the focus does not jump from Send to Stop. */}
+      {isBusy && onStop ? (
+        <button
+          key="stop"
+          type="button"
+          onClick={() => onStop()}
+          disabled={isStopping}
+          className="cursor-pointer rounded-xl border border-line bg-panel px-5 py-3 font-medium transition-colors hover:bg-line/50 disabled:cursor-default disabled:opacity-50"
+        >
+          Stop
+        </button>
+      ) : (
+        <button
+          key="send"
+          type="submit"
+          disabled={!canSend}
+          className="cursor-pointer rounded-xl bg-accent px-5 py-3 font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50"
+        >
+          Send
+        </button>
+      )}
     </form>
   );
 }

@@ -59,7 +59,13 @@ function shutdown(signal: string): void {
     process.exit(1);
   }, SHUTDOWN_LIMIT_MS).unref();
 
+  // Saves the text so far. Otherwise these chats would stay blocked for minutes.
+  const answersSaved = chat.stopAll();
+
   server.close(async () => {
+    await answersSaved.catch((error: unknown) => {
+      logger.error({ err: error }, 'could not save the running answers');
+    });
     await mongo.client.close();
     process.exit(0);
   });

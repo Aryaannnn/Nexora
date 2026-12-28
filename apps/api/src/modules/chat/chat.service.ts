@@ -1,5 +1,5 @@
 import type {
-  ChatReply,
+  AnswerEvent,
   ChatTurn,
   Conversation,
   Message,
@@ -11,12 +11,22 @@ import type {
   StoredConversation,
 } from './conversations.repository.js';
 import type { MessagesRepository, StoredMessage } from './messages.repository.js';
+import { createRunningAnswers } from './running-answers.js';
 
-/** Asks the AI for the next message. The request ID links the logs of both services. */
+export interface AskOptions {
+  /** Links the logs of both services. */
+  requestId: string;
+  /** Fires when nobody wants the answer any more. */
+  stopped: AbortSignal;
+  /** Receives each piece of the answer, in order. */
+  onText: (text: string) => void;
+}
+
+/** Asks the AI for the next message. Fails if it cannot finish, or is stopped. */
 export type AskAi = (
   turns: [ChatTurn, ...ChatTurn[]],
-  requestId: string,
-) => Promise<ChatReply>;
+  options: AskOptions,
+) => Promise<{ isCutOff: boolean }>;
 
 export interface ChatService {
   create: (userId: string) => Promise<Conversation>;
@@ -25,13 +35,25 @@ export interface ChatService {
   rename: (userId: string, id: string, title: string) => Promise<Conversation>;
   delete: (userId: string, id: string) => Promise<void>;
   messages: (userId: string, id: string) => Promise<Message[]>;
-  /** Saves the message, asks the AI, and returns the saved answer. Can take minutes. */
+  /**
+   * Saves the message, asks the AI and saves the answer. Can take minutes. `emit` gets
+   * every event except "failed": a failure is an ordinary error.
+   */
   send: (
     userId: string,
     id: string,
     message: SendMessage,
     requestId: string,
-  ) => Promise<Message>;
+    emit: (event: AnswerEvent) => void,
+  ) => Promise<void>;
+  /** Stops the answer in this chat, if there is one. The text so far is saved. */
+  stop: (userId: string, id: string) => Promise<void>;
+  /** For shutting down: stops and saves every answer. */
+  stopAll: () => Promise<void>;
+}
+
+interface AnswerOptions extends Pick<AskOptions, 'requestId' | 'stopped'> {
+  emit: (event: AnswerEvent) => void;
 }
 
 const TITLE_LENGTH = 50;
@@ -42,6 +64,8 @@ export function createChatService(
   messages: MessagesRepository,
   askAi: AskAi,
 ): ChatService {
+  const running = createRunningAnswers();
+
   async function find(userId: string, id: string): Promise<StoredConversation> {
     const conversation = await conversations.find(userId, id);
     if (!conversation) throw notFound();
@@ -62,6 +86,7 @@ export function createChatService(
       role: 'user',
       content,
       isCutOff: false,
+      isStopped: false,
       createdAt: timeAfter(history.at(-1)),
     };
     const isNew = await messages.add(userId, conversationId, question);
@@ -71,6 +96,51 @@ export function createChatService(
     }
     await conversations.setFirstTitle(userId, conversationId, titleFrom(content));
     return [...history, question];
+  }
+
+  /** Saves the question, passes on each piece of the answer, and saves the whole. */
+  async function answer(
+    userId: string,
+    conversationId: string,
+    answerId: string,
+    message: SendMessage,
+    { requestId, stopped, emit }: AnswerOptions,
+  ): Promise<StoredMessage> {
+    const history = await saveQuestion(userId, conversationId, message);
+    emit({ type: 'started' });
+
+    let content = '';
+    let isCutOff = false;
+    let isStopped = false;
+    try {
+      const onText = (text: string) => {
+        content += text;
+        emit({ type: 'text', text });
+      };
+      ({ isCutOff } = await askAi(toTurns(history), { requestId, stopped, onText }));
+    } catch (error) {
+      if (!stopped.aborted) throw error; // A real failure. The unfinished text is lost.
+      isStopped = true;
+    }
+
+    content = content.trimEnd();
+    if (!content) {
+      throw new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
+    }
+    const finished: StoredMessage = {
+      id: answerId,
+      role: 'assistant',
+      content,
+      isCutOff,
+      isStopped,
+      createdAt: timeAfter(history.at(-1)),
+    };
+    const question = { answerTo: message.id };
+    if (await messages.add(userId, conversationId, { ...finished, ...question })) {
+      return finished;
+    }
+    // Another try can have been faster if this one took longer than the limit.
+    return (await messages.findAnswer(userId, conversationId, message.id)) ?? finished;
   }
 
   return {
@@ -90,6 +160,7 @@ export function createChatService(
       // Messages go first. If something fails in between, the chat is still in the
       // list and can be deleted again, so no hidden messages stay behind.
       await find(userId, id);
+      await running.stop(id); // Do not keep the computer busy for nothing.
       await messages.deleteAll(userId, id);
       if (!(await conversations.delete(userId, id))) throw notFound();
     },
@@ -99,7 +170,7 @@ export function createChatService(
       return (await messages.list(userId, id)).map(toMessage);
     },
 
-    send: async (userId, id, message, requestId) => {
+    send: async (userId, id, message, requestId, emit) => {
       await find(userId, id);
       const answerId = await conversations.startAnswer(userId, id);
       if (!answerId) {
@@ -110,25 +181,13 @@ export function createChatService(
         );
       }
 
+      const { stopped, end } = running.begin(id);
+      let saved: StoredMessage;
       try {
         // The answer may exist already, if only the connection to the browser broke.
-        const earlier = await messages.findAnswer(userId, id, message.id);
-        if (earlier) return toMessage(earlier);
-
-        const history = await saveQuestion(userId, id, message);
-        const reply = await askAi(toTurns(history), requestId);
-
-        const answer: StoredMessage = {
-          id: answerId,
-          role: 'assistant',
-          content: reply.content,
-          isCutOff: reply.isCutOff,
-          createdAt: timeAfter(history.at(-1)),
-        };
-        const isNew = await messages.add(userId, id, { ...answer, answerTo: message.id });
-        // Another try can have been faster if this one took longer than the limit.
-        const saved = isNew ? answer : await messages.findAnswer(userId, id, message.id);
-        return toMessage(saved ?? answer);
+        saved =
+          (await messages.findAnswer(userId, id, message.id)) ??
+          (await answer(userId, id, answerId, message, { requestId, stopped, emit }));
       } finally {
         await conversations.finishAnswer(userId, id, answerId);
         // Someone may have deleted the chat while the AI was busy. Then nothing of it
@@ -136,8 +195,18 @@ export function createChatService(
         if (!(await conversations.find(userId, id))) {
           await messages.deleteAll(userId, id);
         }
+        end();
       }
+      // Only now, because the browser may send the next message right after this.
+      emit({ type: 'done', message: toMessage(saved) });
     },
+
+    stop: async (userId, id) => {
+      await find(userId, id); // Before anything else: is this chat yours?
+      await running.stop(id);
+    },
+
+    stopAll: () => running.stopAll(),
   };
 }
 
@@ -173,6 +242,13 @@ function toConversation(stored: StoredConversation): Conversation {
 }
 
 function toMessage(stored: StoredMessage): Message {
-  const { id, role, content, isCutOff, createdAt } = stored;
-  return { id, role, content, isCutOff, createdAt: createdAt.toISOString() };
+  const { id, role, content, isCutOff, isStopped, createdAt } = stored;
+  return {
+    id,
+    role,
+    content,
+    isCutOff,
+    isStopped,
+    createdAt: createdAt.toISOString(),
+  };
 }

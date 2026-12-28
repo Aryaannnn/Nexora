@@ -21,7 +21,7 @@ class RequestContextMiddleware:
     both logs. The pattern check stops odd text from entering the logs.
 
     This is a plain ASGI middleware. Starlette's simpler BaseHTTPMiddleware has known
-    limits with context variables and streaming, and we will stream from milestone 3.
+    limits with context variables and streaming, and our answers are streams.
     """
 
     def __init__(self, app: ASGIApp) -> None:

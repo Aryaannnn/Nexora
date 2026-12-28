@@ -49,6 +49,8 @@ export const noChat: ChatService = {
   delete: notAvailable,
   messages: notAvailable,
   send: notAvailable,
+  stop: notAvailable,
+  stopAll: async () => {},
 };
 
 export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {}) {

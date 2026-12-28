@@ -1,15 +1,18 @@
 import logging
 import secrets
 import time
-from typing import Annotated
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from typing import Annotated, Literal
 
 import httpx2 as httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import StreamingResponse
 
-from app.contracts import ChatReply, ChatRequest
+from app.contracts import ChatDone, ChatFailed, ChatRequest, ChatText, ChatTurn
 from app.core.chat_history import MessageTooLongError, recent_messages
 from app.core.instructions import INSTRUCTIONS
-from app.core.ollama import EmptyAnswerError, ModelNotDownloadedError, OllamaClient
+from app.core.ollama import Ending, ModelNotDownloadedError, OllamaClient
 
 logger = logging.getLogger("app.chat")
 
@@ -25,31 +28,64 @@ def chat_router(ollama: OllamaClient, chat_model: str, secret: str) -> APIRouter
     router = APIRouter(prefix="/internal", tags=["internal"])
 
     @router.post("/chat", dependencies=[Depends(require_our_api)])
-    async def chat(request: ChatRequest) -> ChatReply:
-        """Answers the last message of a chat."""
-        started_at = time.perf_counter()
+    async def chat(request: ChatRequest) -> StreamingResponse:
+        """Answers the last message of a chat, piece by piece: one ChatEvent per line."""
         try:
             messages = recent_messages(request.messages)
-            answer = await ollama.chat(chat_model, INSTRUCTIONS, messages)
         except MessageTooLongError as error:
             raise HTTPException(413, "The message is too long.") from error
-        except (TimeoutError, httpx.TimeoutException) as error:
-            raise HTTPException(504, "The model took too long.") from error
-        except (httpx.TransportError, ModelNotDownloadedError) as error:
-            logger.warning("model not available", exc_info=error)
-            raise HTTPException(503, "The model is not available.") from error
-        except (httpx.HTTPStatusError, EmptyAnswerError) as error:
-            logger.warning("model failed", exc_info=error)
-            raise HTTPException(502, "The model gave no usable answer.") from error
+        return StreamingResponse(
+            answer(messages, received=len(request.messages)),
+            media_type="application/x-ndjson",
+        )
 
-        # Counts and times only. What people write must never end up in a log.
-        fields = {
-            "messagesReceived": len(request.messages),
-            "messagesUsed": len(messages),
-            "isCutOff": answer.is_cut_off,
-            "durationMs": round((time.perf_counter() - started_at) * 1000),
-        }
-        logger.info("chat answered", extra={"fields": fields})
-        return ChatReply(content=answer.text, is_cut_off=answer.is_cut_off)
+    async def answer(messages: list[ChatTurn], received: int) -> AsyncGenerator[str]:
+        started_at = time.perf_counter()
+        first_text_ms: int | None = None
+        # Stays "stopped" if Node.js hangs up. This function then ends at a `yield` or an
+        # `await`, and aclosing() closes the request to Ollama.
+        outcome = "stopped"
+
+        def elapsed_ms() -> int:
+            return round((time.perf_counter() - started_at) * 1000)
+
+        try:
+            async with aclosing(ollama.chat(chat_model, INSTRUCTIONS, messages)) as parts:
+                async for part in parts:
+                    if isinstance(part, Ending):
+                        outcome = "done"
+                        yield line(ChatDone(type="done", is_cut_off=part.is_cut_off))
+                    else:
+                        if first_text_ms is None:
+                            first_text_ms = elapsed_ms()
+                        yield line(ChatText(type="text", text=part))
+        except Exception as error:  # Too late for a status code, so say it in the stream.
+            outcome = "failed"
+            logger.warning("model failed", exc_info=error)
+            yield line(ChatFailed(type="failed", reason=reason_for(error)))
+        finally:
+            # Counts and times only. What people write must never end up in a log.
+            fields = {
+                "outcome": outcome,
+                "messagesReceived": received,
+                "messagesUsed": len(messages),
+                "firstTextMs": first_text_ms,
+                "durationMs": elapsed_ms(),
+            }
+            logger.info("chat finished", extra={"fields": fields})
 
     return router
+
+
+def line(event: ChatText | ChatDone | ChatFailed) -> str:
+    return event.model_dump_json(by_alias=True) + "\n"
+
+
+def reason_for(error: Exception) -> Literal["unavailable", "too-slow", "broken"]:
+    match error:
+        case TimeoutError() | httpx.TimeoutException():
+            return "too-slow"
+        case httpx.ConnectError() | ModelNotDownloadedError():
+            return "unavailable"
+        case _:
+            return "broken"

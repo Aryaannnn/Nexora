@@ -108,6 +108,8 @@ CI fails if the generated files do not match the schemas.
 - What Nexora is told before every chat is in one file: `apps/ai/app/core/instructions.py`.
 - The model sees up to 8000 tokens. In a long chat the oldest messages are left out of what it reads, but they stay saved.
 - An answer has at most 600 tokens, about 450 words, and at most 5 minutes. Each chat gets one answer at a time.
+- The answer appears while it is being written. "Stop" ends the work and keeps the text so far.
+- If you refresh or close the page, the answer continues and is saved.
 - If the AI fails, your message is kept, and "Try again" does not save it twice.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.

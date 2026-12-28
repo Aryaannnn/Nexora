@@ -1,6 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAiService } from '../src/clients/ai-service.js';
 import { checkHealth } from '../src/modules/health/health.service.js';
 import { silentLogger } from './helpers.js';
@@ -61,49 +61,92 @@ describe('AI service check', () => {
 });
 
 describe('asking the AI', () => {
+  const question = [{ role: 'user' as const, content: 'Hi' }] satisfies [unknown];
+  const text = (piece: string) => `${JSON.stringify({ type: 'text', text: piece })}\n`;
+  const DONE = '{"type":"done","isCutOff":false}\n';
+
+  /** Asks the question and collects the pieces. */
+  function ask({ askAi }: ReturnType<typeof createAiService>, stop?: AbortController) {
+    const pieces: string[] = [];
+    const answer = askAi(question, {
+      requestId: 'request-1',
+      stopped: (stop ?? new AbortController()).signal,
+      onText: (piece) => pieces.push(piece),
+    });
+    return { pieces, answer };
+  }
+
   it('sends the chat with the secret and the request ID', async () => {
     let received: unknown;
     const { service } = await startAiService(async (req, res) => {
       const { authorization, 'x-request-id': requestId } = req.headers;
       const body: unknown = JSON.parse((await req.toArray()).join(''));
       received = { address: `${req.method} ${req.url}`, authorization, requestId, body };
-      res.end(JSON.stringify({ content: 'Hello', isCutOff: false }));
+      res.end(text('Hello') + DONE);
     });
 
-    const reply = await service.askAi([{ role: 'user', content: 'Hi' }], 'request-1');
-
-    expect(reply).toEqual({ content: 'Hello', isCutOff: false });
+    await expect(ask(service).answer).resolves.toEqual({ isCutOff: false });
     expect(received).toEqual({
       address: 'POST /internal/chat',
       authorization: `Bearer ${SECRET}`,
       requestId: 'request-1',
-      body: { messages: [{ role: 'user', content: 'Hi' }] },
+      body: { messages: question },
     });
   });
 
+  it('puts pieces together again when the network cuts them anywhere', async () => {
+    const bytes = Buffer.from(text('Grüße') + text(' 🙂\nbye') + DONE);
+    const { service } = await startAiService(async (_req, res) => {
+      for (const byte of bytes) {
+        res.write(Buffer.from([byte]));
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      res.end();
+    });
+    const { pieces, answer } = ask(service);
+    await answer;
+    expect(pieces).toEqual(['Grüße', ' 🙂\nbye']);
+  });
+
   it.each([
-    [413, {}, 413, 'MESSAGE_TOO_LONG'],
-    [503, {}, 503, 'AI_UNAVAILABLE'],
-    [504, {}, 504, 'AI_TOO_SLOW'],
-    [500, {}, 502, 'AI_FAILED'],
-    [401, {}, 502, 'AI_FAILED'], // The secrets differ. The person has not been logged out.
-    [200, { answer: 'wrong shape' }, 502, 'AI_FAILED'],
+    [413, '', 413, 'MESSAGE_TOO_LONG'],
+    [500, '', 502, 'AI_FAILED'],
+    [401, '', 502, 'AI_FAILED'], // The secrets differ. The person has not been logged out.
+    [200, '{"type":"failed","reason":"unavailable"}\n', 503, 'AI_UNAVAILABLE'],
+    [200, '{"type":"failed","reason":"too-slow"}\n', 504, 'AI_TOO_SLOW'],
+    [200, '{"type":"failed","reason":"broken"}\n', 502, 'AI_FAILED'],
+    [200, '{"answer":"wrong shape"}\n', 502, 'AI_FAILED'],
+    [200, text('Once upon'), 502, 'AI_FAILED'], // Ends without "done".
   ])('turns %i %j into %i %s', async (status, body, statusCode, code) => {
-    const service = await aiServiceAnswering(status, body);
-    const answer = service.askAi([{ role: 'user', content: 'Hi' }], 'r1');
-    await expect(answer).rejects.toMatchObject({ statusCode, code });
+    const { service } = await startAiService((_req, res) => {
+      res.writeHead(status).end(body);
+    });
+    await expect(ask(service).answer).rejects.toMatchObject({ statusCode, code });
   });
 
   it('says that the AI is not running when nothing is there', async () => {
     const { service } = await startAiService(() => {});
     await new Promise((resolve) => server!.close(resolve));
-    const answer = service.askAi([{ role: 'user', content: 'Hi' }], 'r1');
-    await expect(answer).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+    await expect(ask(service).answer).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
   });
 
   it('stops waiting after the time limit', async () => {
     const { service } = await startAiService(() => {}, 50); // Never answers.
-    const answer = service.askAi([{ role: 'user', content: 'Hi' }], 'r1');
-    await expect(answer).rejects.toMatchObject({ code: 'AI_TOO_SLOW' });
+    await expect(ask(service).answer).rejects.toMatchObject({ code: 'AI_TOO_SLOW' });
+  });
+
+  it('hangs up when the answer is stopped', async () => {
+    let hungUp!: () => void;
+    const hasHungUp = new Promise<void>((resolve) => (hungUp = resolve));
+    const stop = new AbortController();
+    const { service } = await startAiService((_req, res) => {
+      res.on('close', hungUp);
+      res.write(text('Once'));
+    });
+    const { pieces, answer } = ask(service, stop);
+    await vi.waitFor(() => expect(pieces).toEqual(['Once']));
+    stop.abort();
+    await expect(answer).rejects.toThrow();
+    await hasHungUp;
   });
 });

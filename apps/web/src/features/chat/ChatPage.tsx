@@ -6,7 +6,14 @@ import { ChatHeader } from './ChatHeader';
 import { ConversationList } from './ConversationList';
 import { MessageBox } from './MessageBox';
 import { MessageList } from './MessageList';
-import { useChat, useCreateChat, useLastSending, useSendMessage } from './use-chat';
+import {
+  useChat,
+  useCreateChat,
+  useLastSending,
+  useLiveAnswer,
+  useSendMessage,
+  useStopAnswer,
+} from './use-chat';
 
 /** The start page: a sidebar with all chats, and one open chat or a new one. */
 export function ChatPage() {
@@ -70,6 +77,8 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
   const chat = useChat(chatId);
   const send = useSendMessage();
   const last = useLastSending(chatId);
+  const live = useLiveAnswer(chatId);
+  const stop = useStopAnswer(chatId);
 
   // With an older copy at hand, a failed update is no reason to hide the chat.
   if (!chat.data) {
@@ -110,6 +119,13 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
   // A question at the end of the chat, with nobody working on it, needs another try.
   const newest = messages.at(-1);
   const question = unsaved ?? (newest?.role === 'user' ? newest : undefined);
+  const progress =
+    last?.status === 'pending'
+      ? { text: live?.text ?? '', note: live?.text ? undefined : 'Thinking…' }
+      : {
+          text: '',
+          note: 'Nexora is still writing. The answer appears when it is ready.',
+        };
   const failure =
     question && !isWaiting
       ? {
@@ -131,12 +147,25 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
       <MessageList
         messages={messages}
         unsaved={unsaved}
-        isWaiting={isWaiting}
+        lastSentId={sent?.id}
+        // Once the saved answer has been loaded, it takes the place of the live one.
+        progress={isWaiting && question ? progress : undefined}
         failure={failure}
       />
+      {stop.error && isWaiting && (
+        <p role="alert" className="px-5 pb-1 text-center text-sm text-bad">
+          Not stopped. {messageFor(stop.error)}
+        </p>
+      )}
       <MessageBox
         isBusy={isWaiting}
-        onSend={(content) => send.mutate({ chatId, message: newMessage(content) })}
+        onSend={(content) => {
+          stop.reset();
+          send.mutate({ chatId, message: newMessage(content) });
+        }}
+        // Before the server has started, there is nothing to stop yet.
+        onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
+        isStopping={stop.isPending}
       />
     </>
   );

@@ -14,11 +14,17 @@ SECRET = "only-for-tests-" * 3  # noqa: S105 - not a real secret
 ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
 
 
-def says(text: str, done_reason: str = "stop") -> ChatAnswer:
-    """A model that always gives this answer, in Ollama's format."""
+def piece(text: str, **more: object) -> bytes:
+    """One line of an answer, in Ollama's format."""
     message = {"role": "assistant", "content": text}
-    body = {"message": message, "done": True, "done_reason": done_reason}
-    return lambda _request: httpx.Response(200, json=body)
+    return json.dumps({"message": message, "done": False, **more}).encode() + b"\n"
+
+
+def says(*texts: str, done_reason: str = "stop") -> ChatAnswer:
+    """A model that always gives this answer, in these pieces."""
+    end = piece("", done=True, done_reason=done_reason)
+    body = b"".join([*map(piece, texts), end])
+    return lambda _request: httpx.Response(200, content=body)
 
 
 def fake_ollama(

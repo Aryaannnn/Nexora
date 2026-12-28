@@ -1,11 +1,17 @@
-import type { Conversation, Message, SendMessage, Session } from '@assistant/contracts';
+import type {
+  AnswerEvent,
+  Conversation,
+  Message,
+  SendMessage,
+  Session,
+} from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../app/router';
-import { queryClient } from '../../shared/query-client';
+import { queryClient, startCacheCleanup } from '../../shared/query-client';
 import { useSession } from '../../shared/session-store';
 
 const session: Session = {
@@ -19,13 +25,47 @@ interface StoredChat extends Conversation {
   messages: Message[];
 }
 
+/** Writes an answer: calls `write` for each piece, and may change the saved message. */
+type Ai = (write: (text: string) => void) => Promise<Partial<Message> | void>;
+
+const says =
+  (...pieces: string[]): Ai =>
+  async (write) =>
+    pieces.forEach(write);
+
+/** An AI that does what the test says, when it says so. */
+function remoteControlledAi() {
+  let write!: (text: string) => void;
+  let finish!: () => void;
+  let fail!: (error: Error) => void;
+  const ai: Ai = (writeText) =>
+    new Promise<void>((resolve, reject) => {
+      write = writeText;
+      finish = resolve;
+      fail = reject;
+    });
+  return {
+    ai,
+    write: (text: string) => act(async () => write(text)),
+    /** Writes, and waits until the page shows it. */
+    show: async (text: string) => {
+      await act(async () => write(text));
+      await waitFor(() => expect(bubbles().at(-1)).toContain(text));
+    },
+    finish: () => act(async () => finish()),
+    fail: (error: Error) => act(async () => fail(error)),
+  };
+}
+
 /** A small stand-in for our API. Tests change `ai` to decide how an answer goes. */
 function createServer() {
   const chats: StoredChat[] = [];
   const sent: SendMessage[] = [];
   const state = {
     isOffline: false,
-    ai: async (): Promise<Partial<Message>> => ({ content: 'I am Nexora.' }),
+    ai: says('I am', ' Nexora.'),
+    /** Breaks the connection to the browser. The answer itself goes on. */
+    cutConnection: () => {},
   };
   const refuse = (status: number, message: string) =>
     Response.json({ code: 'NO', message, requestId: 'r1' }, { status });
@@ -34,13 +74,62 @@ function createServer() {
   function addChat(title: string, ...contents: string[]): StoredChat {
     const messages = contents.map((content, index): Message => {
       const role = index % 2 === 0 ? 'user' : 'assistant';
-      return { id: `${title}-${index}`, role, content, isCutOff: false, createdAt: NOW };
+      const flags = { isCutOff: false, isStopped: false };
+      return { id: `${title}-${index}`, role, content, ...flags, createdAt: NOW };
     });
     const id = `chat-${chats.length + 1}`;
     const dates = { createdAt: NOW, updatedAt: NOW };
     const chat = { id, title, ...dates, isAnswering: false, messages };
     chats.unshift(chat);
     return chat;
+  }
+
+  const stops = new Map<string, () => void>();
+
+  /** Answers like the real API: event by event, and finished even if nobody listens. */
+  function streamAnswer(chat: StoredChat, questionId: string): Response {
+    let output: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({ start: (it) => void (output = it) });
+    const send = (event: AnswerEvent) =>
+      output?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    state.cutConnection = () => {
+      output?.close();
+      output = undefined;
+    };
+
+    const answer: Message = {
+      id: `answer-${questionId}`,
+      role: 'assistant',
+      content: '',
+      isCutOff: false,
+      isStopped: false,
+      createdAt: NOW,
+    };
+    const stopped = new Promise<Partial<Message>>((resolve) => {
+      stops.set(chat.id, () => resolve({ isStopped: true }));
+    });
+    const written = state.ai((text) => {
+      answer.content += text;
+      send({ type: 'text', text });
+    });
+
+    chat.isAnswering = true;
+    send({ type: 'started' });
+    output?.enqueue(new TextEncoder().encode(': heartbeat\n\n'));
+    Promise.race([written, stopped])
+      .then((changes) => {
+        chat.isAnswering = false;
+        const message = { ...answer, ...changes };
+        chat.messages.push(message);
+        send({ type: 'done', message });
+      })
+      .catch((error: Error) => {
+        chat.isAnswering = false;
+        send({ type: 'failed', code: 'AI_FAILED', message: error.message });
+      })
+      .finally(() => output?.close());
+    const headers = { 'content-type': 'text/event-stream' };
+    return new Response(body, { headers });
   }
 
   const fetch = vi.fn(async (address: string, init?: RequestInit) => {
@@ -56,31 +145,19 @@ function createServer() {
 
     const chat = chats.find((one) => one.id === id);
     if (!chat) return refuse(404, 'This chat does not exist.');
+    if (part === 'stop') {
+      stops.get(chat.id)?.();
+      return new Response(null, { status: 204 });
+    }
     if (part && method === 'POST') {
       sent.push(body);
       const { id: messageId, content } = body as SendMessage;
       if (!chat.messages.some((message) => message.id === messageId)) {
-        const question = { id: messageId, content, isCutOff: false, createdAt: NOW };
-        chat.messages.push({ ...question, role: 'user' });
+        const flags = { isCutOff: false, isStopped: false, createdAt: NOW };
+        chat.messages.push({ id: messageId, content, role: 'user', ...flags });
         if (chat.title === 'New chat') chat.title = content;
-        chat.isAnswering = true;
       }
-      try {
-        const answer: Message = {
-          id: `answer-${messageId}`,
-          role: 'assistant',
-          content: '',
-          isCutOff: false,
-          createdAt: NOW,
-          ...(await state.ai()),
-        };
-        chat.messages.push(answer);
-        return Response.json(answer, { status: 201 });
-      } catch (error) {
-        return refuse(503, (error as Error).message);
-      } finally {
-        chat.isAnswering = false;
-      }
+      return streamAnswer(chat, messageId);
     }
     if (part) return Response.json(chat.messages);
     if (method === 'DELETE') {
@@ -125,38 +202,39 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('a new chat', () => {
   it('starts with the first message and shows the answer', async () => {
-    let answer!: (message: Partial<Message>) => void;
-    server.state.ai = () => new Promise((resolve) => (answer = resolve));
+    const remote = remoteControlledAi();
+    server.state.ai = remote.ai;
     const router = openPage();
     expect(await screen.findByText('No chats yet.')).toBeInTheDocument();
 
     write('What is your name?');
 
-    // The question is there at once. The answer can take minutes.
-    expect(await screen.findByText(/Nexora is writing an answer/)).toBeInTheDocument();
+    // The question is there at once. The first word can take a while.
+    expect(await screen.findByText('Thinking…')).toBeInTheDocument();
     expect(bubbles()).toEqual(['What is your name?']);
     expect(router.state.location.pathname).toBe('/chats/chat-1');
 
-    fireEvent.change(box(), { target: { value: 'Next question' } });
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await remote.show('I am');
+    expect(bubbles()).toEqual(['What is your name?', 'I am']);
+    expect(screen.queryByText('Thinking…')).not.toBeInTheDocument();
+    await remote.show(' Nexora.');
+    expect(bubbles()).toEqual(['What is your name?', 'I am Nexora.']);
 
-    await act(async () => answer({ content: 'I am Nexora.' }));
-    await waitFor(() =>
-      expect(bubbles()).toEqual(['What is your name?', 'I am Nexora.']),
-    );
-    expect(screen.queryByText(/is writing an answer/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    fireEvent.change(box(), { target: { value: 'Next question' } });
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+    await remote.finish();
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeEnabled();
+    expect(bubbles()).toEqual(['What is your name?', 'I am Nexora.']);
   });
 
   it('gets its name while the answer is still being written', async () => {
-    server.state.ai = () => new Promise(() => {});
+    server.state.ai = remoteControlledAi().ai;
     openPage();
     write('Plan my week');
-    const name = { name: 'Plan my week' };
-    const link = await sidebar().findByRole('link', name, { timeout: 4500 });
+    const link = await sidebar().findByRole('link', { name: 'Plan my week' });
     expect(link).toBeInTheDocument();
-    expect(screen.getByText(/Nexora is writing an answer/)).toBeInTheDocument();
-  }, 10_000);
+    expect(await screen.findByText('Thinking…')).toBeInTheDocument();
+  });
 
   it('keeps your text when the server cannot be reached', async () => {
     openPage();
@@ -188,7 +266,10 @@ describe('an open chat', () => {
 
   it('says when an answer was cut off', async () => {
     server.addChat('Story');
-    server.state.ai = async () => ({ content: 'Once upon a', isCutOff: true });
+    server.state.ai = async (write) => {
+      write('Once upon a');
+      return { isCutOff: true };
+    };
     openPage('/chats/chat-1');
     await screen.findByRole('heading', { name: 'Story' });
     write('Tell me a story');
@@ -243,7 +324,7 @@ describe('an open chat', () => {
     const answer = chat.messages.pop()!;
     chat.isAnswering = true;
     openPage('/chats/chat-1');
-    expect(await screen.findByText(/is writing an answer/)).toBeInTheDocument();
+    expect(await screen.findByText(/is still writing/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
     chat.messages.push(answer);
@@ -281,6 +362,118 @@ describe('an open chat', () => {
     click('Delete');
     expect(await sidebar().findByText('No chats yet.')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+describe('an answer that is being written', () => {
+  /** Opens a chat and asks something. The test decides what the AI does. */
+  async function askSomething() {
+    server.addChat('Test');
+    const remote = remoteControlledAi();
+    server.state.ai = remote.ai;
+    openPage('/chats/chat-1');
+    await screen.findByRole('heading', { name: 'Test' });
+    write('Tell me a story');
+    await screen.findByRole('button', { name: 'Stop' });
+    return remote;
+  }
+
+  it('can be stopped, and keeps the text so far', async () => {
+    const remote = await askSomething();
+    await remote.show('Once upon');
+    click('Stop');
+    expect(await screen.findByText('You stopped this answer.')).toBeInTheDocument();
+    expect(bubbles()).toEqual([
+      'Tell me a story',
+      'Once uponYou stopped this answer.', // Two paragraphs in one bubble.
+    ]);
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('goes on when stopping failed, and says so', async () => {
+    const remote = await askSomething();
+    server.state.isOffline = true;
+    click('Stop');
+    expect(await screen.findByText(/Not stopped/)).toBeInTheDocument();
+    server.state.isOffline = false;
+    await remote.show('Once upon');
+    expect(bubbles()).toEqual(['Tell me a story', 'Once upon']);
+  });
+
+  it('can be stopped after a reload', async () => {
+    const chat = server.addChat('Test', 'Are you there?');
+    chat.isAnswering = true;
+    openPage('/chats/chat-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await waitFor(() =>
+      expect(server.fetch.mock.calls.map(([address]) => address)).toContain(
+        '/api/v1/conversations/chat-1/stop',
+      ),
+    );
+  });
+
+  it('is replaced by a retry when the AI fails halfway', async () => {
+    const remote = await askSomething();
+    await remote.show('Once upon');
+    await remote.fail(new Error('The AI could not answer.'));
+    expect(await screen.findByText('The AI could not answer.')).toBeInTheDocument();
+    expect(bubbles()).toEqual(['Tell me a story']);
+
+    server.state.ai = says('A new story');
+    click('Try again');
+    await waitFor(() => expect(bubbles()).toEqual(['Tell me a story', 'A new story']));
+  });
+
+  it('still arrives when only the connection broke', async () => {
+    const remote = await askSomething();
+    await remote.show('Once upon');
+    await act(async () => server.state.cutConnection());
+    expect(await screen.findByText(/is still writing/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    await remote.write(' a time');
+    await remote.finish();
+    await waitFor(
+      () => expect(bubbles()).toEqual(['Tell me a story', 'Once upon a time']),
+      { timeout: 4500 },
+    );
+  }, 10_000);
+
+  it('leaves nothing in the cache after logging out', async () => {
+    const stopCleanup = startCacheCleanup();
+    const remote = await askSomething();
+    await remote.show('My secret');
+    act(() => useSession.getState().end());
+    await remote.write(' plan');
+    // Long enough for the late pieces to arrive, if someone were still reading.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(queryClient.getQueryCache().getAll()).toEqual([]);
+    expect(screen.queryByText(/My secret/)).not.toBeInTheDocument();
+    stopCleanup();
+  });
+
+  it('scrolls along only for someone who is at the bottom', async () => {
+    const remote = await askSomething();
+    const list = screen.getByRole('article').parentElement!.parentElement!;
+    // jsdom does no layout, so the test plays the part of the growing page.
+    const size = { scrollHeight: 1000, clientHeight: 400 };
+    for (const name of ['scrollHeight', 'clientHeight'] as const) {
+      Object.defineProperty(list, name, { get: () => size[name] });
+    }
+    await remote.show('One');
+    expect(list.scrollTop).toBe(1000);
+
+    list.scrollTop = 200; // The person scrolls up to read.
+    fireEvent.scroll(list);
+    size.scrollHeight = 1100;
+    await remote.show(' two');
+    expect(list.scrollTop).toBe(200);
+
+    list.scrollTop = 690; // Back down, close enough to the end.
+    fireEvent.scroll(list);
+    size.scrollHeight = 1200;
+    await remote.show(' three');
+    expect(list.scrollTop).toBe(1200);
   });
 });
 

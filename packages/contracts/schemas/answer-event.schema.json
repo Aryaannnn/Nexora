@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerEvent",
+  "description": "What the browser receives while an answer is being written. First \"started\", then any number of \"text\", and at the end one \"done\" or \"failed\". A question that was answered before gets only \"done\".",
+  "oneOf": [
+    {
+      "title": "AnswerStarted",
+      "description": "The question is saved and the AI is working on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "const": "started"
+        }
+      }
+    },
+    {
+      "title": "AnswerText",
+      "description": "The next piece of the answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "title": "AnswerDone",
+      "description": "The answer is saved. This is all of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "message"],
+      "properties": {
+        "type": {
+          "const": "done"
+        },
+        "message": {
+          "$ref": "message.schema.json"
+        }
+      }
+    },
+    {
+      "title": "AnswerFailed",
+      "description": "There is no answer. The question is still saved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": {
+          "const": "failed"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "Safe to show to the person."
+        }
+      }
+    }
+  ]
+}
