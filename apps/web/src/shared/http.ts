@@ -16,6 +16,12 @@ export class ApiRequestError extends Error {
 export const isLoggedOutError = (error: unknown): boolean =>
   error instanceof ApiRequestError && error.status === 401;
 
+/** Our API writes messages for people. Anything else means we never reached it. */
+export function messageFor(error: Error): string {
+  if (error instanceof ApiRequestError) return error.message;
+  return 'The server cannot be reached. Please try again.';
+}
+
 /**
  * Sends one request to the API and turns a failure into an ApiRequestError. It knows
  * nothing about logins: that is the job of api-client.ts and auth-client.ts.

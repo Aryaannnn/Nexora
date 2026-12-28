@@ -15,6 +15,7 @@ const user = {
   email: 'ada@example.com',
   createdAt: '2026-01-01T00:00:00.000Z',
 };
+const chat = { id: 'c1', title: 'Private plans' };
 const refuse = () =>
   Response.json({ code: 'NO', message: 'No.', requestId: 'r1' }, { status: 401 });
 
@@ -58,7 +59,8 @@ function createServer() {
     const token = new Headers(init?.headers).get('authorization');
     // Like the real API: any token of ours works until it expires or the session ends.
     const isValid = state.accepted !== null && /^Bearer token-\d+$/.test(token ?? '');
-    return isValid ? Response.json(state.owner) : refuse();
+    if (!isValid) return refuse();
+    return Response.json(input.endsWith('/conversations') ? [chat] : state.owner);
   });
   return { state, fetch, sessionNow };
 }
@@ -190,16 +192,15 @@ describe('logging out', () => {
   it('shows the login page and forgets all cached data', async () => {
     useSession.getState().start(server.sessionNow());
     openPage();
-    expect(await screen.findByText(user.email)).toBeInTheDocument();
-    expect(JSON.stringify(queryClient.getQueryCache().getAll()[0]?.state.data)).toContain(
-      user.email,
-    );
+    expect(await screen.findByText(chat.title)).toBeInTheDocument();
+    expect(queryClient.getQueryCache().getAll()).not.toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByText(chat.title)).not.toBeInTheDocument();
     expect(queryClient.getQueryCache().getAll()).toEqual([]);
     expect(server.state.accepted).toBeNull();
   });

@@ -2,7 +2,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Names that always mean "this computer". Inside Docker, localhost is the container
 # itself, and host.docker.internal is the computer that runs it.
@@ -16,10 +16,15 @@ class Settings(BaseSettings):
     malformed value stops the service at startup.
     """
 
+    # Startup errors name the setting but leave out its value: it may be a secret.
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
     log_level: Literal["debug", "info", "warning", "error"] = "info"
     # SecretStr prints as ********, so the password cannot leak through a log line.
     mongodb_uri: SecretStr
     mongodb_database: str = Field(default="assistant", min_length=1)
+    # Node.js sends this with each chat request. No default: a known secret is no secret.
+    ai_service_secret: SecretStr = Field(min_length=32)
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
 

@@ -6,6 +6,9 @@ import { createAccessTokens } from './modules/auth/access-token.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createSessionsRepository } from './modules/auth/sessions.repository.js';
 import { createUsersRepository } from './modules/auth/users.repository.js';
+import { createChatService } from './modules/chat/chat.service.js';
+import { createConversationsRepository } from './modules/chat/conversations.repository.js';
+import { createMessagesRepository } from './modules/chat/messages.repository.js';
 import { createLogger } from './shared/logger.js';
 
 // The only file that connects real services together and opens a port.
@@ -13,11 +16,16 @@ const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
 
 const mongo = createMongo(env.MONGODB_URI, env.MONGODB_DATABASE);
-const aiService = createAiService(env.AI_SERVICE_URL);
+const aiService = createAiService(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
 const auth = createAuthService(
   createUsersRepository(mongo.db),
   createSessionsRepository(mongo.db),
   createAccessTokens(env.ACCESS_TOKEN_SECRET),
+);
+const chat = createChatService(
+  createConversationsRepository(mongo.db),
+  createMessagesRepository(mongo.db),
+  aiService.askAi,
 );
 
 const app = createApp({
@@ -25,6 +33,7 @@ const app = createApp({
   mongo: mongo.dependency,
   aiService: aiService.dependency,
   auth,
+  chat,
   secureCookies: env.NODE_ENV === 'production',
 });
 

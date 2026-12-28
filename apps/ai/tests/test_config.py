@@ -4,6 +4,11 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
+@pytest.fixture(autouse=True)
+def service_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_SERVICE_SECRET", "x" * 32)
+
+
 def test_secret_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MONGODB_URI", "mongodb://user:hunter2@localhost")
     monkeypatch.setenv("LOG_LEVEL", "warn")
@@ -34,3 +39,17 @@ def test_remote_and_paid_models_are_refused(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError, match=name.lower()):
         Settings()
+
+
+@pytest.mark.parametrize("value", [None, "", "hunter2"])
+def test_a_missing_or_short_service_secret_stops_startup(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("MONGODB_URI", "mongodb://localhost")
+    if value is None:
+        monkeypatch.delenv("AI_SERVICE_SECRET")
+    else:
+        monkeypatch.setenv("AI_SERVICE_SECRET", value)
+    with pytest.raises(ValidationError, match="ai_service_secret") as error:
+        Settings()
+    assert "hunter2" not in str(error.value)

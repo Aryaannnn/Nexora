@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Conversation",
+  "description": "One chat, as shown in the sidebar.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "createdAt", "updatedAt", "isAnswering"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "isAnswering": {
+      "type": "boolean",
+      "description": "True while the AI is working on an answer in this chat."
+    }
+  }
+}

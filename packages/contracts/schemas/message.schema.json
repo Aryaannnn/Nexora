@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Message",
+  "description": "One message in a chat, from the person or from the assistant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "role", "content", "createdAt", "isCutOff"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "type": "string",
+      "enum": ["user", "assistant"]
+    },
+    "content": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "isCutOff": {
+      "type": "boolean",
+      "description": "True if the answer reached its length limit before it was finished."
+    }
+  }
+}

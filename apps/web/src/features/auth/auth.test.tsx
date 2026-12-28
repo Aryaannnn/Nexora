@@ -58,15 +58,15 @@ describe('login and registration', () => {
   ])('%s leads to the home page and stores no token', async (page, button, address) => {
     fetchMock
       .mockResolvedValueOnce(Response.json(session))
-      .mockResolvedValueOnce(Response.json(session.user));
+      .mockResolvedValueOnce(Response.json([])); // No chats yet.
     openPage(page);
     submit(button);
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
     expect(fetchMock.mock.calls[0]?.[0]).toBe(address);
-    const [meAddress, meInit] = fetchMock.mock.calls[1]!;
-    expect(meAddress).toBe('/api/v1/me');
-    expect(new Headers(meInit?.headers).get('authorization')).toBe('Bearer the-token');
+    const [chatsAddress, chatsInit] = fetchMock.mock.calls[1]!;
+    expect(chatsAddress).toBe('/api/v1/conversations');
+    expect(new Headers(chatsInit?.headers).get('authorization')).toBe('Bearer the-token');
 
     const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
     expect(stored + document.cookie).not.toContain('the-token');

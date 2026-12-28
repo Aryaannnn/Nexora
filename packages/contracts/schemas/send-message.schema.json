@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SendMessage",
+  "description": "What the browser sends to ask something.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "content"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Chosen by the browser. Sending the same ID again retries that message instead of saving it twice."
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+    }
+  }
+}

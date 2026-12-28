@@ -2,8 +2,8 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { RequireSession } from '../features/auth/RequireSession';
-import { HomePage } from '../features/home/HomePage';
 import { RestoreSession } from '../features/auth/RestoreSession';
+import { ChatPage } from '../features/chat/ChatPage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
 import { Layout } from './Layout';
 import { NotFoundPage } from './NotFoundPage';
@@ -17,8 +17,10 @@ export const routes: RouteObject[] = [
         children: [
           {
             element: <RequireSession />,
-            // Chat takes over this address in milestone 3.
-            children: [{ path: '/', element: <HomePage /> }],
+            children: [
+              { path: '/', element: <ChatPage /> }, // A new chat.
+              { path: '/chats/:chatId', element: <ChatPage /> },
+            ],
           },
           { path: '/login', element: <LoginPage /> },
           { path: '/register', element: <RegisterPage /> },

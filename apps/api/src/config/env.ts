@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+const secret = z
+  .string('is missing; the README shows how to create it')
+  .min(32, 'must have at least 32 characters; the README shows how to create it');
+
 // Every setting the API needs, checked once at startup. A missing or malformed
 // value stops the program immediately with a clear message, instead of causing a
 // confusing failure later in the middle of a user's request.
@@ -13,9 +17,9 @@ const envSchema = z.object({
   MONGODB_DATABASE: z.string().min(1).default('assistant'),
   AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
   // No default on purpose: a known secret would let anyone log in as anybody.
-  ACCESS_TOKEN_SECRET: z
-    .string('is missing; the README shows how to create it')
-    .min(32, 'must have at least 32 characters; the README shows how to create it'),
+  ACCESS_TOKEN_SECRET: secret,
+  // Proves to the AI service that a request comes from us.
+  AI_SERVICE_SECRET: secret,
 });
 
 export type Env = z.infer<typeof envSchema>;

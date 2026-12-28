@@ -3,6 +3,7 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
 import { AppError } from '../../shared/app-error.js';
+import { parse } from '../../shared/parse.js';
 import type { AuthService, Login } from './auth.service.js';
 import { createLoginLimiter } from './login-limiter.js';
 import { createRefreshCookie } from './refresh-cookie.js';
@@ -89,11 +90,4 @@ export function meRoutes(auth: AuthService): Router {
   });
 
   return router;
-}
-
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const result = schema.safeParse(body);
-  if (result.success) return result.data;
-  // Our own messages only. They never repeat what was typed.
-  throw new AppError(400, 'INVALID_INPUT', result.error.issues[0]?.message ?? MISSING);
 }

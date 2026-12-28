@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 2 of 12, accounts, in progress.** You can register, log in, stay logged in and log out. Chat and AI features come in later milestones.
+**Status: milestone 3 of 12, chat, in progress.** You can create an account and chat with an AI that runs on your own computer. Chats are saved. Memory, documents and tools come in later milestones.
 
 ## How it fits together
 
@@ -22,10 +22,10 @@ MongoDB stores the data. Ollama runs the AI models on your own computer. Nothing
 You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [Ollama](https://ollama.com/download).
 
 1. Copy `.env.example` to a new file called `.env`.
-2. Create the secret that signs login tokens. This command writes it into `.env` without showing it, and leaves an existing one alone. It needs Node.js; without it, type at least 32 random characters after `ACCESS_TOKEN_SECRET=` yourself.
+2. Create the two secrets: one signs login tokens, the other protects the AI service. This command writes them into `.env` without showing them, and leaves existing ones alone. It needs Node.js; without it, type at least 32 random characters after `ACCESS_TOKEN_SECRET=` and after `AI_SERVICE_SECRET=` yourself, different ones for each.
 
    ```bash
-   node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace(/^ACCESS_TOKEN_SECRET=$/m,'ACCESS_TOKEN_SECRET='+require('crypto').randomBytes(32).toString('base64url')))"
+   node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace(/^(ACCESS_TOKEN|AI_SERVICE)_SECRET=\r?$/gm,(line)=>line.trim()+require('crypto').randomBytes(32).toString('base64url')))"
    ```
 
 3. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first.
@@ -88,7 +88,7 @@ npm run test:ai
 2. Run `npm run contracts:generate`.
 3. Commit the schema together with the generated files.
 
-The login shapes are generated for TypeScript only, because the Python service must never handle passwords.
+Some shapes are generated for TypeScript only. That includes all login shapes, because the Python service must never handle passwords.
 
 CI fails if the generated files do not match the schemas.
 
@@ -101,6 +101,16 @@ CI fails if the generated files do not match the schemas.
 - Logging out works at once, because every request checks that the login still exists.
 - After 5 failed logins for one email from one network address, further attempts must wait 15 minutes.
 - One network address can create 5 accounts per hour.
+
+## Chat
+
+- The model runs on your computer, so nothing you write leaves it. Without a fast graphics card an answer can take minutes.
+- What Nexora is told before every chat is in one file: `apps/ai/app/core/instructions.py`.
+- The model sees up to 8000 tokens. In a long chat the oldest messages are left out of what it reads, but they stay saved.
+- An answer has at most 600 tokens, about 450 words, and at most 5 minutes. Each chat gets one answer at a time.
+- If the AI fails, your message is kept, and "Try again" does not save it twice.
+- You see only your own chats. Another person's chat looks as if it does not exist.
+- Deleting a chat removes it and its messages for good.
 
 ## Decisions
 

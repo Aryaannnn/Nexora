@@ -4,6 +4,8 @@ import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
 import { authRoutes, meRoutes } from './modules/auth/auth.routes.js';
 import type { AuthService } from './modules/auth/auth.service.js';
+import { chatRoutes } from './modules/chat/chat.routes.js';
+import type { ChatService } from './modules/chat/chat.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
 import type { Logger } from './shared/logger.js';
@@ -13,6 +15,7 @@ export interface AppDependencies {
   mongo: Dependency;
   aiService: Dependency;
   auth: AuthService;
+  chat: ChatService;
   /** Send cookies over HTTPS only. True in production. */
   secureCookies: boolean;
 }
@@ -28,6 +31,7 @@ export function createApp({
   mongo,
   aiService,
   auth,
+  chat,
   secureCookies,
 }: AppDependencies): Express {
   const app = express();
@@ -40,6 +44,7 @@ export function createApp({
   app.use('/api/v1/status', statusRoutes([mongo, aiService]));
   app.use('/api/v1/auth', authRoutes(auth, secureCookies));
   app.use('/api/v1/me', meRoutes(auth));
+  app.use('/api/v1/conversations', chatRoutes(auth, chat));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.

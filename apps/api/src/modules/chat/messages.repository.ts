@@ -1,0 +1,116 @@
+import type { Message } from '@assistant/contracts';
+import { MongoServerError, ObjectId, type Db } from 'mongodb';
+
+interface MessageDocument {
+  _id: string;
+  userId: ObjectId;
+  conversationId: string;
+  role: Message['role'];
+  content: string;
+  isCutOff: boolean;
+  createdAt: Date;
+  /** Only on answers: the message that this one answers. */
+  answerTo?: string;
+}
+
+export interface StoredMessage {
+  id: string;
+  role: Message['role'];
+  content: string;
+  isCutOff: boolean;
+  createdAt: Date;
+}
+
+export type NewMessage = StoredMessage & { answerTo?: string };
+
+/** As with conversations, every function needs the user's ID. */
+export interface MessagesRepository {
+  /** Returns false if this message, or an answer to the same question, exists. */
+  add: (userId: string, conversationId: string, message: NewMessage) => Promise<boolean>;
+  /** The newest messages of a conversation, oldest first. */
+  list: (userId: string, conversationId: string) => Promise<StoredMessage[]>;
+  findAnswer: (
+    userId: string,
+    conversationId: string,
+    questionId: string,
+  ) => Promise<StoredMessage | undefined>;
+  deleteAll: (userId: string, conversationId: string) => Promise<void>;
+}
+
+const LIST_LIMIT = 200;
+const DUPLICATE_KEY = 11000; // MongoDB's error number for breaking a unique index.
+
+/** The only file that reads or writes messages. */
+export function createMessagesRepository(db: Db): MessagesRepository {
+  const messages = db.collection<MessageDocument>('messages');
+
+  let indexes: Promise<string[]> | undefined;
+  function ensureIndexes(): Promise<string[]> {
+    indexes ??= messages
+      .createIndexes([
+        { key: { userId: 1, conversationId: 1, createdAt: 1 } },
+        {
+          // A question can have only one answer, whatever goes wrong elsewhere.
+          key: { answerTo: 1 },
+          unique: true,
+          partialFilterExpression: { answerTo: { $exists: true } },
+        },
+      ])
+      .catch((error: unknown) => {
+        indexes = undefined; // The next message tries again.
+        throw error;
+      });
+    return indexes;
+  }
+
+  /** The filter for one conversation's messages. It always includes the owner. */
+  const owned = (userId: string, conversationId: string) => ({
+    userId: new ObjectId(userId),
+    conversationId,
+  });
+
+  return {
+    add: async (userId, conversationId, { id, ...message }) => {
+      await ensureIndexes();
+      try {
+        await messages.insertOne({
+          _id: id,
+          ...owned(userId, conversationId),
+          ...message,
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) {
+          return false;
+        }
+        throw error;
+      }
+    },
+
+    list: async (userId, conversationId) => {
+      const newestFirst = await messages
+        .find(owned(userId, conversationId))
+        .sort({ createdAt: -1 })
+        .limit(LIST_LIMIT)
+        .toArray();
+      return newestFirst.reverse().map(toStored);
+    },
+
+    findAnswer: async (userId, conversationId, questionId) => {
+      const answer = await messages.findOne({
+        ...owned(userId, conversationId),
+        answerTo: questionId,
+      });
+      return answer ? toStored(answer) : undefined;
+    },
+
+    deleteAll: async (userId, conversationId) => {
+      await messages.deleteMany(owned(userId, conversationId));
+    },
+  };
+}
+
+function toStored(document: MessageDocument): StoredMessage {
+  const { _id, role, content, isCutOff, createdAt } = document;
+  return { id: _id, role, content, isCutOff, createdAt };
+}

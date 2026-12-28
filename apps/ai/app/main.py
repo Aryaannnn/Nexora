@@ -5,6 +5,7 @@ import httpx2 as httpx
 from fastapi import FastAPI
 from pymongo import AsyncMongoClient
 
+from app.api.chat import chat_router
 from app.api.health import health_router
 from app.api.status import status_router
 from app.core.config import Settings
@@ -16,7 +17,10 @@ from app.core.request_context import RequestContextMiddleware
 
 
 def create_app(
-    dependencies: list[Dependency], ollama: OllamaClient, chat_model: str
+    dependencies: list[Dependency],
+    ollama: OllamaClient,
+    chat_model: str,
+    service_secret: str,
 ) -> FastAPI:
     """Builds the app from its dependencies, so tests can supply fakes."""
     app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None)
@@ -24,6 +28,7 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health_router(dependencies))
     app.include_router(status_router(ollama, chat_model))
+    app.include_router(chat_router(ollama, chat_model, service_secret))
     return app
 
 
@@ -51,6 +56,7 @@ def create_production_app() -> FastAPI:
         dependencies=[Dependency("mongodb", lambda: database.command("ping"))],
         ollama=OllamaClient(ollama_http),
         chat_model=settings.ollama_chat_model,
+        service_secret=settings.ai_service_secret.get_secret_value(),
     )
     app.router.lifespan_context = lifespan
     return app

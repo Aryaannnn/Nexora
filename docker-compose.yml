@@ -37,6 +37,7 @@ services:
       AI_SERVICE_URL: http://ai:8000
       # Empty if .env does not have it. The API then refuses to start and says why.
       ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:-}
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
     ports: ['127.0.0.1:4000:4000']
     volumes:
       - ./apps/api/src:/repo/apps/api/src:ro
@@ -63,6 +64,8 @@ services:
       # chip. host.docker.internal is how a container reaches your computer.
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
+      # The same value as in `api`, so that only our API can ask for answers.
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
     extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
     volumes:
       - ./apps/ai/app:/srv/app:ro

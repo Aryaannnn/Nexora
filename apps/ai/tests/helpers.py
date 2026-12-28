@@ -1,3 +1,7 @@
+import json
+from collections.abc import Callable
+from typing import Any
+
 import httpx2 as httpx
 from fastapi import FastAPI
 
@@ -5,8 +9,21 @@ from app.core.health import Dependency
 from app.core.ollama import OllamaClient
 from app.main import create_app
 
+SECRET = "only-for-tests-" * 3  # noqa: S105 - not a real secret
 
-def fake_ollama(*models: str, running: bool = True) -> OllamaClient:
+ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
+
+
+def says(text: str, done_reason: str = "stop") -> ChatAnswer:
+    """A model that always gives this answer, in Ollama's format."""
+    message = {"role": "assistant", "content": text}
+    body = {"message": message, "done": True, "done_reason": done_reason}
+    return lambda _request: httpx.Response(200, json=body)
+
+
+def fake_ollama(
+    *models: str, running: bool = True, chat: ChatAnswer | None = None
+) -> OllamaClient:
     """An Ollama that lives inside the test. No network and no download needed."""
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -16,6 +33,8 @@ def fake_ollama(*models: str, running: bool = True) -> OllamaClient:
             return httpx.Response(200, json={"version": "0.0.0"})
         if request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": m} for m in models]})
+        if request.url.path == "/api/chat" and chat:
+            return chat(json.loads(request.content))
         return httpx.Response(404)
 
     transport = httpx.MockTransport(answer)
@@ -28,5 +47,8 @@ def build_app(
     chat_model: str = "test-model:4b",
 ) -> FastAPI:
     return create_app(
-        list(dependencies), ollama or fake_ollama("test-model:4b"), chat_model
+        list(dependencies),
+        ollama or fake_ollama("test-model:4b"),
+        chat_model,
+        service_secret=SECRET,
     )

@@ -1,6 +1,12 @@
-import type { HealthReport } from '@assistant/contracts';
+import type { ChatReply, ChatRequest, HealthReport } from '@assistant/contracts';
 import { z } from 'zod';
+import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
+import { AppError } from '../shared/app-error.js';
+
+// The AI service gives up after 280 seconds, so it normally answers first. Node.js
+// itself stops waiting at 300.
+const CHAT_TIMEOUT_MS = 290_000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -17,7 +23,16 @@ const reportSchema = z.object({
   ),
 }) satisfies z.ZodType<HealthReport>;
 
-export function createAiService(baseUrl: string) {
+const replySchema = z.object({
+  content: z.string().min(1),
+  isCutOff: z.boolean(),
+}) satisfies z.ZodType<ChatReply>;
+
+export function createAiService(
+  baseUrl: string,
+  secret: string,
+  chatTimeoutMs = CHAT_TIMEOUT_MS,
+) {
   const dependency: Dependency = {
     name: 'ai-service',
     ping: async (signal) => {
@@ -30,5 +45,55 @@ export function createAiService(baseUrl: string) {
     },
   };
 
-  return { dependency };
+  const askAi: AskAi = async (messages, requestId) => {
+    const body: ChatRequest = { messages };
+    try {
+      const response = await fetch(new URL('/internal/chat', baseUrl), {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'application/json',
+          'x-request-id': requestId,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(chatTimeoutMs),
+      });
+      if (!response.ok) {
+        await response.body?.cancel(); // Free the connection.
+        throw problemFor(response.status);
+      }
+      return replySchema.parse(await response.json());
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      // `cause` puts the real reason in our log. The person never sees it.
+      throw problemFor(statusFor(error), error);
+    }
+  };
+
+  return { dependency, askAi };
+}
+
+/** Finds the status that fits when the AI service gave none. */
+function statusFor(error: unknown): number {
+  if (error instanceof Error && error.name === 'TimeoutError') return 504;
+  if (error instanceof TypeError) return 503; // How fetch says "cannot connect".
+  return 502;
+}
+
+/** Turns the AI service's status into words for the person who is waiting. */
+function problemFor(status: number, cause?: unknown): AppError {
+  const problem =
+    status === 413
+      ? new AppError(413, 'MESSAGE_TOO_LONG', 'This message is too long for the AI.')
+      : status === 503
+        ? new AppError(
+            503,
+            'AI_UNAVAILABLE',
+            'The AI is not running. The status page shows what is missing.',
+          )
+        : status === 504
+          ? new AppError(504, 'AI_TOO_SLOW', 'The AI took too long to answer.')
+          : new AppError(502, 'AI_FAILED', 'The AI could not answer.');
+  problem.cause = cause ?? new Error(`AI service answered ${status}`);
+  return problem;
 }

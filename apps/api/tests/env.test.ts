@@ -5,6 +5,7 @@ const valid = {
   MONGODB_URI: 'mongodb://localhost:27017',
   AI_SERVICE_URL: 'http://localhost:8000',
   ACCESS_TOKEN_SECRET: 'x'.repeat(32),
+  AI_SERVICE_SECRET: 'y'.repeat(32),
 };
 
 describe('loadEnv', () => {
@@ -29,12 +30,15 @@ describe('loadEnv', () => {
   });
 
   it.each([
-    ['missing', undefined],
-    ['empty', ''],
-    ['short', 'hunter2'],
-  ])('refuses to start when the token secret is %s', (_name, secret) => {
-    const load = () => loadEnv({ ...valid, ACCESS_TOKEN_SECRET: secret });
-    expect(load).toThrow(/ACCESS_TOKEN_SECRET/);
+    ['ACCESS_TOKEN_SECRET', 'missing', undefined],
+    ['ACCESS_TOKEN_SECRET', 'empty', ''],
+    ['ACCESS_TOKEN_SECRET', 'short', 'hunter2'],
+    ['AI_SERVICE_SECRET', 'missing', undefined],
+    ['AI_SERVICE_SECRET', 'empty', ''],
+    ['AI_SERVICE_SECRET', 'short', 'hunter2'],
+  ])('refuses to start when %s is %s', (name, _problem, secret) => {
+    const load = () => loadEnv({ ...valid, [name]: secret });
+    expect(load).toThrow(new RegExp(name));
     expect(load).not.toThrow(/hunter2/);
   });
 });

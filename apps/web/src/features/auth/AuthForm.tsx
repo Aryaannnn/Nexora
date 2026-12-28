@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { logIn } from '../../shared/auth-client';
-import { ApiRequestError } from '../../shared/http';
+import { messageFor } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
 
 interface AuthFormProps {
@@ -100,10 +100,4 @@ function Field({ label, hint, ...input }: FieldProps) {
       )}
     </div>
   );
-}
-
-/** Our API writes messages for people. Anything else means we never reached it. */
-function messageFor(error: Error): string {
-  if (error instanceof ApiRequestError) return error.message;
-  return 'The server cannot be reached. Please try again.';
 }

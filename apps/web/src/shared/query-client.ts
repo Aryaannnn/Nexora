@@ -2,7 +2,14 @@ import { QueryClient } from '@tanstack/react-query';
 import { useSession } from './session-store';
 
 /** Remembers the server's answers, so that pages open quickly. */
-export const queryClient = new QueryClient();
+export const queryClient = new QueryClient({
+  // Everything runs on this computer, so it must also work without internet. The
+  // default would wait silently until the browser is online.
+  defaultOptions: {
+    queries: { networkMode: 'always' },
+    mutations: { networkMode: 'always' },
+  },
+});
 
 /**
  * Forgets every cached answer when the person logs out, is logged out, or is replaced

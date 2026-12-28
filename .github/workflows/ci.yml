@@ -69,9 +69,11 @@ jobs:
     needs: [typescript, python]
     steps:
       - uses: actions/checkout@v7
-      # A secret for this run only. It is never printed and never stored.
-      - name: Create a throwaway token secret
-        run: echo "ACCESS_TOKEN_SECRET=$(openssl rand -hex 32)" > .env
+      # Secrets for this run only. They are never printed and never stored.
+      - name: Create throwaway secrets
+        run: |
+          echo "ACCESS_TOKEN_SECRET=$(openssl rand -hex 32)" > .env
+          echo "AI_SERVICE_SECRET=$(openssl rand -hex 32)" >> .env
       - run: docker compose up --build --wait --wait-timeout 300
       # GitHub's computers have no Ollama, so "ollama" is expected to be down here.
       - name: Our own services report healthy, through the web server

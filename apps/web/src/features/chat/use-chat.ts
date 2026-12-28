@@ -1,0 +1,125 @@
+import type { Conversation, Message, SendMessage } from '@assistant/contracts';
+import {
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { apiGet, apiSend } from '../../shared/api-client';
+import { useSession } from '../../shared/session-store';
+
+const CHECK_AGAIN_MS = 3000;
+
+export interface Chat {
+  conversation: Conversation;
+  messages: Message[];
+}
+
+interface Sending {
+  chatId: string;
+  message: SendMessage;
+}
+
+/** Names of the cached answers. The user's ID keeps two people's chats apart. */
+function useKeys() {
+  const userId = useSession((state) => state.session?.user.id);
+  return {
+    list: ['conversations', userId],
+    chat: (id: string | undefined) => ['chat', userId, id],
+  };
+}
+
+/** The chats in the sidebar. */
+export function useConversations() {
+  const isSending = useIsMutating({ mutationKey: ['send'] }) > 0;
+  return useQuery({
+    queryKey: useKeys().list,
+    queryFn: ({ signal }) => apiGet<Conversation[]>('/conversations', signal),
+    retry: false,
+    // A new chat gets its title from its first message, long before the answer.
+    refetchInterval: isSending ? CHECK_AGAIN_MS : false,
+  });
+}
+
+/** One chat with its messages. */
+export function useChat(id: string | undefined) {
+  return useQuery({
+    queryKey: useKeys().chat(id),
+    queryFn: async ({ signal }): Promise<Chat> => {
+      const path = `/conversations/${id}`;
+      // In this order: once the chat is no longer "answering", the answer is saved,
+      // so messages loaded after that always include it.
+      const conversation = await apiGet<Conversation>(path, signal);
+      const messages = await apiGet<Message[]>(`${path}/messages`, signal);
+      return { conversation, messages };
+    },
+    enabled: id !== undefined,
+    retry: false,
+    // An answer may be on its way that this page did not ask for: it was reloaded, or
+    // the question came from another tab.
+    refetchInterval: ({ state }) =>
+      state.data?.conversation.isAnswering ? CHECK_AGAIN_MS : false,
+  });
+}
+
+/** Sends a message. It carries on when the person looks at another chat meanwhile. */
+export function useSendMessage() {
+  const client = useQueryClient();
+  const keys = useKeys();
+  return useMutation({
+    mutationKey: ['send'],
+    mutationFn: ({ chatId, message }: Sending) =>
+      apiSend<Message>('POST', `/conversations/${chatId}/messages`, message),
+    // After a failure too: the server has probably saved the question.
+    onSettled: async (_answer, _error, { chatId }) => {
+      void client.invalidateQueries({ queryKey: keys.list });
+      await client.invalidateQueries({ queryKey: keys.chat(chatId) });
+    },
+    gcTime: Infinity, // Keep an unsent message for as long as the page is open.
+  });
+}
+
+/** The last message that this page tried to send in a chat, and how that went. */
+export function useLastSending(chatId: string | undefined) {
+  const all = useMutationState({
+    filters: { mutationKey: ['send'] },
+    select: ({ state }) => ({
+      sending: state.variables as Sending | undefined,
+      status: state.status,
+      error: state.error,
+    }),
+  });
+  return all.filter(({ sending }) => sending?.chatId === chatId).at(-1);
+}
+
+export function useCreateChat() {
+  const client = useQueryClient();
+  const { list } = useKeys();
+  return useMutation({
+    mutationFn: () => apiSend<Conversation>('POST', '/conversations'),
+    onSuccess: () => void client.invalidateQueries({ queryKey: list }),
+  });
+}
+
+export function useRenameChat(id: string) {
+  const client = useQueryClient();
+  const keys = useKeys();
+  return useMutation({
+    mutationFn: (title: string) =>
+      apiSend<Conversation>('PATCH', `/conversations/${id}`, { title }),
+    onSuccess: async () => {
+      void client.invalidateQueries({ queryKey: keys.list });
+      await client.invalidateQueries({ queryKey: keys.chat(id) });
+    },
+  });
+}
+
+export function useDeleteChat(id: string) {
+  const client = useQueryClient();
+  const { list } = useKeys();
+  return useMutation({
+    mutationFn: () => apiSend<void>('DELETE', `/conversations/${id}`),
+    onSuccess: () => void client.invalidateQueries({ queryKey: list }),
+  });
+}

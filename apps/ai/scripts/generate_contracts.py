@@ -11,9 +11,12 @@ AI_ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = AI_ROOT.parents[1] / "packages" / "contracts" / "schemas"
 OUTPUT = AI_ROOT / "app" / "contracts" / "generated"
 
-# Login shapes stay in Node.js: this service must never handle passwords or tokens.
-# See docs/decisions/0001-two-backend-services.md.
-NODE_ONLY = {"credentials", "session", "user"}
+# Shapes that only Node.js and the browser use. The login ones matter most: this service
+# must never handle passwords or tokens. See docs/decisions/0001-two-backend-services.md.
+NODE_ONLY = {
+    *("credentials", "session", "user"),
+    *("conversation", "message", "send-message"),
+}
 
 
 def main() -> None:

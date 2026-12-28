@@ -7,7 +7,7 @@ const uri = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27017';
  * it. The name always ends in "_test", so it can never be the real one. Each test file
  * uses its own label: files run at the same time and must not empty each other's data.
  */
-export async function connectTestDatabase(label: 'auth' | 'sessions') {
+export async function connectTestDatabase(label: 'auth' | 'sessions' | 'chat') {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   await client.connect().catch((cause: unknown) => {
     const hint = 'These tests need MongoDB. Run: docker compose up mongodb --wait';
@@ -18,8 +18,8 @@ export async function connectTestDatabase(label: 'auth' | 'sessions') {
   return {
     db,
     clear: async () => {
-      await db.collection('users').deleteMany({});
-      await db.collection('sessions').deleteMany({});
+      const names = ['users', 'sessions', 'conversations', 'messages'];
+      await Promise.all(names.map((name) => db.collection(name).deleteMany({})));
     },
     close: async () => {
       await db.dropDatabase();
