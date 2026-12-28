@@ -1,7 +1,8 @@
+import type { Message } from '@assistant/contracts';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LINK } from '../../components/controls';
-import { messageFor } from '../../shared/http';
+import { ApiRequestError, messageFor } from '../../shared/http';
 import { ChatHeader } from './ChatHeader';
 import { MessageBox } from './MessageBox';
 import { MessageList } from './MessageList';
@@ -12,6 +13,7 @@ import {
   useLiveAnswer,
   useSendMessage,
   useStopAnswer,
+  type Sending,
 } from './use-chat';
 
 /** One saved chat. New chats begin on the home page. */
@@ -32,6 +34,29 @@ function OpenChat({ chatId }: { chatId: string }) {
   const last = useLastSending(chatId);
   const live = useLiveAnswer(chatId);
   const stop = useStopAnswer(chatId);
+  const [editing, setEditing] = useState<{ id: string; openedAt: number }>();
+  const [jump, setJump] = useState(0);
+
+  const isPending = last?.status === 'pending';
+  const sending = last?.sending;
+
+  const jumpDown = () => setJump((count) => count + 1);
+
+  function ask(next: Sending) {
+    stop.reset();
+    send.mutate(next);
+    if (next.action !== 'edit') jumpDown();
+  }
+
+  function saveEdit(id: string, content: string) {
+    // The form stays open until the server has the new text, so a failure before that
+    // cannot lose it.
+    const onAccepted = () => {
+      setEditing(undefined);
+      jumpDown();
+    };
+    ask({ action: 'edit', chatId, message: { id, content }, onAccepted });
+  }
 
   // With an older copy at hand, a failed update is no reason to hide the chat.
   if (!chat.data) {
@@ -61,37 +86,73 @@ function OpenChat({ chatId }: { chatId: string }) {
     );
   }
 
-  const { conversation, messages } = chat.data;
-  const isWaiting = last?.status === 'pending' || conversation.isAnswering;
+  const { conversation } = chat.data;
+  const isWaiting = isPending || conversation.isAnswering;
+
+  // The page hides an old answer while a new one takes its place. If that fails, the
+  // old one is still in `chat.data` and comes back.
+  const replaced = sending?.action === 'regenerate' ? sending.answer : undefined;
+  const messages =
+    isPending && replaced ? without(replaced, chat.data.messages) : chat.data.messages;
+  const newest = messages.at(-1);
 
   // Show a message at once, before the server has confirmed that it is saved.
-  const sent = last?.sending?.message;
+  const sent = sending?.action === 'send' ? sending.message : undefined;
   const unsaved = sent && !messages.some(({ id }) => id === sent.id) ? sent : undefined;
 
   // A question at the end of the chat, with nobody working on it, needs another try.
-  const newest = messages.at(-1);
   const question = unsaved ?? (newest?.role === 'user' ? newest : undefined);
-  const progress =
-    last?.status === 'pending'
-      ? { text: live?.text ?? '', note: live?.text ? undefined : 'Thinking…' }
-      : {
-          text: '',
-          note: 'Nexora is still writing. The answer appears when it is ready.',
-        };
-  const failure =
-    question && !isWaiting
-      ? {
-          reason:
-            last?.error && sent?.id === question.id
-              ? messageFor(last.error)
-              : 'This message has no answer yet.',
-          // The same ID as before, so the server does not save the message twice.
-          retry: () => {
-            const { id, content } = question;
-            send.mutate({ chatId, message: { id, content } });
-          },
-        }
+  const isEditOnItsWay = isPending && sending?.action === 'edit' && !live?.hasStarted;
+
+  // Only a failure of this attempt, not one from before the form was opened.
+  const editError =
+    editing &&
+    last?.error &&
+    sending?.action === 'edit' &&
+    sending.message.id === editing.id &&
+    last.submittedAt >= editing.openedAt
+      ? messageFor(last.error)
       : undefined;
+
+  function progress() {
+    if (!isWaiting || isEditOnItsWay) return undefined;
+    if (isPending) {
+      // Once the saved answer has been loaded, it takes the place of the live one.
+      if (!question && !replaced) return undefined;
+      return { text: live?.text ?? '', note: live?.text ? undefined : 'Thinking…' };
+    }
+    const note = question
+      ? 'Nexora is still writing. The answer appears when it is ready.'
+      : 'Nexora is writing a new answer. It will replace the one above.';
+    return { text: '', note };
+  }
+
+  function failure() {
+    if (isWaiting) return undefined;
+    if (question) {
+      if (question.id === editing?.id) return undefined; // The form shows what is wrong.
+      const { id, content } = question;
+      const isAboutThis =
+        sending && sending.action !== 'regenerate' && sending.message.id === id;
+      return {
+        reason:
+          last?.error && isAboutThis
+            ? messageFor(last.error)
+            : 'This message has no answer yet.',
+        // The same ID as before, so the server does not save the message twice.
+        retry: () => ask({ action: 'send', chatId, message: { id, content } }),
+      };
+    }
+    // The date tells whether the old answer is still there: after a broken connection
+    // the new one may have been saved all the same.
+    const isStillOld =
+      replaced && newest?.id === replaced.id && newest.createdAt === replaced.createdAt;
+    if (!last?.error || !isStillOld || wasStoppedEarly(last.error)) return undefined;
+    return {
+      reason: `${messageFor(last.error)} Your old answer is still here.`,
+      retry: () => ask({ action: 'regenerate', chatId, answer: newest }),
+    };
+  }
 
   return (
     <>
@@ -99,10 +160,14 @@ function OpenChat({ chatId }: { chatId: string }) {
       <MessageList
         messages={messages}
         unsaved={unsaved}
-        lastSentId={sent?.id}
-        // Once the saved answer has been loaded, it takes the place of the live one.
-        progress={isWaiting && question ? progress : undefined}
-        failure={failure}
+        jump={jump}
+        progress={progress()}
+        failure={failure()}
+        editing={editing && { id: editing.id, isBusy: isWaiting, error: editError }}
+        onEdit={(id) => setEditing(id ? { id, openedAt: Date.now() } : undefined)}
+        onSaveEdit={saveEdit}
+        onRegenerate={(answer) => ask({ action: 'regenerate', chatId, answer })}
+        canChange={!isWaiting}
       />
       {stop.error && isWaiting && (
         <p role="alert" className="px-5 pb-1 text-center text-sm text-bad">
@@ -114,10 +179,9 @@ function OpenChat({ chatId }: { chatId: string }) {
           text={text}
           onTextChange={setText}
           isBusy={isWaiting}
-          onSend={(content) => {
-            stop.reset();
-            send.mutate({ chatId, message: newMessage(content) });
-          }}
+          onSend={(content) =>
+            ask({ action: 'send', chatId, message: newMessage(content) })
+          }
           // Before the server has started, there is nothing to stop yet.
           onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
           isStopping={stop.isPending}
@@ -126,3 +190,10 @@ function OpenChat({ chatId }: { chatId: string }) {
     </>
   );
 }
+
+const without = (answer: Message, messages: Message[]) =>
+  messages.filter(({ id }) => id !== answer.id);
+
+/** Someone who stops a new answer before its first word simply keeps the old one. */
+const wasStoppedEarly = (error: Error) =>
+  error instanceof ApiRequestError && error.code === 'STOPPED';

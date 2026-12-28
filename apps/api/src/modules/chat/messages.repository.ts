@@ -32,11 +32,28 @@ export interface MessagesRepository {
   add: (userId: string, conversationId: string, message: NewMessage) => Promise<boolean>;
   /** The newest messages of a conversation, oldest first. */
   list: (userId: string, conversationId: string) => Promise<StoredMessage[]>;
+  find: (
+    userId: string,
+    conversationId: string,
+    id: string,
+  ) => Promise<StoredMessage | undefined>;
   findAnswer: (
     userId: string,
     conversationId: string,
     questionId: string,
   ) => Promise<StoredMessage | undefined>;
+  /** Puts a new answer in the place of an old one, in a single step. */
+  replaceAnswer: (
+    userId: string,
+    conversationId: string,
+    answer: StoredMessage,
+  ) => Promise<void>;
+  /** Changes the text of a question and removes every message after it. */
+  replaceQuestion: (
+    userId: string,
+    conversationId: string,
+    question: StoredMessage,
+  ) => Promise<void>;
   deleteAll: (userId: string, conversationId: string) => Promise<void>;
 }
 
@@ -99,12 +116,42 @@ export function createMessagesRepository(db: Db): MessagesRepository {
       return newestFirst.reverse().map(toStored);
     },
 
+    find: async (userId, conversationId, id) => {
+      const message = await messages.findOne({
+        ...owned(userId, conversationId),
+        _id: id,
+      });
+      return message ? toStored(message) : undefined;
+    },
+
     findAnswer: async (userId, conversationId, questionId) => {
       const answer = await messages.findOne({
         ...owned(userId, conversationId),
         answerTo: questionId,
       });
       return answer ? toStored(answer) : undefined;
+    },
+
+    replaceAnswer: async (userId, conversationId, { id, role: _role, ...changes }) => {
+      await messages.updateOne(
+        { ...owned(userId, conversationId), _id: id, role: 'assistant' },
+        { $set: changes },
+      );
+    },
+
+    replaceQuestion: async (userId, conversationId, { id, content, createdAt }) => {
+      const chat = owned(userId, conversationId);
+      // In this order: if the computer fails in between, the chat ends with the old
+      // question. The other way round, old answers would follow the new question.
+      await messages.bulkWrite([
+        { deleteMany: { filter: { ...chat, createdAt: { $gt: createdAt } } } },
+        {
+          updateOne: {
+            filter: { ...chat, _id: id, role: 'user' },
+            update: { $set: { content } },
+          },
+        },
+      ]);
     },
 
     deleteAll: async (userId, conversationId) => {

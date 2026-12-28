@@ -48,7 +48,7 @@
     },
     {
       "title": "AnswerFailed",
-      "description": "There is no answer. The question is still saved.",
+      "description": "There is no new answer. What was saved before stays: the question, or the old answer.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "code", "message"],

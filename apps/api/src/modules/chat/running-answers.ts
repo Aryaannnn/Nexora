@@ -4,6 +4,9 @@ interface RunningAnswer {
   ended: Promise<void>;
 }
 
+/** Why an answer ended, when it was not the person who stopped it. */
+export const SHUTTING_DOWN = new Error('the API is shutting down');
+
 /**
  * The answers that this API is working on right now, so that another request can stop
  * them. They live in memory only, which is enough while one copy of the API runs.
@@ -11,9 +14,9 @@ interface RunningAnswer {
 export function createRunningAnswers() {
   const running = new Map<string, RunningAnswer>();
 
-  async function stop(conversationId: string): Promise<void> {
+  async function stop(conversationId: string, reason?: Error): Promise<void> {
     const answer = running.get(conversationId);
-    answer?.stop.abort();
+    answer?.stop.abort(reason);
     await answer?.ended;
   }
 
@@ -35,10 +38,10 @@ export function createRunningAnswers() {
     },
 
     /** Stops the answer in this conversation, if there is one, and waits for its end. */
-    stop,
+    stop: (conversationId: string) => stop(conversationId),
 
     stopAll: async (): Promise<void> => {
-      await Promise.all([...running.keys()].map(stop));
+      await Promise.all([...running.keys()].map((id) => stop(id, SHUTTING_DOWN)));
     },
   };
 }

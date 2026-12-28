@@ -44,7 +44,7 @@ export function HomePage() {
   // The chat is created together with its first message, so no empty chats pile up.
   async function start(content: string) {
     const { id } = await create.mutateAsync();
-    send.mutate({ chatId: id, message: newMessage(content) });
+    send.mutate({ action: 'send', chatId: id, message: newMessage(content) });
     await navigate(`/chats/${id}`);
   }
 

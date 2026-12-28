@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 3 of 12, chat, in progress.** You can create an account and chat with an AI that runs on your own computer. Chats are saved. Memory, documents and tools come in later milestones.
+**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Memory, documents and tools come in later milestones.
 
 ## How it fits together
 
@@ -118,6 +118,9 @@ CI fails if the generated files do not match the schemas.
 - The answer appears while it is being written. "Stop" ends the work and keeps the text so far.
 - If you refresh or close the page, the answer continues and is saved.
 - If the AI fails, your message is kept, and "Try again" does not save it twice.
+- Answers may use Markdown. HTML in them stays text, pictures are not loaded, and only web and email links work. Your own messages are always plain text.
+- "Write this answer again" works for the last answer. The old one is replaced only when the new one is saved.
+- Editing a message removes every message after it for good, and answers it again. The page says so first.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.
 

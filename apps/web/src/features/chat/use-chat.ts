@@ -1,6 +1,7 @@
 import type {
   AnswerEvent,
   Conversation,
+  EditMessage,
   Message,
   SendMessage,
 } from '@assistant/contracts';
@@ -22,9 +23,21 @@ export interface Chat {
   messages: Message[];
 }
 
-interface Sending {
-  chatId: string;
-  message: SendMessage;
+/** The three ways to ask for an answer. */
+export type Sending = { chatId: string } & (
+  | { action: 'send'; message: SendMessage }
+  /** `onAccepted` runs when the server has saved the new text. */
+  | { action: 'edit'; message: SendMessage; onAccepted: () => void }
+  | { action: 'regenerate'; answer: Message }
+);
+
+/** Where a request goes, and what it says. */
+function requestFor(sending: Sending): [path: string, body?: SendMessage | EditMessage] {
+  const path = `/conversations/${sending.chatId}/messages`;
+  if (sending.action === 'send') return [path, sending.message];
+  if (sending.action === 'regenerate') return [`${path}/${sending.answer.id}/regenerate`];
+  const { id, content } = sending.message;
+  return [`${path}/${id}/edit`, { content }];
 }
 
 /** An answer that this page receives at this moment. */
@@ -74,25 +87,37 @@ export function useChat(id: string | undefined) {
   });
 }
 
-/** Sends a message. It carries on when the person looks at another chat meanwhile. */
+/**
+ * Sends or edits a message, or asks for another answer, and reads the answer as it is
+ * written. It carries on when the person looks at another chat meanwhile.
+ */
 export function useSendMessage() {
   const client = useQueryClient();
   const keys = useKeys();
   return useMutation({
     mutationKey: ['send'],
-    mutationFn: async ({ chatId, message }: Sending) => {
+    mutationFn: async (sending: Sending) => {
+      const { chatId } = sending;
       const setLive = (answer: LiveAnswer) =>
         client.setQueryData<LiveAnswer>(keys.live(chatId), answer);
       const reading = stopReadingOnLogout();
-      const path = `/conversations/${chatId}/messages`;
+      const [path, body] = requestFor(sending);
       let text = '';
       try {
-        for await (const event of apiStream<AnswerEvent>(path, message, reading.signal)) {
+        for await (const event of apiStream<AnswerEvent>(path, body, reading.signal)) {
           // A piece may have been on its way when the person logged out.
           reading.signal.throwIfAborted();
           switch (event.type) {
             case 'started':
               setLive({ hasStarted: true, text });
+              if (sending.action === 'edit') {
+                // Show at once what the server has just done.
+                client.setQueryData<Chat>(
+                  keys.chat(chatId),
+                  (chat) => chat && replaceQuestion(chat, sending.message),
+                );
+                sending.onAccepted();
+              }
               // The question is saved, and a new chat has its title now.
               void client.invalidateQueries({ queryKey: keys.list });
               void client.invalidateQueries({ queryKey: keys.chat(chatId) });
@@ -121,6 +146,15 @@ export function useSendMessage() {
     },
     gcTime: Infinity, // Keep an unsent message for as long as the page is open.
   });
+}
+
+/** The same change that the server makes: a new text, and nothing after it. */
+function replaceQuestion(chat: Chat, { id, content }: SendMessage): Chat {
+  const index = chat.messages.findIndex((message) => message.id === id);
+  const question = chat.messages[index];
+  if (!question) return chat;
+  const messages = [...chat.messages.slice(0, index), { ...question, content }];
+  return { ...chat, messages };
 }
 
 /**
@@ -153,7 +187,7 @@ export function useStopAnswer(chatId: string) {
   });
 }
 
-/** The last message that this page tried to send in a chat, and how that went. */
+/** The last thing that this page asked for in a chat, and how that went. */
 export function useLastSending(chatId: string | undefined) {
   const all = useMutationState({
     filters: { mutationKey: ['send'] },
@@ -161,9 +195,10 @@ export function useLastSending(chatId: string | undefined) {
       sending: state.variables as Sending | undefined,
       status: state.status,
       error: state.error,
+      submittedAt: state.submittedAt,
     }),
   });
-  return all.filter(({ sending }) => sending?.chatId === chatId).at(-1);
+  return all.findLast(({ sending }) => sending?.chatId === chatId);
 }
 
 export function useCreateChat() {

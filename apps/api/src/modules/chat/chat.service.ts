@@ -2,6 +2,7 @@ import type {
   AnswerEvent,
   ChatTurn,
   Conversation,
+  EditMessage,
   Message,
   SendMessage,
 } from '@assistant/contracts';
@@ -11,7 +12,7 @@ import type {
   StoredConversation,
 } from './conversations.repository.js';
 import type { MessagesRepository, StoredMessage } from './messages.repository.js';
-import { createRunningAnswers } from './running-answers.js';
+import { createRunningAnswers, SHUTTING_DOWN } from './running-answers.js';
 
 export interface AskOptions {
   /** Links the logs of both services. */
@@ -28,6 +29,13 @@ export type AskAi = (
   options: AskOptions,
 ) => Promise<{ isCutOff: boolean }>;
 
+/** Who is waiting for an answer, and how to reach them. */
+export interface Listener {
+  requestId: string;
+  /** Gets every event except "failed": a failure is an ordinary error. */
+  emit: (event: AnswerEvent) => void;
+}
+
 export interface ChatService {
   create: (userId: string) => Promise<Conversation>;
   list: (userId: string) => Promise<Conversation[]>;
@@ -35,16 +43,27 @@ export interface ChatService {
   rename: (userId: string, id: string, title: string) => Promise<Conversation>;
   delete: (userId: string, id: string) => Promise<void>;
   messages: (userId: string, id: string) => Promise<Message[]>;
-  /**
-   * Saves the message, asks the AI and saves the answer. Can take minutes. `emit` gets
-   * every event except "failed": a failure is an ordinary error.
-   */
+  /** Saves the message, asks the AI and saves the answer. Can take minutes. */
   send: (
     userId: string,
     id: string,
     message: SendMessage,
-    requestId: string,
-    emit: (event: AnswerEvent) => void,
+    listener: Listener,
+  ) => Promise<void>;
+  /** Writes the last answer again. The old one stays until the new one is saved. */
+  regenerate: (
+    userId: string,
+    id: string,
+    answerId: string,
+    listener: Listener,
+  ) => Promise<void>;
+  /** Changes one of the person's messages, removes all later ones, and answers it. */
+  edit: (
+    userId: string,
+    id: string,
+    messageId: string,
+    change: EditMessage,
+    listener: Listener,
   ) => Promise<void>;
   /** Stops the answer in this chat, if there is one. The text so far is saved. */
   stop: (userId: string, id: string) => Promise<void>;
@@ -52,9 +71,14 @@ export interface ChatService {
   stopAll: () => Promise<void>;
 }
 
-interface AnswerOptions extends Pick<AskOptions, 'requestId' | 'stopped'> {
-  emit: (event: AnswerEvent) => void;
+/** One turn at answering in a chat. Nobody else can answer there meanwhile. */
+interface Turn extends Listener {
+  /** The ID for a new answer. */
+  answerId: string;
+  stopped: AbortSignal;
 }
+
+type AnswerText = Pick<StoredMessage, 'content' | 'isCutOff' | 'isStopped'>;
 
 const TITLE_LENGTH = 50;
 
@@ -98,17 +122,12 @@ export function createChatService(
     return [...history, question];
   }
 
-  /** Saves the question, passes on each piece of the answer, and saves the whole. */
-  async function answer(
-    userId: string,
-    conversationId: string,
-    answerId: string,
-    message: SendMessage,
-    { requestId, stopped, emit }: AnswerOptions,
-  ): Promise<StoredMessage> {
-    const history = await saveQuestion(userId, conversationId, message);
+  /** Asks the AI for the next message and passes on each piece. Saves nothing. */
+  async function write(
+    history: StoredMessage[],
+    { requestId, stopped, emit }: Turn,
+  ): Promise<AnswerText> {
     emit({ type: 'started' });
-
     let content = '';
     let isCutOff = false;
     let isStopped = false;
@@ -124,23 +143,68 @@ export function createChatService(
     }
 
     content = content.trimEnd();
-    if (!content) {
-      throw new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
-    }
+    if (!content) throw stoppedEarly();
+    return { content, isCutOff, isStopped };
+  }
+
+  /** Answers the question at the end of the chat, and saves the answer. */
+  async function answer(
+    userId: string,
+    conversationId: string,
+    history: StoredMessage[],
+    turn: Turn,
+  ): Promise<StoredMessage> {
+    const question = history.at(-1);
+    if (!question) throw new Error('there is no question to answer');
     const finished: StoredMessage = {
-      id: answerId,
+      id: turn.answerId,
       role: 'assistant',
-      content,
-      isCutOff,
-      isStopped,
-      createdAt: timeAfter(history.at(-1)),
+      ...(await write(history, turn)),
+      createdAt: timeAfter(question),
     };
-    const question = { answerTo: message.id };
-    if (await messages.add(userId, conversationId, { ...finished, ...question })) {
+    const answerTo = question.id;
+    if (await messages.add(userId, conversationId, { ...finished, answerTo })) {
       return finished;
     }
     // Another try can have been faster if this one took longer than the limit.
-    return (await messages.findAnswer(userId, conversationId, message.id)) ?? finished;
+    return (await messages.findAnswer(userId, conversationId, answerTo)) ?? finished;
+  }
+
+  /**
+   * Everything that sending, regenerating and editing share: only the owner, one answer
+   * at a time, and a chat that is free again afterwards. `work` returns the answer.
+   */
+  async function takeTurn(
+    userId: string,
+    id: string,
+    { requestId, emit }: Listener,
+    work: (turn: Turn) => Promise<StoredMessage>,
+  ): Promise<void> {
+    await find(userId, id);
+    const answerId = await conversations.startAnswer(userId, id);
+    if (!answerId) {
+      throw new AppError(
+        409,
+        'ALREADY_ANSWERING',
+        'Nexora is still answering in this chat. Please wait for it to finish.',
+      );
+    }
+
+    const { stopped, end } = running.begin(id);
+    let saved: StoredMessage;
+    try {
+      saved = await work({ answerId, requestId, stopped, emit });
+    } finally {
+      await conversations.finishAnswer(userId, id, answerId);
+      // Someone may have deleted the chat while the AI was busy. Then nothing of it
+      // may stay behind, not even the answer.
+      if (!(await conversations.find(userId, id))) {
+        await messages.deleteAll(userId, id);
+      }
+      end();
+    }
+    // Only now, because the browser may send the next message right after this.
+    emit({ type: 'done', message: toMessage(saved) });
   }
 
   return {
@@ -170,36 +234,43 @@ export function createChatService(
       return (await messages.list(userId, id)).map(toMessage);
     },
 
-    send: async (userId, id, message, requestId, emit) => {
-      await find(userId, id);
-      const answerId = await conversations.startAnswer(userId, id);
-      if (!answerId) {
-        throw new AppError(
-          409,
-          'ALREADY_ANSWERING',
-          'Nexora is still answering in this chat. Please wait for it to finish.',
-        );
-      }
-
-      const { stopped, end } = running.begin(id);
-      let saved: StoredMessage;
-      try {
+    send: (userId, id, message, listener) =>
+      takeTurn(userId, id, listener, async (turn) => {
         // The answer may exist already, if only the connection to the browser broke.
-        saved =
-          (await messages.findAnswer(userId, id, message.id)) ??
-          (await answer(userId, id, answerId, message, { requestId, stopped, emit }));
-      } finally {
-        await conversations.finishAnswer(userId, id, answerId);
-        // Someone may have deleted the chat while the AI was busy. Then nothing of it
-        // may stay behind, not even the answer.
-        if (!(await conversations.find(userId, id))) {
-          await messages.deleteAll(userId, id);
+        const existing = await messages.findAnswer(userId, id, message.id);
+        if (existing) return existing;
+        return answer(userId, id, await saveQuestion(userId, id, message), turn);
+      }),
+
+    regenerate: (userId, id, answerId, listener) =>
+      takeTurn(userId, id, listener, async (turn) => {
+        const history = await messages.list(userId, id);
+        const old = history.pop();
+        // The page may be out of date, for example after writing in another tab.
+        if (old?.id !== answerId || old.role !== 'assistant') {
+          throw new AppError(
+            409,
+            'NOT_THE_LAST_ANSWER',
+            'Only the last answer can be written again. Reload the page to see it.',
+          );
         }
-        end();
-      }
-      // Only now, because the browser may send the next message right after this.
-      emit({ type: 'done', message: toMessage(saved) });
-    },
+        const text = await write(history, turn);
+        // Half a new answer is worth more than the old one only to someone who chose so.
+        if (turn.stopped.reason === SHUTTING_DOWN) throw stoppedEarly();
+        const renewed = { ...old, ...text, createdAt: timeAfter(old) };
+        await messages.replaceAnswer(userId, id, renewed);
+        return renewed;
+      }),
+
+    edit: (userId, id, messageId, { content }, listener) =>
+      takeTurn(userId, id, listener, async (turn) => {
+        const question = await messages.find(userId, id, messageId);
+        if (question?.role !== 'user') {
+          throw new AppError(404, 'MESSAGE_NOT_FOUND', 'This message does not exist.');
+        }
+        await messages.replaceQuestion(userId, id, { ...question, content });
+        return answer(userId, id, await messages.list(userId, id), turn);
+      }),
 
     stop: async (userId, id) => {
       await find(userId, id); // Before anything else: is this chat yours?
@@ -212,6 +283,9 @@ export function createChatService(
 
 /** Someone else's chat gets the same answer as one that never existed. */
 const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'This chat does not exist.');
+
+const stoppedEarly = () =>
+  new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
 
 /** Now, but always later than the message before, so that the order is never unclear. */
 function timeAfter(previous: StoredMessage | undefined): Date {

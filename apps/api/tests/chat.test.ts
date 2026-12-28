@@ -114,11 +114,16 @@ describe("another person's chat", () => {
     ['get', '/messages'],
     ['post', '/stop'],
     ['post', '/messages', { id: randomUUID(), content: 'Hi' }],
+    ['post', '/messages/QUESTION/edit', { content: 'Hi' }],
+    ['post', '/messages/ANSWER/regenerate'],
   ];
 
   it.each(addresses)('cannot be reached with %s %s', async (method, path, body) => {
     const chat = await newChat(ada);
     await ask(chat, 'My secret plan');
+    // Even someone who knows the right IDs gets nowhere.
+    const [question, answer] = await messagesIn(chat);
+    path = path.replace('QUESTION', question!.id).replace('ANSWER', answer!.id);
     askAi.mockClear();
 
     const theirs = await as(eve, method, `/${chat}${path}`).send(body).expect(404);

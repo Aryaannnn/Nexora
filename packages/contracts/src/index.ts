@@ -6,6 +6,7 @@ export type { ChatEvent } from './generated/chat-event.js';
 export type { ChatRequest, ChatTurn } from './generated/chat-request.js';
 export type { Conversation } from './generated/conversation.js';
 export type { Credentials } from './generated/credentials.js';
+export type { EditMessage } from './generated/edit-message.js';
 export type { DependencyCheck, HealthReport } from './generated/health-report.js';
 export type { Message } from './generated/message.js';
 export type { SendMessage } from './generated/send-message.js';

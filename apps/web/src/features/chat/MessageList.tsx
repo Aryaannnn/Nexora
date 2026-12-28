@@ -1,39 +1,77 @@
 import type { Message, SendMessage } from '@assistant/contracts';
 import { LINK } from '../../components/controls';
+import { Answer, Question } from './Bubble';
+import { EditMessage } from './EditMessage';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 interface MessageListProps {
   messages: Message[];
   /** Sent from this page, but not confirmed by the server yet. */
   unsaved?: SendMessage;
-  /** Sending a message always goes to the bottom, wherever you were reading. */
-  lastSentId?: string;
+  /** A new value goes to the bottom, wherever you were reading. */
+  jump: unknown;
   /** The answer that is being written: its text so far, or a note while there is none. */
   progress?: { text: string; note?: string };
   failure?: { reason: string; retry: () => void };
+  /** The message that is being changed. */
+  editing?: { id: string; isBusy: boolean; error?: string };
+  onEdit: (id: string | undefined) => void;
+  onSaveEdit: (id: string, content: string) => void;
+  onRegenerate: (answer: Message) => void;
+  /** While an answer is being written, nothing can be changed. */
+  canChange: boolean;
 }
 
 /** The messages of one chat, newest at the bottom. */
-export function MessageList({
-  messages,
-  unsaved,
-  lastSentId,
-  progress,
-  failure,
-}: MessageListProps) {
+export function MessageList(props: MessageListProps) {
+  const { messages, unsaved, jump, progress, failure, editing, canChange } = props;
   const newest = messages.at(-1);
-  const content = `${newest?.id} ${progress?.note} ${progress?.text} ${failure?.reason}`;
-  const { box, onScroll } = useStickToBottom(content, lastSentId);
+  const content = `${newest?.id} ${newest?.createdAt} ${progress?.note} ${progress?.text} ${failure?.reason}`;
+  const { box, onScroll } = useStickToBottom(content, jump);
+
+  function show(message: Message, index: number) {
+    const { id, role } = message;
+    if (role === 'assistant') {
+      const isLast = message === newest && !unsaved;
+      return (
+        <Answer
+          key={id}
+          {...message}
+          onRegenerate={
+            canChange && isLast ? () => props.onRegenerate(message) : undefined
+          }
+        />
+      );
+    }
+    if (editing?.id === id) {
+      return (
+        <EditMessage
+          key={id}
+          content={message.content}
+          laterMessages={messages.length - index - 1}
+          isBusy={editing.isBusy}
+          error={editing.error}
+          onSave={(text) => props.onSaveEdit(id, text)}
+          onCancel={() => props.onEdit(undefined)}
+        />
+      );
+    }
+    return (
+      <Question
+        key={id}
+        content={message.content}
+        onEdit={canChange ? () => props.onEdit(id) : undefined}
+      />
+    );
+  }
 
   return (
     <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-7 px-4 py-7">
-        {messages.map(({ id, ...message }) => (
-          <Bubble key={id} {...message} />
-        ))}
-        {unsaved && <Bubble role="user" content={unsaved.content} />}
+      <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-7">
+        {messages.map(show)}
+        {unsaved && <Question content={unsaved.content} />}
 
-        {progress?.text && <Bubble role="assistant" content={progress.text} />}
+        {progress?.text && <Answer content={progress.text} isLive />}
         {progress?.note && (
           <p role="status" className="flex items-center gap-3 text-soft">
             {progress.note}
@@ -54,36 +92,5 @@ export function MessageList({
         )}
       </div>
     </div>
-  );
-}
-
-type BubbleProps = Pick<Message, 'role' | 'content'> &
-  Partial<Pick<Message, 'isCutOff' | 'isStopped'>>;
-
-function Bubble({ role, content, isCutOff, isStopped }: BubbleProps) {
-  const isUser = role === 'user';
-  return (
-    <article
-      aria-label={isUser ? 'You' : 'Nexora'}
-      className={isUser ? 'max-w-[86%] self-end' : 'flex max-w-full gap-4'}
-    >
-      {!isUser && (
-        <img src="/icon.svg" alt="" className="hidden size-8 shrink-0 sm:block" />
-      )}
-      <div className="min-w-0">
-        {/* Plain text: React never treats it as HTML, whatever the AI writes. */}
-        <p
-          className={`leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap ${isUser ? 'rounded-3xl rounded-br-lg border border-[#7fa8ff]/25 bg-linear-to-br from-[#2a4fb4]/75 to-[#3b3a9c]/70 px-5 py-3' : 'sm:pt-0.5'}`}
-        >
-          {content}
-        </p>
-        {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
-        {isCutOff && (
-          <p className="mt-2 text-sm text-soft">
-            This answer reached its length limit. Write “continue” to get more.
-          </p>
-        )}
-      </div>
-    </article>
   );
 }

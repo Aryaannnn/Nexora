@@ -32,17 +32,18 @@ export function IconButton(props: {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
+  size?: 'normal' | 'small';
 }) {
-  const { icon: Icon, label, onClick } = props;
+  const { icon: Icon, label, onClick, size = 'normal' } = props;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex size-10 shrink-0 items-center justify-center rounded-lg text-soft transition-colors hover:bg-white/7 hover:text-ink"
+      className={`flex shrink-0 items-center justify-center rounded-lg text-soft transition-colors hover:bg-white/7 hover:text-ink ${size === 'small' ? 'size-9' : 'size-10'}`}
     >
-      <Icon className="size-5" aria-hidden="true" />
+      <Icon className={size === 'small' ? 'size-4' : 'size-5'} aria-hidden="true" />
     </button>
   );
 }

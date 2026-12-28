@@ -15,7 +15,7 @@ OUTPUT = AI_ROOT / "app" / "contracts" / "generated"
 # must never handle passwords or tokens. See docs/decisions/0001-two-backend-services.md.
 NODE_ONLY = {
     *("credentials", "session", "user"),
-    *("answer-event", "conversation", "message", "send-message"),
+    *("answer-event", "conversation", "edit-message", "message", "send-message"),
 }
 
 

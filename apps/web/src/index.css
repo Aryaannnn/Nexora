@@ -103,6 +103,83 @@
   }
 }
 
+/* Answers written in Markdown. */
+.prose {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.prose > * + * {
+  margin-top: 0.85em;
+}
+.prose :is(h2, h3, h4, h5, h6) {
+  font-size: 1.1em;
+  font-weight: 650;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: 0.35em;
+}
+.prose li::marker {
+  color: var(--electric);
+}
+.prose blockquote {
+  border-left: 3px solid var(--line-bright);
+  padding-left: 1em;
+  color: var(--soft);
+}
+.prose hr {
+  border-color: var(--line);
+}
+.prose :not(pre) > code {
+  border-radius: 0.35rem;
+  background: rgb(91 149 255 / 0.15);
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.prose :is(th, td) {
+  min-width: 6rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.5em 0.75em 0.5em 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Code colours, drawn from the same accents. */
+.hljs-keyword,
+.hljs-literal,
+.hljs-built_in {
+  color: #b7a3ff;
+}
+.hljs-string,
+.hljs-attr {
+  color: #8be4c4;
+}
+.hljs-title,
+.hljs-params {
+  color: #8fc0ff;
+}
+.hljs-number,
+.hljs-type {
+  color: #f3c98b;
+}
+.hljs-comment {
+  color: #8290b3;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

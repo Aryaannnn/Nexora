@@ -49,6 +49,8 @@ export const noChat: ChatService = {
   delete: notAvailable,
   messages: notAvailable,
   send: notAvailable,
+  regenerate: notAvailable,
+  edit: notAvailable,
   stop: notAvailable,
   stopAll: async () => {},
 };

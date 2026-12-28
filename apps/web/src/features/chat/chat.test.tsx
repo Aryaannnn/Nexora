@@ -1,196 +1,21 @@
-import type {
-  AnswerEvent,
-  Conversation,
-  Message,
-  SendMessage,
-  Session,
-} from '@assistant/contracts';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { routes } from '../../app/router';
 import { queryClient, startCacheCleanup } from '../../shared/query-client';
 import { useSession } from '../../shared/session-store';
-
-const session: Session = {
-  accessToken: 'the-token',
-  expiresInSeconds: 900,
-  user: { id: '1', email: 'ada@example.com', createdAt: '2026-01-01T00:00:00.000Z' },
-};
-const NOW = '2026-01-01T00:00:00.000Z';
-
-interface StoredChat extends Conversation {
-  messages: Message[];
-}
-
-/** Writes an answer: calls `write` for each piece, and may change the saved message. */
-type Ai = (write: (text: string) => void) => Promise<Partial<Message> | void>;
-
-const says =
-  (...pieces: string[]): Ai =>
-  async (write) =>
-    pieces.forEach(write);
-
-/** An AI that does what the test says, when it says so. */
-function remoteControlledAi() {
-  let write!: (text: string) => void;
-  let finish!: () => void;
-  let fail!: (error: Error) => void;
-  const ai: Ai = (writeText) =>
-    new Promise<void>((resolve, reject) => {
-      write = writeText;
-      finish = resolve;
-      fail = reject;
-    });
-  return {
-    ai,
-    write: (text: string) => act(async () => write(text)),
-    /** Writes, and waits until the page shows it. */
-    show: async (text: string) => {
-      await act(async () => write(text));
-      await waitFor(() => expect(bubbles().at(-1)).toContain(text));
-    },
-    finish: () => act(async () => finish()),
-    fail: (error: Error) => act(async () => fail(error)),
-  };
-}
-
-/** A small stand-in for our API. Tests change `ai` to decide how an answer goes. */
-function createServer() {
-  const chats: StoredChat[] = [];
-  const sent: SendMessage[] = [];
-  const state = {
-    isOffline: false,
-    ai: says('I am', ' Nexora.'),
-    /** Breaks the connection to the browser. The answer itself goes on. */
-    cutConnection: () => {},
-  };
-  const refuse = (status: number, message: string) =>
-    Response.json({ code: 'NO', message, requestId: 'r1' }, { status });
-  const withoutMessages = ({ messages: _messages, ...chat }: StoredChat) => chat;
-
-  function addChat(title: string, ...contents: string[]): StoredChat {
-    const messages = contents.map((content, index): Message => {
-      const role = index % 2 === 0 ? 'user' : 'assistant';
-      const flags = { isCutOff: false, isStopped: false };
-      return { id: `${title}-${index}`, role, content, ...flags, createdAt: NOW };
-    });
-    const id = `chat-${chats.length + 1}`;
-    const dates = { createdAt: NOW, updatedAt: NOW };
-    const chat = { id, title, ...dates, isAnswering: false, messages };
-    chats.unshift(chat);
-    return chat;
-  }
-
-  const stops = new Map<string, () => void>();
-
-  /** Answers like the real API: event by event, and finished even if nobody listens. */
-  function streamAnswer(chat: StoredChat, questionId: string): Response {
-    let output: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const body = new ReadableStream<Uint8Array>({ start: (it) => void (output = it) });
-    const send = (event: AnswerEvent) =>
-      output?.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
-    state.cutConnection = () => {
-      output?.close();
-      output = undefined;
-    };
-
-    const answer: Message = {
-      id: `answer-${questionId}`,
-      role: 'assistant',
-      content: '',
-      isCutOff: false,
-      isStopped: false,
-      createdAt: NOW,
-    };
-    const stopped = new Promise<Partial<Message>>((resolve) => {
-      stops.set(chat.id, () => resolve({ isStopped: true }));
-    });
-    const written = state.ai((text) => {
-      answer.content += text;
-      send({ type: 'text', text });
-    });
-
-    chat.isAnswering = true;
-    send({ type: 'started' });
-    output?.enqueue(new TextEncoder().encode(': heartbeat\n\n'));
-    Promise.race([written, stopped])
-      .then((changes) => {
-        chat.isAnswering = false;
-        const message = { ...answer, ...changes };
-        chat.messages.push(message);
-        send({ type: 'done', message });
-      })
-      .catch((error: Error) => {
-        chat.isAnswering = false;
-        send({ type: 'failed', code: 'AI_FAILED', message: error.message });
-      })
-      .finally(() => output?.close());
-    const headers = { 'content-type': 'text/event-stream' };
-    return new Response(body, { headers });
-  }
-
-  const fetch = vi.fn(async (address: string, init?: RequestInit) => {
-    if (state.isOffline) throw new TypeError('Failed to fetch');
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const [, id, part] = address.replace('/api/v1/', '').split('/');
-
-    if (!id && method === 'POST') {
-      return Response.json(withoutMessages(addChat('New chat')), { status: 201 });
-    }
-    if (!id) return Response.json(chats.map(withoutMessages));
-
-    const chat = chats.find((one) => one.id === id);
-    if (!chat) return refuse(404, 'This chat does not exist.');
-    if (part === 'stop') {
-      stops.get(chat.id)?.();
-      return new Response(null, { status: 204 });
-    }
-    if (part && method === 'POST') {
-      sent.push(body);
-      const { id: messageId, content } = body as SendMessage;
-      if (!chat.messages.some((message) => message.id === messageId)) {
-        const flags = { isCutOff: false, isStopped: false, createdAt: NOW };
-        chat.messages.push({ id: messageId, content, role: 'user', ...flags });
-        if (chat.title === 'New chat') chat.title = content;
-      }
-      return streamAnswer(chat, messageId);
-    }
-    if (part) return Response.json(chat.messages);
-    if (method === 'DELETE') {
-      chats.splice(chats.indexOf(chat), 1);
-      return new Response(null, { status: 204 });
-    }
-    if (method === 'PATCH') chat.title = body.title;
-    return Response.json(withoutMessages(chat));
-  });
-  return { state, chats, sent, addChat, fetch };
-}
+import {
+  box,
+  bubbles,
+  click,
+  createServer,
+  openPage,
+  remoteControlledAi,
+  says,
+  session,
+  write,
+} from './chat-test-helpers';
 
 let server: ReturnType<typeof createServer>;
-
-function openPage(address = '/') {
-  const router = createMemoryRouter(routes, { initialEntries: [address] });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
-}
-
-const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
-function write(text: string) {
-  fireEvent.change(box(), { target: { value: text } });
-  fireEvent.keyDown(box(), { key: 'Enter' });
-}
-const bubbles = () =>
-  screen.queryAllByRole('article').map((bubble) => bubble.textContent);
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Chats' }));
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
   server = createServer();
@@ -256,12 +81,12 @@ describe('a new chat', () => {
 });
 
 describe('an open chat', () => {
-  it('shows its messages as plain text', async () => {
-    server.addChat('Code', 'Show HTML', '<b>bold</b>\n**stars**');
+  it('shows formatting in answers, but not in your own messages', async () => {
+    server.addChat('Code', 'Show **HTML**', '<b>bold</b>\n\n**stars**');
     openPage('/chats/chat-1');
     expect(screen.getByText('Loading chat…')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Code' })).toBeInTheDocument();
-    expect(bubbles()).toEqual(['Show HTML', '<b>bold</b>\n**stars**']);
+    expect(bubbles()).toEqual(['Show **HTML**', '<b>bold</b>\nstars']);
   });
 
   it('says when an answer was cut off', async () => {

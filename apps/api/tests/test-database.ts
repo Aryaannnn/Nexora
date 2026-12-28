@@ -8,7 +8,7 @@ const uri = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27017';
  * uses its own label: files run at the same time and must not empty each other's data.
  */
 export async function connectTestDatabase(
-  label: 'auth' | 'sessions' | 'chat' | 'streaming',
+  label: 'auth' | 'sessions' | 'chat' | 'streaming' | 'changes',
 ) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   await client.connect().catch((cause: unknown) => {

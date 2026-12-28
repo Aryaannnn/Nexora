@@ -43,7 +43,7 @@ export interface Message {
   isStopped: boolean;
 }
 /**
- * There is no answer. The question is still saved.
+ * There is no new answer. What was saved before stays: the question, or the old answer.
  */
 export interface AnswerFailed {
   type: "failed";
