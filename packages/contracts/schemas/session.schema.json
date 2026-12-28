@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Session",
+  "description": "The answer to a successful registration or login.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["accessToken", "expiresInSeconds", "user"],
+  "properties": {
+    "accessToken": {
+      "type": "string",
+      "description": "Proves who is asking. Send it as: Authorization: Bearer <token>."
+    },
+    "expiresInSeconds": { "type": "integer", "minimum": 1 },
+    "user": { "$ref": "user.schema.json" }
+  }
+}

@@ -12,13 +12,21 @@ export function Layout() {
           <img src="/icon.svg" alt="" className="size-7" />
           AI Personal Assistant
         </Link>
-        <button
-          type="button"
-          onClick={toggle}
-          className="cursor-pointer rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-line/50 hover:text-ink"
-        >
-          {theme === 'dark' ? 'Light theme' : 'Dark theme'}
-        </button>
+        <nav className="flex items-center gap-1">
+          <Link
+            to="/status"
+            className="rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-line/50 hover:text-ink"
+          >
+            Status
+          </Link>
+          <button
+            type="button"
+            onClick={toggle}
+            className="cursor-pointer rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-line/50 hover:text-ink"
+          >
+            {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+          </button>
+        </nav>
       </header>
       <main className="flex-1">
         <Outlet />

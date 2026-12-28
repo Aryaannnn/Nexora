@@ -12,6 +12,10 @@ const envSchema = z.object({
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB URI'),
   MONGODB_DATABASE: z.string().min(1).default('assistant'),
   AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
+  // No default on purpose: a known secret would let anyone log in as anybody.
+  ACCESS_TOKEN_SECRET: z
+    .string('is missing; the README shows how to create it')
+    .min(32, 'must have at least 32 characters; the README shows how to create it'),
 });
 
 export type Env = z.infer<typeof envSchema>;

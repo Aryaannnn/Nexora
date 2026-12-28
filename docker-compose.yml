@@ -35,6 +35,8 @@ services:
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DATABASE: assistant
       AI_SERVICE_URL: http://ai:8000
+      # Empty if .env does not have it. The API then refuses to start and says why.
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:-}
     ports: ['127.0.0.1:4000:4000']
     volumes:
       - ./apps/api/src:/repo/apps/api/src:ro

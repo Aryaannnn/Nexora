@@ -1,4 +1,5 @@
 import { createApp } from '../src/app.js';
+import type { AuthService } from '../src/modules/auth/auth.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
 import { createLogger } from '../src/shared/logger.js';
 
@@ -19,11 +20,23 @@ export const frozen = (name: string): Dependency => ({
   ping: () => new Promise(() => {}),
 });
 
+/** For tests that are not about accounts: nobody is ever logged in. */
+const noAccounts: AuthService = {
+  register: async () => {
+    throw new Error('not available in this test');
+  },
+  login: async () => {
+    throw new Error('not available in this test');
+  },
+  authenticate: async () => undefined,
+};
+
 export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {}) {
   return createApp({
     logger: silentLogger,
     mongo: up('mongodb'),
     aiService: up('ai-service'),
+    auth: noAccounts,
     ...overrides,
   });
 }

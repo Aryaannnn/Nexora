@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "User",
+  "description": "An account, as shown to its owner. Never contains the password hash.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "email", "createdAt"],
+  "properties": {
+    "id": { "type": "string" },
+    "email": { "type": "string", "format": "email" },
+    "createdAt": { "type": "string", "format": "date-time" }
+  }
+}

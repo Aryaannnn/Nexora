@@ -2,7 +2,7 @@
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 1 of 12, foundation.** The services start, check each other and report their health. Login, chat and AI features come in later milestones.
+**Status: milestone 2 of 12, accounts, in progress.** You can register and log in. Chat and AI features come in later milestones.
 
 ## How it fits together
 
@@ -20,19 +20,25 @@ MongoDB stores the data. Ollama runs the AI models on your own computer. Nothing
 You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [Ollama](https://ollama.com/download).
 
 1. Copy `.env.example` to a new file called `.env`.
-2. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first.
+2. Create the secret that signs login tokens. This command writes it into `.env` without showing it, and leaves an existing one alone. It needs Node.js; without it, type at least 32 random characters after `ACCESS_TOKEN_SECRET=` yourself.
+
+   ```bash
+   node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace(/^ACCESS_TOKEN_SECRET=$/m,'ACCESS_TOKEN_SECRET='+require('crypto').randomBytes(32).toString('base64url')))"
+   ```
+
+3. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first.
 
    ```bash
    ollama pull qwen3.5:4b
    ```
 
-3. Start everything:
+4. Start everything:
 
    ```bash
    docker compose up --build --wait --remove-orphans
    ```
 
-4. Open <http://localhost:5173>. The page names anything that is missing and how to fix it.
+5. Open <http://localhost:5173> and create an account. If something does not work, <http://localhost:5173/status> names what is missing and how to fix it.
 
 | To do this                     | Run                                   |
 | ------------------------------ | ------------------------------------- |
@@ -63,10 +69,11 @@ npm run dev:web
 
 ## Run the checks
 
-You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python.
+You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python. The API tests use MongoDB, in a separate database called `assistant_test`. They never touch your own data.
 
 ```bash
 npm ci
+docker compose up mongodb --wait
 npm run lint
 npm run typecheck
 npm test
@@ -79,7 +86,15 @@ npm run test:ai
 2. Run `npm run contracts:generate`.
 3. Commit the schema together with the generated files.
 
+The login shapes are generated for TypeScript only, because the Python service must never handle passwords.
+
 CI fails if the generated files do not match the schemas.
+
+## Accounts
+
+- Passwords are stored as scrypt hashes, never as text.
+- A login lasts 15 minutes. The token is kept in memory only, so refreshing the page also logs you out.
+- After 5 failed logins for one email from one network address, further attempts must wait 15 minutes.
 
 ## Decisions
 

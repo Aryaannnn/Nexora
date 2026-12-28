@@ -11,13 +11,20 @@ AI_ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = AI_ROOT.parents[1] / "packages" / "contracts" / "schemas"
 OUTPUT = AI_ROOT / "app" / "contracts" / "generated"
 
+# Login shapes stay in Node.js: this service must never handle passwords or tokens.
+# See docs/decisions/0001-two-backend-services.md.
+NODE_ONLY = {"credentials", "session", "user"}
+
 
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "__init__.py").touch()
 
     for schema in sorted(SCHEMAS.glob("*.schema.json")):
-        name = schema.name.removesuffix(".schema.json").replace("-", "_") + ".py"
+        shape = schema.name.removesuffix(".schema.json")
+        if shape in NODE_ONLY:
+            continue
+        name = shape.replace("-", "_") + ".py"
         command = [
             *(sys.executable, "-m", "datamodel_code_generator"),
             *("--input", str(schema), "--input-file-type", "jsonschema"),

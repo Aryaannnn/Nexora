@@ -2,6 +2,9 @@ import { createApp } from './app.js';
 import { createAiService } from './clients/ai-service.js';
 import { createMongo } from './clients/mongo.js';
 import { loadEnv } from './config/env.js';
+import { createAccessTokens } from './modules/auth/access-token.js';
+import { createAuthService } from './modules/auth/auth.service.js';
+import { createUsersRepository } from './modules/auth/users.repository.js';
 import { createLogger } from './shared/logger.js';
 
 // The only file that connects real services together and opens a port.
@@ -10,11 +13,16 @@ const logger = createLogger(env.LOG_LEVEL);
 
 const mongo = createMongo(env.MONGODB_URI, env.MONGODB_DATABASE);
 const aiService = createAiService(env.AI_SERVICE_URL);
+const auth = createAuthService(
+  createUsersRepository(mongo.db),
+  createAccessTokens(env.ACCESS_TOKEN_SECRET),
+);
 
 const app = createApp({
   logger,
   mongo: mongo.dependency,
   aiService: aiService.dependency,
+  auth,
 });
 
 const server = app.listen(env.PORT, (error) => {

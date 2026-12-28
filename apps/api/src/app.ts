@@ -2,6 +2,8 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
+import { authRoutes, meRoutes } from './modules/auth/auth.routes.js';
+import type { AuthService } from './modules/auth/auth.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
 import type { Logger } from './shared/logger.js';
@@ -10,6 +12,7 @@ export interface AppDependencies {
   logger: Logger;
   mongo: Dependency;
   aiService: Dependency;
+  auth: AuthService;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface AppDependencies {
  *
  * Order matters: Express runs these from top to bottom.
  */
-export function createApp({ logger, mongo, aiService }: AppDependencies): Express {
+export function createApp({ logger, mongo, aiService, auth }: AppDependencies): Express {
   const app = express();
 
   app.use(requestContext(logger)); // First, so that every later step can log.
@@ -27,6 +30,8 @@ export function createApp({ logger, mongo, aiService }: AppDependencies): Expres
 
   app.use('/health', healthRoutes([mongo]));
   app.use('/api/v1/status', statusRoutes([mongo, aiService]));
+  app.use('/api/v1/auth', authRoutes(auth));
+  app.use('/api/v1/me', meRoutes(auth));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.
