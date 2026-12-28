@@ -4,6 +4,7 @@ import type {
   Message,
   SendMessage,
   Session,
+  ToolUse,
 } from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -25,7 +26,10 @@ interface StoredChat extends Conversation {
 }
 
 /** Writes an answer: calls `write` for each piece, and may change the saved message. */
-export type Ai = (write: (text: string) => void) => Promise<Partial<Message> | void>;
+export type Ai = (
+  write: (text: string) => void,
+  useTool: (tool: ToolUse) => void,
+) => Promise<Partial<Message> | void>;
 
 export const says =
   (...pieces: string[]): Ai =>
@@ -35,17 +39,20 @@ export const says =
 /** An AI that does what the test says, when it says so. */
 export function remoteControlledAi() {
   let write!: (text: string) => void;
+  let useTool!: (tool: ToolUse) => void;
   let finish!: () => void;
   let fail!: (error: Error) => void;
-  const ai: Ai = (writeText) =>
+  const ai: Ai = (writeText, showTool) =>
     new Promise<void>((resolve, reject) => {
       write = writeText;
+      useTool = showTool;
       finish = resolve;
       fail = reject;
     });
   return {
     ai,
     write: (text: string) => act(async () => write(text)),
+    useTool: (tool: ToolUse) => act(async () => useTool(tool)),
     /** Writes, and waits until the page shows it. */
     show: async (text: string) => {
       await act(async () => write(text));
@@ -74,7 +81,7 @@ export function createServer() {
   function addChat(title: string, ...contents: string[]): StoredChat {
     const messages = contents.map((content, index): Message => {
       const role = index % 2 === 0 ? 'user' : 'assistant';
-      const flags = { isCutOff: false, isStopped: false };
+      const flags = { isCutOff: false, isStopped: false, tools: [] };
       return { id: `${title}-${index}`, role, content, ...flags, createdAt: NOW };
     });
     const id = `chat-${chats.length + 1}`;
@@ -103,15 +110,22 @@ export function createServer() {
       content: '',
       isCutOff: false,
       isStopped: false,
+      tools: [],
       createdAt: old ? new Date().toISOString() : NOW,
     };
     const stopped = new Promise<Partial<Message>>((resolve) => {
       stops.set(chat.id, () => resolve({ isStopped: true }));
     });
-    const written = state.ai((text) => {
-      answer.content += text;
-      send({ type: 'text', text });
-    });
+    const written = state.ai(
+      (text) => {
+        answer.content += text;
+        send({ type: 'text', text });
+      },
+      (tool) => {
+        answer.tools = [...answer.tools.filter(({ id }) => id !== tool.id), tool];
+        send({ type: 'tool', tool });
+      },
+    );
 
     chat.isAnswering = true;
     send({ type: 'started' });
@@ -164,7 +178,7 @@ export function createServer() {
       sent.push(body);
       const { id: messageId, content } = body as SendMessage;
       if (!chat.messages.some((message) => message.id === messageId)) {
-        const flags = { isCutOff: false, isStopped: false, createdAt: NOW };
+        const flags = { isCutOff: false, isStopped: false, tools: [], createdAt: NOW };
         chat.messages.push({ id: messageId, content, role: 'user', ...flags });
         if (chat.title === 'New chat') chat.title = content;
       }

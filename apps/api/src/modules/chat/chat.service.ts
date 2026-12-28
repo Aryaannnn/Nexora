@@ -5,6 +5,7 @@ import type {
   EditMessage,
   Message,
   SendMessage,
+  ToolUse,
 } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
 import type {
@@ -17,10 +18,14 @@ import { createRunningAnswers, SHUTTING_DOWN } from './running-answers.js';
 export interface AskOptions {
   /** Links the logs of both services. */
   requestId: string;
+  /** For dates and times in the answer. */
+  timeZone: string;
   /** Fires when nobody wants the answer any more. */
   stopped: AbortSignal;
   /** Receives each piece of the answer, in order. */
   onText: (text: string) => void;
+  /** Hears when a tool starts, and again with the same ID when it has ended. */
+  onTool: (tool: ToolUse) => void;
 }
 
 /** Asks the AI for the next message. Fails if it cannot finish, or is stopped. */
@@ -32,9 +37,12 @@ export type AskAi = (
 /** Who is waiting for an answer, and how to reach them. */
 export interface Listener {
   requestId: string;
+  timeZone: string;
   /** Gets every event except "failed": a failure is an ordinary error. */
   emit: (event: AnswerEvent) => void;
 }
+
+type Question = Pick<SendMessage, 'id' | 'content'>;
 
 export interface ChatService {
   create: (userId: string) => Promise<Conversation>;
@@ -47,7 +55,7 @@ export interface ChatService {
   send: (
     userId: string,
     id: string,
-    message: SendMessage,
+    message: Question,
     listener: Listener,
   ) => Promise<void>;
   /** Writes the last answer again. The old one stays until the new one is saved. */
@@ -62,7 +70,7 @@ export interface ChatService {
     userId: string,
     id: string,
     messageId: string,
-    change: EditMessage,
+    change: Pick<EditMessage, 'content'>,
     listener: Listener,
   ) => Promise<void>;
   /** Stops the answer in this chat, if there is one. The text so far is saved. */
@@ -78,7 +86,7 @@ interface Turn extends Listener {
   stopped: AbortSignal;
 }
 
-type AnswerText = Pick<StoredMessage, 'content' | 'isCutOff' | 'isStopped'>;
+type AnswerText = Pick<StoredMessage, 'content' | 'isCutOff' | 'isStopped' | 'tools'>;
 
 const TITLE_LENGTH = 50;
 
@@ -100,7 +108,7 @@ export function createChatService(
   async function saveQuestion(
     userId: string,
     conversationId: string,
-    { id, content }: SendMessage,
+    { id, content }: Question,
   ): Promise<StoredMessage[]> {
     const history = await messages.list(userId, conversationId);
     if (history.at(-1)?.id === id) return history; // Saved by an earlier try.
@@ -111,6 +119,7 @@ export function createChatService(
       content,
       isCutOff: false,
       isStopped: false,
+      tools: [],
       createdAt: timeAfter(history.at(-1)),
     };
     const isNew = await messages.add(userId, conversationId, question);
@@ -122,13 +131,14 @@ export function createChatService(
     return [...history, question];
   }
 
-  /** Asks the AI for the next message and passes on each piece. Saves nothing. */
+  /** Asks the AI for the next message and passes everything on. Saves nothing. */
   async function write(
     history: StoredMessage[],
-    { requestId, stopped, emit }: Turn,
+    { requestId, timeZone, stopped, emit }: Turn,
   ): Promise<AnswerText> {
     emit({ type: 'started' });
     let content = '';
+    const tools = new Map<number, ToolUse>();
     let isCutOff = false;
     let isStopped = false;
     try {
@@ -136,7 +146,12 @@ export function createChatService(
         content += text;
         emit({ type: 'text', text });
       };
-      ({ isCutOff } = await askAi(toTurns(history), { requestId, stopped, onText }));
+      const onTool = (tool: ToolUse) => {
+        tools.set(tool.id, tool);
+        emit({ type: 'tool', tool });
+      };
+      const options = { requestId, timeZone, stopped, onText, onTool };
+      ({ isCutOff } = await askAi(toTurns(history), options));
     } catch (error) {
       if (!stopped.aborted) throw error; // A real failure. The unfinished text is lost.
       isStopped = true;
@@ -144,7 +159,7 @@ export function createChatService(
 
     content = content.trimEnd();
     if (!content) throw stoppedEarly();
-    return { content, isCutOff, isStopped };
+    return { content, isCutOff, isStopped, tools: [...tools.values()].map(ended) };
   }
 
   /** Answers the question at the end of the chat, and saves the answer. */
@@ -177,7 +192,7 @@ export function createChatService(
   async function takeTurn(
     userId: string,
     id: string,
-    { requestId, emit }: Listener,
+    listener: Listener,
     work: (turn: Turn) => Promise<StoredMessage>,
   ): Promise<void> {
     await find(userId, id);
@@ -193,7 +208,7 @@ export function createChatService(
     const { stopped, end } = running.begin(id);
     let saved: StoredMessage;
     try {
-      saved = await work({ answerId, requestId, stopped, emit });
+      saved = await work({ ...listener, answerId, stopped });
     } finally {
       await conversations.finishAnswer(userId, id, answerId);
       // Someone may have deleted the chat while the AI was busy. Then nothing of it
@@ -204,7 +219,7 @@ export function createChatService(
       end();
     }
     // Only now, because the browser may send the next message right after this.
-    emit({ type: 'done', message: toMessage(saved) });
+    listener.emit({ type: 'done', message: toMessage(saved) });
   }
 
   return {
@@ -287,6 +302,10 @@ const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'This chat does not e
 const stoppedEarly = () =>
   new AppError(409, 'STOPPED', 'You stopped this answer before it began.');
 
+/** A tool that was interrupted by Stop did not finish. Nothing runs in a saved answer. */
+const ended = (tool: ToolUse): ToolUse =>
+  tool.status === 'running' ? { ...tool, status: 'failed' } : tool;
+
 /** Now, but always later than the message before, so that the order is never unclear. */
 function timeAfter(previous: StoredMessage | undefined): Date {
   return new Date(Math.max(Date.now(), (previous?.createdAt.getTime() ?? 0) + 1));
@@ -316,13 +335,14 @@ function toConversation(stored: StoredConversation): Conversation {
 }
 
 function toMessage(stored: StoredMessage): Message {
-  const { id, role, content, isCutOff, isStopped, createdAt } = stored;
+  const { id, role, content, isCutOff, isStopped, tools, createdAt } = stored;
   return {
     id,
     role,
     content,
     isCutOff,
     isStopped,
+    tools,
     createdAt: createdAt.toISOString(),
   };
 }

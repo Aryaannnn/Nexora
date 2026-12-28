@@ -2,9 +2,9 @@ from collections.abc import Sequence
 
 from app.contracts import ChatTurn
 
-# The model can see 8000 tokens. This leaves room for the answer and the instructions,
-# plus a margin, because the counts below are estimates.
-HISTORY_TOKENS = 6000
+# The model can see 8000 tokens. This leaves room for the answer, the instructions, the
+# tools and their results, plus a margin, because the counts below are estimates.
+HISTORY_TOKENS = 4800
 
 _BYTES_PER_TOKEN = 3
 _TOKENS_PER_MESSAGE = 8  # Ollama adds a few marks around each message.

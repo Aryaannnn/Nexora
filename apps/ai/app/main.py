@@ -14,12 +14,17 @@ from app.core.health import Dependency
 from app.core.logging import configure_logging
 from app.core.ollama import OllamaClient
 from app.core.request_context import RequestContextMiddleware
+from app.tools.calculate import Calculate
+from app.tools.current_time import CurrentTime
+from app.tools.toolbox import Toolbox
+from app.tools.weather import Weather
 
 
 def create_app(
     dependencies: list[Dependency],
     ollama: OllamaClient,
     chat_model: str,
+    toolbox: Toolbox,
     service_secret: str,
 ) -> FastAPI:
     """Builds the app from its dependencies, so tests can supply fakes."""
@@ -28,7 +33,7 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health_router(dependencies))
     app.include_router(status_router(ollama, chat_model))
-    app.include_router(chat_router(ollama, chat_model, service_secret))
+    app.include_router(chat_router(ollama, chat_model, toolbox, service_secret))
     return app
 
 
@@ -45,17 +50,21 @@ def create_production_app() -> FastAPI:
 
     # One client for the whole service, so connections are reused.
     ollama_http = httpx.AsyncClient(base_url=settings.ollama_url, timeout=5)
+    # A separate client, so that nothing meant for Ollama can go to the internet.
+    weather_http = httpx.AsyncClient(timeout=10)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield  # The app runs here. What follows happens at shutdown.
         await ollama_http.aclose()
+        await weather_http.aclose()
         await mongo.close()
 
     app = create_app(
         dependencies=[Dependency("mongodb", lambda: database.command("ping"))],
         ollama=OllamaClient(ollama_http),
         chat_model=settings.ollama_chat_model,
+        toolbox=Toolbox([Calculate(), CurrentTime(), Weather(weather_http)]),
         service_secret=settings.ai_service_secret.get_secret_value(),
     )
     app.router.lifespan_context = lifespan

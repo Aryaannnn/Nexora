@@ -1,4 +1,4 @@
-import type { AnswerEvent, Message } from '@assistant/contracts';
+import type { AnswerEvent, Message, ToolUse } from '@assistant/contracts';
 import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +18,8 @@ export const tokenIsUserId = {
   }),
 };
 
+export const timeZone = 'Asia/Kolkata';
+
 export type Method = 'get' | 'post' | 'patch' | 'delete';
 
 /** Calls the conversations API as Ada, or as someone else. */
@@ -27,7 +29,7 @@ export function createClient(getApp: () => Express) {
     return request(getApp())[method](address).set('authorization', `Bearer ${user}`);
   };
   const send = (chat: string, content: string, id: string = randomUUID(), user = ada) =>
-    as(user, 'post', `/${chat}/messages`).send({ id, content });
+    as(user, 'post', `/${chat}/messages`).send({ id, content, timeZone });
 
   return {
     as,
@@ -69,13 +71,14 @@ export const says =
 /** An AI that does what the test says, when it says so. Like the real one, it can be stopped. */
 export function remoteControlledAi() {
   let onText!: (text: string) => void;
+  let onTool!: (tool: ToolUse) => void;
   let finish!: () => void;
   let fail!: (error: Error) => void;
   let begin!: () => void;
   const started = new Promise<void>((resolve) => (begin = resolve));
   const ai: AskAi = (_turns, options) =>
     new Promise((resolve, reject) => {
-      onText = options.onText;
+      ({ onText, onTool } = options);
       finish = () => resolve({ isCutOff: false });
       fail = reject;
       options.stopped.addEventListener('abort', () => reject(options.stopped.reason));
@@ -85,6 +88,7 @@ export function remoteControlledAi() {
     ai,
     started,
     write: (text: string) => onText(text),
+    useTool: (tool: ToolUse) => onTool(tool),
     finish: () => finish(),
     fail: (error: Error) => fail(error),
   };

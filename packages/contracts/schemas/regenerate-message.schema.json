@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RegenerateMessage",
+  "description": "What the browser sends to have the last answer written again.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timeZone"],
+  "properties": {
+    "timeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The browser's time zone, such as \"Europe/Paris\"."
+    }
+  }
+}

@@ -1,8 +1,9 @@
-import type { Message } from '@assistant/contracts';
+import type { Message, ToolUse } from '@assistant/contracts';
 import { Pencil, RotateCcw } from 'lucide-react';
 import { IconButton } from '../../components/controls';
 import { CopyButton } from './CopyButton';
 import { Markdown } from './Markdown';
+import { ToolCard } from './ToolCard';
 
 interface BubbleProps
   extends Pick<Message, 'content'>, Partial<Pick<Message, 'isCutOff' | 'isStopped'>> {
@@ -32,6 +33,7 @@ export function Question({ content, onEdit }: BubbleProps) {
 }
 
 interface AnswerProps extends Omit<BubbleProps, 'onEdit'> {
+  tools: ToolUse[];
   /** True while its text is still growing. */
   isLive?: boolean;
   /** Given only for the last answer, while nothing else is being written. */
@@ -40,12 +42,19 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit'> {
 
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
-  const { content, isCutOff, isStopped, isLive, onRegenerate } = props;
+  const { content, tools, isCutOff, isStopped, isLive, onRegenerate } = props;
   return (
     <article aria-label="Nexora" className="flex max-w-full gap-4">
       <img src="/icon.svg" alt="" className="hidden size-8 shrink-0 sm:block" />
       <div className="min-w-0 flex-1 sm:pt-0.5">
-        <Markdown text={content} />
+        {tools.length > 0 && (
+          <div className="mb-3 flex flex-col gap-2">
+            {tools.map((tool) => (
+              <ToolCard key={tool.id} tool={tool} />
+            ))}
+          </div>
+        )}
+        {content && <Markdown text={content} />}
         {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
         {isCutOff && (
           <p className="mt-2 text-sm text-soft">

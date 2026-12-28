@@ -27,3 +27,7 @@ class ChatRequest(BaseModel):
         populate_by_name=True,
     )
     messages: Annotated[list[ChatTurn], Field(min_length=1)]
+    time_zone: Annotated[str, Field(alias='timeZone', max_length=64, min_length=1)]
+    """
+    The time zone of the person who is asking. Dates and times are given in it.
+    """

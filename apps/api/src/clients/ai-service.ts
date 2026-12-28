@@ -25,6 +25,13 @@ const reportSchema = z.object({
 
 const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string().min(1) }),
+  z.object({
+    type: z.literal('tool'),
+    id: z.number().int().min(1),
+    name: z.enum(['calculate', 'current_time', 'weather']),
+    input: z.string().max(200),
+    status: z.enum(['running', 'done', 'failed']),
+  }),
   z.object({ type: z.literal('done'), isCutOff: z.boolean() }),
   z.object({
     type: z.literal('failed'),
@@ -51,8 +58,9 @@ export function createAiService(
     },
   };
 
-  const askAi: AskAi = async (messages, { requestId, stopped, onText }) => {
-    const body: ChatRequest = { messages };
+  const askAi: AskAi = async (messages, options) => {
+    const { requestId, timeZone, stopped, onText, onTool } = options;
+    const body: ChatRequest = { messages, timeZone };
     try {
       const response = await fetch(new URL('/internal/chat', baseUrl), {
         method: 'POST',
@@ -73,7 +81,10 @@ export function createAiService(
         const event = eventSchema.parse(JSON.parse(line));
         if (event.type === 'done') return { isCutOff: event.isCutOff };
         if (event.type === 'failed') throw problemFor(STATUS_FOR_REASON[event.reason]);
-        onText(event.text);
+        if (event.type === 'tool') {
+          const { id, name, input, status } = event;
+          onTool({ id, name, input, status });
+        } else onText(event.text);
       }
       throw new Error('the AI service stopped halfway');
     } catch (error) {

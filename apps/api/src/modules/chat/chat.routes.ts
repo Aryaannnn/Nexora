@@ -1,4 +1,9 @@
-import type { AnswerEvent, EditMessage, SendMessage } from '@assistant/contracts';
+import type {
+  AnswerEvent,
+  EditMessage,
+  RegenerateMessage,
+  SendMessage,
+} from '@assistant/contracts';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
@@ -11,6 +16,7 @@ import type { ChatService, Listener } from './chat.service.js';
 const NO_TITLE = 'Enter a title.';
 const NO_MESSAGE = 'Write a message first.';
 const NO_ID = 'The message needs an ID.';
+const NO_ZONE = 'This time zone is not known. Reload the page and try again.';
 
 const renameSchema = z.object(
   {
@@ -29,12 +35,22 @@ const content = z
   .min(1, NO_MESSAGE)
   .max(8000, 'Use a message with at most 8000 characters.');
 
+const timeZone = z.string(NO_ZONE).max(64, NO_ZONE).refine(isTimeZone, NO_ZONE);
+
 const sendSchema = z.object(
-  { id: z.uuid(NO_ID).toLowerCase(), content },
+  { id: z.uuid(NO_ID).toLowerCase(), content, timeZone },
   NO_MESSAGE,
 ) satisfies z.ZodType<SendMessage>;
 
-const editSchema = z.object({ content }, NO_MESSAGE) satisfies z.ZodType<EditMessage>;
+const editSchema = z.object(
+  { content, timeZone },
+  NO_MESSAGE,
+) satisfies z.ZodType<EditMessage>;
+
+const regenerateSchema = z.object(
+  { timeZone },
+  NO_ZONE,
+) satisfies z.ZodType<RegenerateMessage>;
 
 /** /api/v1/conversations: a person's own chats, and nobody else's. */
 export function chatRoutes(auth: AuthService, chat: ChatService): Router {
@@ -72,23 +88,24 @@ export function chatRoutes(auth: AuthService, chat: ChatService): Router {
   });
 
   router.post('/:id/messages', async (req, res) => {
-    const message = parse(sendSchema, req.body);
-    await stream(req, res, (listener) =>
+    const { timeZone, ...message } = parse(sendSchema, req.body);
+    await stream(req, res, timeZone, (listener) =>
       chat.send(userId(req), req.params.id, message, listener),
     );
   });
 
   router.post('/:id/messages/:messageId/regenerate', async (req, res) => {
     const { id, messageId } = req.params;
-    await stream(req, res, (listener) =>
+    const { timeZone } = parse(regenerateSchema, req.body);
+    await stream(req, res, timeZone, (listener) =>
       chat.regenerate(userId(req), id, messageId, listener),
     );
   });
 
   router.post('/:id/messages/:messageId/edit', async (req, res) => {
     const { id, messageId } = req.params;
-    const change = parse(editSchema, req.body);
-    await stream(req, res, (listener) =>
+    const { timeZone, ...change } = parse(editSchema, req.body);
+    await stream(req, res, timeZone, (listener) =>
       chat.edit(userId(req), id, messageId, change, listener),
     );
   });
@@ -108,11 +125,12 @@ export function chatRoutes(auth: AuthService, chat: ChatService): Router {
 async function stream(
   req: Request,
   res: Response,
+  timeZone: string,
   work: (listener: Listener) => Promise<void>,
 ): Promise<void> {
   const events = createEventStream<AnswerEvent>(res);
   try {
-    await work({ requestId: req.requestId, emit: events.send });
+    await work({ requestId: req.requestId, timeZone, emit: events.send });
   } catch (error) {
     if (!events.hasStarted()) throw error; // An ordinary error answer still works.
     const { statusCode, code, message } = toAppError(error);
@@ -120,6 +138,16 @@ async function stream(
     events.send({ type: 'failed', code, message });
   }
   events.close();
+}
+
+/** The list of time zones is built into Node.js. It refuses a name that is not in it. */
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Always from the checked token, never from anything else in the request. */

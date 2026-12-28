@@ -3,7 +3,9 @@ import type {
   Conversation,
   EditMessage,
   Message,
+  RegenerateMessage,
   SendMessage,
+  ToolUse,
 } from '@assistant/contracts';
 import {
   skipToken,
@@ -15,6 +17,8 @@ import {
 import { apiGet, apiSend, apiStream } from '../../shared/api-client';
 import { ApiRequestError } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
+import type { NewMessage } from './new-message';
+import { browserTimeZone } from './time-zone';
 
 const CHECK_AGAIN_MS = 3000;
 
@@ -25,19 +29,24 @@ export interface Chat {
 
 /** The three ways to ask for an answer. */
 export type Sending = { chatId: string } & (
-  | { action: 'send'; message: SendMessage }
+  | { action: 'send'; message: NewMessage }
   /** `onAccepted` runs when the server has saved the new text. */
-  | { action: 'edit'; message: SendMessage; onAccepted: () => void }
+  | { action: 'edit'; message: NewMessage; onAccepted: () => void }
   | { action: 'regenerate'; answer: Message }
 );
 
 /** Where a request goes, and what it says. */
-function requestFor(sending: Sending): [path: string, body?: SendMessage | EditMessage] {
+function requestFor(
+  sending: Sending,
+): [path: string, body: SendMessage | EditMessage | RegenerateMessage] {
   const path = `/conversations/${sending.chatId}/messages`;
-  if (sending.action === 'send') return [path, sending.message];
-  if (sending.action === 'regenerate') return [`${path}/${sending.answer.id}/regenerate`];
+  const timeZone = browserTimeZone();
+  if (sending.action === 'send') return [path, { ...sending.message, timeZone }];
+  if (sending.action === 'regenerate') {
+    return [`${path}/${sending.answer.id}/regenerate`, { timeZone }];
+  }
   const { id, content } = sending.message;
-  return [`${path}/${id}/edit`, { content }];
+  return [`${path}/${id}/edit`, { content, timeZone }];
 }
 
 /** An answer that this page receives at this moment. */
@@ -45,6 +54,7 @@ export interface LiveAnswer {
   /** False until the server has saved the question. */
   hasStarted: boolean;
   text: string;
+  tools: ToolUse[];
 }
 
 /** Names of the cached answers. The user's ID keeps two people's chats apart. */
@@ -103,13 +113,14 @@ export function useSendMessage() {
       const reading = stopReadingOnLogout();
       const [path, body] = requestFor(sending);
       let text = '';
+      let tools: ToolUse[] = [];
       try {
         for await (const event of apiStream<AnswerEvent>(path, body, reading.signal)) {
           // A piece may have been on its way when the person logged out.
           reading.signal.throwIfAborted();
           switch (event.type) {
             case 'started':
-              setLive({ hasStarted: true, text });
+              setLive({ hasStarted: true, text, tools });
               if (sending.action === 'edit') {
                 // Show at once what the server has just done.
                 client.setQueryData<Chat>(
@@ -124,7 +135,12 @@ export function useSendMessage() {
               break;
             case 'text':
               text += event.text;
-              setLive({ hasStarted: true, text });
+              setLive({ hasStarted: true, text, tools });
+              break;
+            case 'tool':
+              // The same ID again means that a tool has ended.
+              tools = [...tools.filter(({ id }) => id !== event.tool.id), event.tool];
+              setLive({ hasStarted: true, text, tools });
               break;
             case 'done':
               return;
@@ -149,7 +165,7 @@ export function useSendMessage() {
 }
 
 /** The same change that the server makes: a new text, and nothing after it. */
-function replaceQuestion(chat: Chat, { id, content }: SendMessage): Chat {
+function replaceQuestion(chat: Chat, { id, content }: NewMessage): Chat {
   const index = chat.messages.findIndex((message) => message.id === id);
   const question = chat.messages[index];
   if (!question) return chat;

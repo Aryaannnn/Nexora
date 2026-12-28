@@ -5,18 +5,19 @@ from dataclasses import dataclass
 
 import httpx2 as httpx
 
-from app.contracts import ChatTurn
-
 # How much text the model can see at once: instructions, chat and its own answer.
 CONTEXT_TOKENS = 8000
 # About 450 words. On a computer without a graphics card, writing this much takes about
 # two minutes, and reading a long chat takes most of the rest of the time limit.
 ANSWER_TOKENS = 600
-# Node.js waits 290 seconds for us, so we must give up first to explain what happened.
-ANSWER_SECONDS = 280
+READ_SECONDS = 280
 # Marks where a model's thinking begins and ends. Small models sometimes write one even
 # with thinking turned off. Each marker is one token, so it is never cut in two.
 THINKING_MARKERS = ("<think>", "</think>")
+
+
+# One message in Ollama's own format.
+type OllamaMessage = dict[str, object]
 
 
 class ModelNotDownloadedError(Exception):
@@ -32,6 +33,17 @@ class Ending:
     """Comes after the last piece of an answer."""
 
     is_cut_off: bool
+
+
+@dataclass(frozen=True)
+class ToolRequest:
+    """The model asks for a tool. Nothing about it has been checked yet."""
+
+    name: str
+    arguments: object
+
+    def as_message(self) -> dict[str, object]:
+        return {"function": {"name": self.name, "arguments": self.arguments}}
 
 
 class OllamaClient:
@@ -59,29 +71,30 @@ class OllamaClient:
             raise ModelNotDownloadedError(f"Run: ollama pull {name}")
 
     async def chat(
-        self, model: str, instructions: str, messages: Sequence[ChatTurn]
-    ) -> AsyncGenerator[str | Ending]:
+        self,
+        model: str,
+        messages: Sequence[OllamaMessage],
+        tools: Sequence[dict[str, object]],
+        deadline: float,
+    ) -> AsyncGenerator[str | ToolRequest | Ending]:
         """Yields the model's answer piece by piece, and an Ending after the last one.
 
         Closing this generator early closes the request, and that makes Ollama stop.
         """
-        # The time limit covers the whole answer. It surrounds only the waiting, because
-        # a timeout must not stay open while the caller works with a piece.
-        deadline = asyncio.get_running_loop().time() + ANSWER_SECONDS
+        # The deadline covers a whole answer, which may need several calls. It surrounds
+        # only the waiting: a timeout must not stay open while the caller works.
         request = self._http.build_request(
             "POST",
             "/api/chat",
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": instructions},
-                    *({"role": turn.role, "content": turn.content} for turn in messages),
-                ],
+                "messages": list(messages),
+                **({"tools": list(tools)} if tools else {}),
                 "stream": True,
                 "think": False,  # Thinking gives better answers, but far too slowly.
                 "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": ANSWER_TOKENS},
             },
-            timeout=httpx.Timeout(ANSWER_SECONDS, connect=5),
+            timeout=httpx.Timeout(READ_SECONDS, connect=5),
         )
         async with asyncio.timeout_at(deadline):
             response = await self._http.send(request, stream=True)
@@ -101,7 +114,7 @@ class OllamaClient:
                 if "error" in reply:
                     raise BrokenAnswerError(str(reply["error"]))
 
-                text = str(reply["message"]["content"])
+                text = str(reply["message"].get("content") or "")
                 for marker in THINKING_MARKERS:
                     text = text.replace(marker, "")
                 if not has_text:
@@ -109,9 +122,10 @@ class OllamaClient:
                 if text:
                     has_text = True
                     yield text
+                for call in reply["message"].get("tool_calls") or []:
+                    wanted = call["function"]
+                    yield ToolRequest(str(wanted["name"]), wanted.get("arguments"))
                 if reply["done"]:
-                    if not has_text:
-                        raise BrokenAnswerError("the answer is empty")
                     yield Ending(is_cut_off=reply.get("done_reason") == "length")
                     return
         finally:

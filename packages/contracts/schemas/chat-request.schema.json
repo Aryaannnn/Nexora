@@ -4,7 +4,7 @@
   "description": "What Node.js sends to the AI service: a chat, oldest message first.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["messages"],
+  "required": ["messages", "timeZone"],
   "properties": {
     "messages": {
       "type": "array",
@@ -25,6 +25,12 @@
           }
         }
       }
+    },
+    "timeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The time zone of the person who is asking. Dates and times are given in it."
     }
   }
 }

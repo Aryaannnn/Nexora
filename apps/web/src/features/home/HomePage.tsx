@@ -69,7 +69,8 @@ export function HomePage() {
             How can I help you today?
           </h1>
           <p className="mt-3 text-center text-balance text-soft">
-            I run on this computer, so your messages stay here. An answer can take a few
+            I run on this computer, and your messages stay here. Only when you ask for the
+            weather, the name of the place goes to Open-Meteo. An answer can take a few
             minutes.
           </p>
 

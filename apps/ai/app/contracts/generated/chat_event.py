@@ -21,6 +21,28 @@ class ChatText(BaseModel):
     text: Annotated[str, Field(min_length=1)]
 
 
+class ChatTool(BaseModel):
+    """
+    A tool starts, or has ended. The same as ToolUse, with a type.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    type: Literal['tool']
+    id: Annotated[int, Field(ge=1)]
+    """
+    Counts the tools in one answer. The same ID again means a new status.
+    """
+    name: Literal['calculate', 'current_time', 'weather']
+    input: Annotated[str, Field(max_length=200)]
+    """
+    What the tool was given, for people to read. Empty if it needs nothing.
+    """
+    status: Literal['running', 'done', 'failed']
+
+
 class ChatDone(BaseModel):
     """
     The model has finished.
@@ -50,8 +72,8 @@ class ChatFailed(BaseModel):
     reason: Literal['unavailable', 'too-slow', 'broken']
 
 
-class ChatEvent(RootModel[ChatText | ChatDone | ChatFailed]):
-    root: Annotated[ChatText | ChatDone | ChatFailed, Field(title='ChatEvent')]
+class ChatEvent(RootModel[ChatText | ChatTool | ChatDone | ChatFailed]):
+    root: Annotated[ChatText | ChatTool | ChatDone | ChatFailed, Field(title='ChatEvent')]
     """
-    What the AI service sends to Node.js, one per line. Any number of "text", and at the end one "done" or "failed".
+    What the AI service sends to Node.js, one per line. Any number of "text" and "tool", and at the end one "done" or "failed".
     """

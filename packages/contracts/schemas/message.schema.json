@@ -4,7 +4,7 @@
   "description": "One message in a chat, from the person or from the assistant.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "role", "content", "createdAt", "isCutOff", "isStopped"],
+  "required": ["id", "role", "content", "createdAt", "isCutOff", "isStopped", "tools"],
   "properties": {
     "id": {
       "type": "string",
@@ -28,6 +28,13 @@
     "isStopped": {
       "type": "boolean",
       "description": "True if the person stopped the answer before it was finished."
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "$ref": "tool-use.schema.json"
+      },
+      "description": "The tools that were used for this answer, in order."
     }
   }
 }

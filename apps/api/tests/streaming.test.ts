@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import answerEventSchema from '@assistant/contracts/schemas/answer-event.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
+import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import express, { type Express } from 'express';
 import request from 'supertest';
@@ -31,6 +32,7 @@ import {
   eve,
   parseEvents,
   remoteControlledAi,
+  timeZone,
   says,
   tokenIsUserId,
 } from './chat-helpers.js';
@@ -38,7 +40,7 @@ import { buildApp } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
-  schemas: { 'message.schema.json': messageSchema },
+  schemas: { 'message.schema.json': messageSchema, 'tool-use.schema.json': toolSchema },
   formats: { uuid: true, 'date-time': true },
 }).compile(answerEventSchema);
 
@@ -86,7 +88,7 @@ async function openAnswer(chat: string, id: string = randomUUID()) {
   const response = await fetch(url, {
     method: 'POST',
     headers: { authorization: `Bearer ${ada}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ id, content: 'Tell me a story' }),
+    body: JSON.stringify({ id, content: 'Tell me a story', timeZone }),
     signal: tab.signal,
   });
 

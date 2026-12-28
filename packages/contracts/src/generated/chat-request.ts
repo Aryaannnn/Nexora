@@ -8,6 +8,10 @@ export interface ChatRequest {
    * @minItems 1
    */
   messages: [ChatTurn, ...ChatTurn[]];
+  /**
+   * The time zone of the person who is asking. Dates and times are given in it.
+   */
+  timeZone: string;
 }
 export interface ChatTurn {
   role: "user" | "assistant";

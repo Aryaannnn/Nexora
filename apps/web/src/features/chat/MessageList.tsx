@@ -1,17 +1,18 @@
-import type { Message, SendMessage } from '@assistant/contracts';
+import type { Message, ToolUse } from '@assistant/contracts';
 import { LINK } from '../../components/controls';
 import { Answer, Question } from './Bubble';
 import { EditMessage } from './EditMessage';
+import type { NewMessage } from './new-message';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 interface MessageListProps {
   messages: Message[];
   /** Sent from this page, but not confirmed by the server yet. */
-  unsaved?: SendMessage;
+  unsaved?: NewMessage;
   /** A new value goes to the bottom, wherever you were reading. */
   jump: unknown;
-  /** The answer that is being written: its text so far, or a note while there is none. */
-  progress?: { text: string; note?: string };
+  /** The answer that is being written: what there is so far, or a note without text. */
+  progress?: { text: string; tools: ToolUse[]; note?: string };
   failure?: { reason: string; retry: () => void };
   /** The message that is being changed. */
   editing?: { id: string; isBusy: boolean; error?: string };
@@ -26,7 +27,7 @@ interface MessageListProps {
 export function MessageList(props: MessageListProps) {
   const { messages, unsaved, jump, progress, failure, editing, canChange } = props;
   const newest = messages.at(-1);
-  const content = `${newest?.id} ${newest?.createdAt} ${progress?.note} ${progress?.text} ${failure?.reason}`;
+  const content = `${newest?.id} ${newest?.createdAt} ${progress?.note} ${progress?.text} ${progress?.tools.length} ${failure?.reason}`;
   const { box, onScroll } = useStickToBottom(content, jump);
 
   function show(message: Message, index: number) {
@@ -71,7 +72,9 @@ export function MessageList(props: MessageListProps) {
         {messages.map(show)}
         {unsaved && <Question content={unsaved.content} />}
 
-        {progress?.text && <Answer content={progress.text} isLive />}
+        {progress && (progress.text || progress.tools.length > 0) && (
+          <Answer content={progress.text} tools={progress.tools} isLive />
+        )}
         {progress?.note && (
           <p role="status" className="flex items-center gap-3 text-soft">
             {progress.note}

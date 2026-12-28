@@ -9,4 +9,8 @@ export interface SendMessage {
    */
   id: string;
   content: string;
+  /**
+   * The browser's time zone, such as "Europe/Paris".
+   */
+  timeZone: string;
 }

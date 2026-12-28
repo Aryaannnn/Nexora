@@ -68,12 +68,15 @@ describe('asking the AI', () => {
   /** Asks the question and collects the pieces. */
   function ask({ askAi }: ReturnType<typeof createAiService>, stop?: AbortController) {
     const pieces: string[] = [];
+    const tools: unknown[] = [];
     const answer = askAi(question, {
       requestId: 'request-1',
+      timeZone: 'Asia/Kolkata',
       stopped: (stop ?? new AbortController()).signal,
       onText: (piece) => pieces.push(piece),
+      onTool: (tool) => tools.push(tool),
     });
-    return { pieces, answer };
+    return { pieces, tools, answer };
   }
 
   it('sends the chat with the secret and the request ID', async () => {
@@ -90,7 +93,7 @@ describe('asking the AI', () => {
       address: 'POST /internal/chat',
       authorization: `Bearer ${SECRET}`,
       requestId: 'request-1',
-      body: { messages: question },
+      body: { messages: question, timeZone: 'Asia/Kolkata' },
     });
   });
 
@@ -108,6 +111,22 @@ describe('asking the AI', () => {
     expect(pieces).toEqual(['Grüße', ' 🙂\nbye']);
   });
 
+  it('passes on what happens to a tool', async () => {
+    const sum = { id: 1, name: 'calculate', input: '1 + 1' };
+    const steps = [
+      { ...sum, status: 'running' },
+      { ...sum, status: 'done' },
+    ];
+    const lines = steps.map((step) => JSON.stringify({ type: 'tool', ...step }) + '\n');
+    const { service } = await startAiService((_req, res) => {
+      res.end(lines.join('') + text('2') + DONE);
+    });
+    const { pieces, tools, answer } = ask(service);
+    await answer;
+    expect(tools).toEqual(steps);
+    expect(pieces).toEqual(['2']);
+  });
+
   it.each([
     [413, '', 413, 'MESSAGE_TOO_LONG'],
     [500, '', 502, 'AI_FAILED'],
@@ -116,6 +135,12 @@ describe('asking the AI', () => {
     [200, '{"type":"failed","reason":"too-slow"}\n', 504, 'AI_TOO_SLOW'],
     [200, '{"type":"failed","reason":"broken"}\n', 502, 'AI_FAILED'],
     [200, '{"answer":"wrong shape"}\n', 502, 'AI_FAILED'],
+    [
+      200,
+      '{"type":"tool","id":1,"name":"browse","input":"","status":"done"}\n',
+      502,
+      'AI_FAILED',
+    ],
     [200, text('Once upon'), 502, 'AI_FAILED'], // Ends without "done".
   ])('turns %i %j into %i %s', async (status, body, statusCode, code) => {
     const { service } = await startAiService((_req, res) => {

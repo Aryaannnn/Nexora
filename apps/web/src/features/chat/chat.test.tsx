@@ -141,7 +141,7 @@ describe('an open chat', () => {
     expect(await screen.findByText(/has no answer yet/)).toBeInTheDocument();
     click('Try again');
     await waitFor(() => expect(bubbles()).toEqual(['Are you there?', 'I am Nexora.']));
-    expect(server.sent).toEqual([{ id: 'Test-0', content: 'Are you there?' }]);
+    expect(server.sent).toMatchObject([{ id: 'Test-0', content: 'Are you there?' }]);
   });
 
   it('waits for an answer that was asked for before a reload', async () => {

@@ -11,8 +11,10 @@ import {
   says,
   session,
 } from './chat-test-helpers';
+import { browserTimeZone } from './time-zone';
 
 const AGAIN = 'Write this answer again';
+const timeZone = browserTimeZone();
 let server: ReturnType<typeof createServer>;
 
 beforeEach(() => {
@@ -74,7 +76,9 @@ describe('writing an answer again', () => {
     await remote.finish();
     await waitFor(() => expect(buttons(AGAIN)).toHaveLength(1));
     expect(bubbles()).toEqual([...allMessages.slice(0, 3), 'Because it is warm.']);
-    expect(server.changes).toEqual([{ messageId: 'Test-3', change: 'regenerate' }]);
+    expect(server.changes).toEqual([
+      { messageId: 'Test-3', change: 'regenerate', timeZone },
+    ]);
   });
 
   it('brings the old answer back when it fails, and can be tried again', async () => {
@@ -174,7 +178,12 @@ describe('editing a message', () => {
     await remote.finish();
     await waitFor(() => expect(buttons(AGAIN)).toHaveLength(1));
     expect(bubbles()).toEqual(['Best salad?', 'Greek.']);
-    const change = { messageId: 'Test-0', change: 'edit', content: 'Best salad?' };
+    const change = {
+      messageId: 'Test-0',
+      change: 'edit',
+      content: 'Best salad?',
+      timeZone,
+    };
     expect(server.changes).toEqual([change]);
   });
 
@@ -191,7 +200,7 @@ describe('editing a message', () => {
     server.state.ai = says('Greek.');
     click('Try again');
     await waitFor(() => expect(bubbles()).toEqual(['Best salad?', 'Greek.']));
-    expect(server.sent).toEqual([{ id: 'Test-0', content: 'Best salad?' }]);
+    expect(server.sent).toEqual([{ id: 'Test-0', content: 'Best salad?', timeZone }]);
   });
 
   it('loses nothing when the server cannot be reached', async () => {

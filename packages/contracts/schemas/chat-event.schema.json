@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ChatEvent",
-  "description": "What the AI service sends to Node.js, one per line. Any number of \"text\", and at the end one \"done\" or \"failed\".",
+  "description": "What the AI service sends to Node.js, one per line. Any number of \"text\" and \"tool\", and at the end one \"done\" or \"failed\".",
   "oneOf": [
     {
       "title": "ChatText",
@@ -16,6 +16,36 @@
         "text": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    {
+      "title": "ChatTool",
+      "description": "A tool starts, or has ended. The same as ToolUse, with a type.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "name", "input", "status"],
+      "properties": {
+        "type": {
+          "const": "tool"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Counts the tools in one answer. The same ID again means a new status."
+        },
+        "name": {
+          "type": "string",
+          "enum": ["calculate", "current_time", "weather"]
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "What the tool was given, for people to read. Empty if it needs nothing."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "done", "failed"]
         }
       }
     },

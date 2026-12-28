@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import conversationSchema from '@assistant/contracts/schemas/conversation.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
+import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import type { ChatTurn } from '@assistant/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Express } from 'express';
@@ -17,6 +18,7 @@ import {
   eventsOf,
   remoteControlledAi,
   says,
+  timeZone,
   tokenIsUserId,
   type Method,
 } from './chat-helpers.js';
@@ -30,6 +32,7 @@ const ajv = new Ajv2020({
   },
 });
 const isConversation = ajv.compile(conversationSchema);
+ajv.addSchema(toolSchema, 'tool-use.schema.json');
 const isMessage = ajv.compile(messageSchema);
 
 const HELLO = 'Hello, I am Nexora.';
@@ -113,9 +116,9 @@ describe("another person's chat", () => {
     ['delete', ''],
     ['get', '/messages'],
     ['post', '/stop'],
-    ['post', '/messages', { id: randomUUID(), content: 'Hi' }],
-    ['post', '/messages/QUESTION/edit', { content: 'Hi' }],
-    ['post', '/messages/ANSWER/regenerate'],
+    ['post', '/messages', { id: randomUUID(), content: 'Hi', timeZone }],
+    ['post', '/messages/QUESTION/edit', { content: 'Hi', timeZone }],
+    ['post', '/messages/ANSWER/regenerate', { timeZone }],
   ];
 
   it.each(addresses)('cannot be reached with %s %s', async (method, path, body) => {
@@ -195,11 +198,13 @@ describe('sending a message', () => {
   });
 
   it.each([
-    ['no text', { id: randomUUID() }],
-    ['only spaces', { id: randomUUID(), content: '  \n ' }],
-    ['too much text', { id: randomUUID(), content: 'x'.repeat(8001) }],
-    ['no ID', { content: 'Hi' }],
-    ['an ID that is a query', { id: { $ne: null }, content: 'Hi' }],
+    ['no text', { id: randomUUID(), timeZone }],
+    ['only spaces', { id: randomUUID(), content: '  \n ', timeZone }],
+    ['too much text', { id: randomUUID(), content: 'x'.repeat(8001), timeZone }],
+    ['no ID', { content: 'Hi', timeZone }],
+    ['an ID that is a query', { id: { $ne: null }, content: 'Hi', timeZone }],
+    ['no time zone', { id: randomUUID(), content: 'Hi' }],
+    ['a wrong time zone', { id: randomUUID(), content: 'Hi', timeZone: 'Mars/Base' }],
   ])('refuses %s', async (_name, body) => {
     const chat = await newChat();
     await as(ada, 'post', `/${chat}/messages`).send(body).expect(400);

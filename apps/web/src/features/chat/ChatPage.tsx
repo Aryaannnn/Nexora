@@ -119,12 +119,15 @@ function OpenChat({ chatId }: { chatId: string }) {
     if (isPending) {
       // Once the saved answer has been loaded, it takes the place of the live one.
       if (!question && !replaced) return undefined;
-      return { text: live?.text ?? '', note: live?.text ? undefined : 'Thinking…' };
+      const { text = '', tools = [] } = live ?? {};
+      // While a tool runs, its card already says what is going on.
+      const isUsingTool = tools.some(({ status }) => status === 'running');
+      return { text, tools, note: text || isUsingTool ? undefined : 'Thinking…' };
     }
     const note = question
       ? 'Nexora is still writing. The answer appears when it is ready.'
       : 'Nexora is writing a new answer. It will replace the one above.';
-    return { text: '', note };
+    return { text: '', tools: [], note };
   }
 
   function failure() {

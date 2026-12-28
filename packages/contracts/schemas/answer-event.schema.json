@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AnswerEvent",
-  "description": "What the browser receives while an answer is being written. First \"started\", then any number of \"text\", and at the end one \"done\" or \"failed\". A question that was answered before gets only \"done\".",
+  "description": "What the browser receives while an answer is being written. First \"started\", then any number of \"text\" and \"tool\", and at the end one \"done\" or \"failed\". A question that was answered before gets only \"done\".",
   "oneOf": [
     {
       "title": "AnswerStarted",
@@ -28,6 +28,21 @@
         "text": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    {
+      "title": "AnswerTool",
+      "description": "A tool starts, or has ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tool"],
+      "properties": {
+        "type": {
+          "const": "tool"
+        },
+        "tool": {
+          "$ref": "tool-use.schema.json"
         }
       }
     },

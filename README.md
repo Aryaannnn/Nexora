@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Memory, documents and tools come in later milestones.
+**Status: milestone 3 of 12, chat, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Milestone 4 has begun: Nexora can calculate, and look up the date and the weather. Memory, documents and more tools come later.
 
 ## How it fits together
 
@@ -110,7 +110,7 @@ CI fails if the generated files do not match the schemas.
 
 ## Chat
 
-- The model runs on your computer, so nothing you write leaves it. Without a fast graphics card an answer can take minutes.
+- The model runs on your computer, and your messages stay there. There is one exception: when you ask for the weather, the name of the place goes to Open-Meteo. Without a fast graphics card an answer can take minutes.
 - A new chat starts on the home page. The four cards there write the beginning of a message for you, and nothing is sent until you send it.
 - What Nexora is told before every chat is in one file: `apps/ai/app/core/instructions.py`.
 - The model sees up to 8000 tokens. In a long chat the oldest messages are left out of what it reads, but they stay saved.
@@ -123,6 +123,20 @@ CI fails if the generated files do not match the schemas.
 - Editing a message removes every message after it for good, and answers it again. The page says so first.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.
+
+## Tools
+
+- Nexora has three tools: a calculator, the date and time, and the weather. They look things up and change nothing.
+- The model cannot run anything itself. It asks for a tool, our code checks the name and the arguments, runs the tool, and gives the result back. The loop is in `apps/ai/app/core/agent.py`, and each tool has a file in `apps/ai/app/tools`.
+- One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds.
+- A small card in the chat shows each tool, what it was given, and whether it worked. It is saved with the answer.
+- The weather comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no key. It receives the name of the place, then its coordinates, and it sees your internet address, as every website does. It never receives your messages.
+- Dates and times use the time zone of your browser. Dates in a forecast are those of the place itself.
+- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks ten questions and takes some minutes:
+
+  ```
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.tool_choice
+  ```
 
 ## Decisions
 

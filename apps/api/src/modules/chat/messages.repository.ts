@@ -1,4 +1,4 @@
-import type { Message } from '@assistant/contracts';
+import type { Message, ToolUse } from '@assistant/contracts';
 import { MongoServerError, ObjectId, type Db } from 'mongodb';
 
 interface MessageDocument {
@@ -10,6 +10,8 @@ interface MessageDocument {
   isCutOff: boolean;
   /** Missing on messages from before answers could be stopped. */
   isStopped?: boolean;
+  /** Missing on messages from before there were tools. */
+  tools?: ToolUse[];
   createdAt: Date;
   /** Only on answers: the message that this one answers. */
   answerTo?: string;
@@ -21,6 +23,7 @@ export interface StoredMessage {
   content: string;
   isCutOff: boolean;
   isStopped: boolean;
+  tools: ToolUse[];
   createdAt: Date;
 }
 
@@ -161,6 +164,7 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 }
 
 function toStored(document: MessageDocument): StoredMessage {
-  const { _id, role, content, isCutOff, isStopped = false, createdAt } = document;
-  return { id: _id, role, content, isCutOff, isStopped, createdAt };
+  const { _id, role, content, isCutOff, createdAt } = document;
+  const { isStopped = false, tools = [] } = document;
+  return { id: _id, role, content, isCutOff, isStopped, tools, createdAt };
 }

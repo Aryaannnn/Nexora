@@ -17,6 +17,7 @@ import {
   eventsOf,
   remoteControlledAi,
   says,
+  timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
 import { buildApp } from './helpers.js';
@@ -61,9 +62,9 @@ async function longChat(user = ada) {
   return { chat, first, second, answer };
 }
 const regenerate = (chat: string, answerId: string, user = ada) =>
-  as(user, 'post', `/${chat}/messages/${answerId}/regenerate`);
+  as(user, 'post', `/${chat}/messages/${answerId}/regenerate`).send({ timeZone });
 const edit = (chat: string, id: string, content: unknown, user = ada) =>
-  as(user, 'post', `/${chat}/messages/${id}/edit`).send({ content });
+  as(user, 'post', `/${chat}/messages/${id}/edit`).send({ content, timeZone });
 
 /** Begins a request whose AI does what the test says, and waits until it works. */
 async function begin(startRequest: () => PromiseLike<Response>) {
