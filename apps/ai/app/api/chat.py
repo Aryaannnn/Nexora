@@ -15,6 +15,7 @@ from app.contracts import ChatDone, ChatFailed, ChatRequest, ChatText, ChatTool,
 from app.core.agent import answer_with_tools
 from app.core.chat_history import MessageTooLongError, recent_messages
 from app.core.ollama import Ending, ModelNotDownloadedError, OllamaClient
+from app.documents.preparing import ChatActivity
 from app.tools.base import ToolContext
 from app.tools.toolbox import Toolbox
 
@@ -22,7 +23,11 @@ logger = logging.getLogger("app.chat")
 
 
 def chat_router(
-    ollama: OllamaClient, chat_model: str, toolbox: Toolbox, secret: str
+    ollama: OllamaClient,
+    chat_model: str,
+    toolbox: Toolbox,
+    secret: str,
+    activity: ChatActivity,
 ) -> APIRouter:
     router = APIRouter(prefix="/internal", tags=["internal"])
 
@@ -58,20 +63,22 @@ def chat_router(
 
         try:
             work = answer_with_tools(ollama, chat_model, messages, toolbox, context)
-            async with aclosing(work) as parts:
-                async for part in parts:
-                    match part:
-                        case Ending(is_cut_off=is_cut_off):
-                            outcome = "done"
-                            yield line(ChatDone(type="done", is_cut_off=is_cut_off))
-                        case ChatTool():
-                            if part.status != "running":
-                                tools.append(f"{part.name} {part.status}")
-                            yield line(part)
-                        case str():
-                            if first_text_ms is None:
-                                first_text_ms = elapsed_ms()
-                            yield line(ChatText(type="text", text=part))
+            # Preparing documents pauses for as long as this block is open.
+            with activity.answer():
+                async with aclosing(work) as parts:
+                    async for part in parts:
+                        match part:
+                            case Ending(is_cut_off=is_cut_off):
+                                outcome = "done"
+                                yield line(ChatDone(type="done", is_cut_off=is_cut_off))
+                            case ChatTool():
+                                if part.status != "running":
+                                    tools.append(f"{part.name} {part.status}")
+                                yield line(part)
+                            case str():
+                                if first_text_ms is None:
+                                    first_text_ms = elapsed_ms()
+                                yield line(ChatText(type="text", text=part))
         except Exception as error:  # Too late for a status code, so say it in the stream.
             outcome = "failed"
             logger.warning("model failed", exc_info=error)

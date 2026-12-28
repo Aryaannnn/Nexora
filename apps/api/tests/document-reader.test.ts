@@ -6,7 +6,7 @@ import { ReaderAwayError } from '../src/modules/documents/document-worker.js';
 
 const job = {
   ...{ id: 'aaaaaaaa-0000-4000-8000-000000000000', userId: 'a'.repeat(24) },
-  ...{ kind: 'pdf' as const, tries: 1 },
+  ...{ kind: 'pdf' as const, name: 'a.pdf', tries: 1 },
 };
 const never = new AbortController().signal;
 let server: Server | undefined;
@@ -56,5 +56,11 @@ it('does not trust an answer with another shape', async () => {
   await expect(reader.read(job, never)).rejects.toThrow();
   await expect(reader.text(job.userId, job.id, 1)).rejects.toMatchObject({
     code: 'TEXT_UNAVAILABLE',
+  });
+  await expect(reader.search(job.userId, 'rent')).rejects.toMatchObject({
+    code: 'SEARCH_UNAVAILABLE',
+  });
+  await expect(reader.progress(job.userId)).rejects.toMatchObject({
+    code: 'PROGRESS_UNAVAILABLE',
   });
 });

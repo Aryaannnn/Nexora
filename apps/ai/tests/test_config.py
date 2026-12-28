@@ -30,6 +30,7 @@ def test_missing_database_uri_stops_startup(monkeypatch: pytest.MonkeyPatch) -> 
         ("OLLAMA_URL", "http://localhost.example.com:11434"),
         ("OLLAMA_CHAT_MODEL", "gpt-oss:120b-cloud"),
         ("OLLAMA_CHAT_MODEL", "some-model:cloud"),
+        ("OLLAMA_EMBEDDING_MODEL", "some-model:cloud"),
     ],
 )
 def test_remote_and_paid_models_are_refused(

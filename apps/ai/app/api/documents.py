@@ -7,8 +7,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.api.our_api import only_our_api
-from app.contracts import DocumentText, ReadDocument, ReadResult
+from app.contracts import (
+    DocumentText,
+    FoundPiece,
+    FoundPieces,
+    PrepareDocument,
+    ReadDocument,
+    ReadResult,
+    SearchDocuments,
+    SearchProgress,
+)
+from app.documents.preparing import Preparer
 from app.documents.reading import DocumentReader
+from app.documents.search import DocumentSearch
 from app.documents.texts import DocumentTexts
 
 logger = logging.getLogger("app.documents")
@@ -19,7 +30,12 @@ UserId = Annotated[str, Header(alias="x-user-id", pattern=r"^[0-9a-f]{24}$")]
 
 
 def documents_router(
-    reader: DocumentReader, texts: DocumentTexts, secret: str
+    reader: DocumentReader,
+    texts: DocumentTexts,
+    preparer: Preparer,
+    search: DocumentSearch,
+    embedding_model: str,
+    secret: str,
 ) -> APIRouter:
     router = APIRouter(
         prefix="/internal/documents",
@@ -73,6 +89,37 @@ def documents_router(
                 empty_pages=sum(not page for page in reading.pages),
             )
 
+    @router.post("/prepare", status_code=204)
+    async def prepare(request: PrepareDocument) -> None:
+        """Puts a document on the waiting list. Asking twice changes nothing."""
+        await preparer.add(request.user_id, str(request.document_id), request.title)
+
+    @router.get("/progress")
+    async def progress(user_id: UserId) -> SearchProgress:
+        return await preparer.progress(user_id)
+
+    @router.post("/search")
+    async def find(request: SearchDocuments, user_id: UserId) -> FoundPieces:
+        started_at = time.perf_counter()
+        found = await search.find(user_id, request.question)
+        # Never the question or a text: what people look for must not end up in a log.
+        fields = {
+            "results": len(found.pieces),
+            "problem": found.problem,
+            "durationMs": round((time.perf_counter() - started_at) * 1000),
+        }
+        logger.info("documents searched", extra={"fields": fields})
+        return FoundPieces(
+            problem=found.problem,
+            model=embedding_model,
+            pieces=[
+                FoundPiece(
+                    document_id=UUID(one.document_id), page=one.page, text=one.text
+                )
+                for one in found.pieces
+            ],
+        )
+
     @router.get("/{document_id}/text")
     async def text(
         document_id: UUID, user_id: UserId, first: Annotated[int, Query(ge=1)] = 1
@@ -83,6 +130,6 @@ def documents_router(
     async def delete(document_id: UUID, user_id: UserId) -> None:
         """Stops the reading first. Otherwise the text could be saved afterwards."""
         await stop(str(document_id))
-        await texts.delete(user_id, str(document_id))
+        await preparer.delete(user_id, str(document_id))
 
     return router

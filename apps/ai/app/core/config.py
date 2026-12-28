@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     documents_dir: Path = Path("../../data/documents")
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
+    ollama_embedding_model: str = Field(default="embeddinggemma", min_length=1)
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -70,7 +71,7 @@ class Settings(BaseSettings):
             raise ValueError("Ollama must run on this computer")
         return value
 
-    @field_validator("ollama_chat_model")
+    @field_validator("ollama_chat_model", "ollama_embedding_model")
     @classmethod
     def no_cloud_models(cls, value: str) -> str:
         # Ollama's paid models have names such as "model:cloud" or "model:120b-cloud".

@@ -1,4 +1,6 @@
-import type { Document, ReadResult } from '@assistant/contracts';
+import type { Document, FoundPieces, ReadResult } from '@assistant/contracts';
+import progressContract from '@assistant/contracts/schemas/search-progress.schema.json' with { type: 'json' };
+import resultsContract from '@assistant/contracts/schemas/search-results.schema.json' with { type: 'json' };
 import schema from '@assistant/contracts/schemas/document.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Express } from 'express';
@@ -16,7 +18,10 @@ import {
   type DocumentReader,
   type DocumentWorker,
 } from '../src/modules/documents/document-worker.js';
-import { createDocumentsRepository } from '../src/modules/documents/documents.repository.js';
+import {
+  createDocumentsRepository,
+  type Job,
+} from '../src/modules/documents/documents.repository.js';
 import { createDocumentsService } from '../src/modules/documents/documents.service.js';
 import { cleanName, MAX_FILE_BYTES } from '../src/modules/documents/file-content.js';
 import { createFileStore } from '../src/modules/documents/file-store.js';
@@ -24,10 +29,13 @@ import { ada, eve, tokenIsUserId } from './chat-helpers.js';
 import { buildApp, silentLogger } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
-const isDocument = new Ajv2020({
+const ajv = new Ajv2020({
   allowUnionTypes: true,
   formats: { uuid: /^[0-9a-f-]{36}$/, 'date-time': (v: string) => !!Date.parse(v) },
-}).compile(schema);
+});
+const isDocument = ajv.compile(schema);
+const isProgress = ajv.compile(progressContract);
+const isResults = ajv.compile(resultsContract);
 
 const PDF = Buffer.from('%PDF-1.7\nnot read by Node.js');
 const fine: ReadResult = { problem: null, pageCount: 3, emptyPages: 1 };
@@ -69,6 +77,9 @@ async function build({ retryMs = 5 } = {}) {
 function fakeReader() {
   const texts = new Map<string, string>();
   const reads: string[] = [];
+  const prepared: Job[] = [];
+  const searches: string[] = [];
+  const found: FoundPieces['pieces'] = [];
   const state = { read: async (): Promise<ReadResult> => fine, isAway: false };
   const requireThere = () => {
     if (state.isAway) throw new ReaderAwayError('not there');
@@ -77,6 +88,23 @@ function fakeReader() {
     state,
     texts,
     reads,
+    prepared,
+    searches,
+    found,
+    prepare: async (job) => {
+      requireThere();
+      prepared.push(job);
+    },
+    progress: async (userId) => ({
+      ...{ problem: null, model: 'embed', isPaused: false },
+      documents: prepared
+        .filter((job) => job.userId === userId)
+        .map(({ id }) => ({ documentId: id, done: 4, total: 10, hasFailed: false })),
+    }),
+    search: async (userId, question) => {
+      searches.push(`${userId} ${question}`);
+      return { problem: null, model: 'embed', pieces: found };
+    },
     read: async ({ id, userId }, stopped) => {
       requireThere();
       reads.push(id);
@@ -408,6 +436,78 @@ describe('deleting', () => {
     );
     expect(reader.texts.size).toBe(0);
     expect(reader.reads).toEqual([]);
+  });
+});
+
+describe('searching', () => {
+  const search = (question: unknown, user = ada) =>
+    as(user, 'post', '/search').send({ question });
+
+  it('has each ready file prepared once, with its name', async () => {
+    worker.start();
+    const { id } = await add('Lease.pdf');
+    await waitFor(async () => reader.prepared.length === 1);
+    expect(reader.prepared[0]).toMatchObject({ id, userId: ada, name: 'Lease.pdf' });
+    await add('Second.pdf');
+    await waitFor(async () => reader.prepared.length === 2);
+    await worker.stop();
+    await build();
+    worker.start();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(reader.prepared).toHaveLength(2);
+  });
+
+  it('also prepares files from before there was a search', async () => {
+    const { id } = await add();
+    await database.db
+      .collection('documents')
+      .updateOne({}, { $set: { status: 'ready', pageCount: 1, emptyPages: 0 } });
+    const before = await as(ada, 'get', '/progress').expect(200);
+    expect(isProgress(before.body)).toBe(true);
+    expect(before.body.documents).toEqual([
+      { documentId: id, done: 0, total: null, hasFailed: false },
+    ]);
+    expect((await as(eve, 'get', '/progress')).body.documents).toEqual([]);
+    reader.state.isAway = true; // The AI service starts later.
+    worker.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    reader.state.isAway = false;
+    await waitFor(async () => reader.prepared.length === 1);
+    expect(reader.prepared[0]?.id).toBe(id);
+    expect((await as(ada, 'get', '/progress')).body.documents[0].done).toBe(4);
+  });
+
+  it('gives the pieces with name and page', async () => {
+    const { id } = await add('Lease.pdf');
+    reader.found.push({ documentId: id, page: 7, text: 'The rent is due.' });
+    const { body } = await search('  When is the rent due? ').expect(200);
+    expect(isResults(body)).toBe(true);
+    const result = { documentId: id, name: 'Lease.pdf', kind: 'pdf', page: 7 };
+    expect(body.results).toEqual([{ ...result, text: 'The rent is due.' }]);
+    expect(reader.searches).toEqual([`${ada} When is the rent due?`]);
+  });
+
+  it('never shows a file of another person or a deleted one', async () => {
+    const { id } = await add('Lease.pdf');
+    reader.found.push({ documentId: id, page: 1, text: 'secret' });
+    expect((await search('rent', eve)).body.results).toEqual([]);
+    expect(reader.searches).toEqual([`${eve} rent`]);
+    reader.state.isAway = true; // So the pieces are still there for a moment.
+    await as(ada, 'delete', `/${id}`).expect(204);
+    expect((await search('rent')).body.results).toEqual([]);
+  });
+
+  it.each(['', '  ', 'x'.repeat(301), 5, undefined])('refuses %j', async (question) => {
+    await search(question).expect(400);
+    expect(reader.searches).toEqual([]);
+  });
+
+  it('needs a login', async () => {
+    await request(app)
+      .post('/api/v1/documents/search')
+      .send({ question: 'a' })
+      .expect(401);
+    await request(app).get('/api/v1/documents/progress').expect(401);
   });
 });
 

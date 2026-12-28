@@ -1,3 +1,4 @@
+import type { SearchDocuments } from '@assistant/contracts';
 import { Router, type Request } from 'express';
 import { once } from 'node:events';
 import { z } from 'zod';
@@ -12,6 +13,10 @@ const RUN_OUT_MS = 10_000;
 const textQuery = z.object({
   first: z.coerce.number('Choose a page.').int().min(1).max(1_000_000).default(1),
 });
+
+const searchBody = z.strictObject({
+  question: z.string('Write what you are looking for.').trim().min(1).max(300),
+}) satisfies z.ZodType<SearchDocuments>;
 
 /** /api/v1/documents: a person's own files, and nobody else's. */
 export function documentRoutes(auth: AuthService, documents: DocumentsService): Router {
@@ -43,6 +48,16 @@ export function documentRoutes(auth: AuthService, documents: DocumentsService): 
       await letRunOut(req);
       throw error;
     }
+  });
+
+  // The question is in the body, not in the address, because addresses end up in logs.
+  router.post('/search', async (req, res) => {
+    const { question } = parse(searchBody, req.body);
+    res.json(await documents.search(userId(req), question));
+  });
+
+  router.get('/progress', async (req, res) => {
+    res.json(await documents.progress(userId(req)));
   });
 
   router.get('/:id', async (req, res) => {

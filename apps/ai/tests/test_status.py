@@ -13,13 +13,14 @@ def status_of(ollama: OllamaClient, chat_model: str = "test-model:4b") -> dict[s
 
 
 def test_everything_works() -> None:
-    assert status_of(fake_ollama("test-model:4b")) == {"ollama": "up", "chat-model": "up"}
+    checks = status_of(fake_ollama("test-model:4b", "embed:latest"))
+    assert checks == {"ollama": "up", "chat-model": "up", "embedding-model": "up"}
 
 
 def test_ollama_runs_but_the_model_is_missing() -> None:
     # A different size of the same model does not count.
     checks = status_of(fake_ollama("test-model:9b"))
-    assert checks == {"ollama": "up", "chat-model": "down"}
+    assert checks == {"ollama": "up", "chat-model": "down", "embedding-model": "down"}
 
 
 def test_model_is_not_reported_when_ollama_is_closed() -> None:

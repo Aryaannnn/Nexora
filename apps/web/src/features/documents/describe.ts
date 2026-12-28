@@ -25,7 +25,8 @@ export function describeSize(bytes: number): string {
 }
 
 /** Only a PDF has real pages. The text of other files is cut into parts. */
-export const unitOf = ({ kind }: Document) => (kind === 'pdf' ? 'page' : 'part');
+export const unitOf = ({ kind }: Pick<Document, 'kind'>) =>
+  kind === 'pdf' ? 'page' : 'part';
 
 export function describeCount(document: Document): string | undefined {
   const { pageCount } = document;

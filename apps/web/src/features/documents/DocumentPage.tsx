@@ -107,7 +107,7 @@ function Text({ document }: { document: Document }) {
           </p>
         </section>
       ))}
-      {data.total > PAGES_AT_ONCE && (
+      {(first > 1 || last < data.total) && (
         <nav aria-label="More text" className="mt-9 flex justify-between gap-3">
           {first > 1 ? (
             <Link to={`?from=${before}`} className={buttonLook('quiet')}>

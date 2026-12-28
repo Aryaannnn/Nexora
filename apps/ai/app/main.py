@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -16,7 +17,11 @@ from app.core.health import Dependency
 from app.core.logging import configure_logging
 from app.core.ollama import OllamaClient
 from app.core.request_context import RequestContextMiddleware
+from app.documents.embeddings import Embedder
+from app.documents.piece_store import MongoPieces, PieceStore
+from app.documents.preparing import ChatActivity, Preparer
 from app.documents.reading import DocumentReader
+from app.documents.search import DocumentSearch
 from app.documents.texts import DocumentTexts, MongoTexts
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
@@ -35,15 +40,31 @@ def create_app(
     service_secret: str,
     reader: DocumentReader,
     texts: DocumentTexts,
+    pieces: PieceStore,
+    embedding_model: str,
 ) -> FastAPI:
     """Builds the app from its dependencies, so tests can supply fakes."""
-    app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None)
+    activity = ChatActivity()
+    embedder = Embedder(ollama, embedding_model)
+    preparer = Preparer(pieces, texts, embedder, activity)
+    search = DocumentSearch(pieces, embedder)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        work = asyncio.create_task(preparer.run())
+        yield  # The app runs here. What follows happens at shutdown.
+        work.cancel()
+        await asyncio.wait([work])
+
+    app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None, lifespan=lifespan)
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
     app.include_router(health_router(dependencies))
-    app.include_router(status_router(ollama, chat_model))
-    app.include_router(chat_router(ollama, chat_model, toolbox, service_secret))
-    app.include_router(documents_router(reader, texts, service_secret))
+    app.include_router(status_router(ollama, chat_model, embedding_model))
+    app.include_router(chat_router(ollama, chat_model, toolbox, service_secret, activity))
+    app.include_router(
+        documents_router(reader, texts, preparer, search, embedding_model, service_secret)
+    )
     return app
 
 
@@ -65,14 +86,6 @@ def create_production_app() -> FastAPI:
     api_http = httpx.AsyncClient(base_url=settings.api_url, timeout=8)
     tasks = TasksApi(api_http)
 
-    @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield  # The app runs here. What follows happens at shutdown.
-        await ollama_http.aclose()
-        await weather_http.aclose()
-        await api_http.aclose()
-        await mongo.close()
-
     app = create_app(
         dependencies=[Dependency("mongodb", lambda: database.command("ping"))],
         ollama=OllamaClient(ollama_http),
@@ -87,6 +100,19 @@ def create_production_app() -> FastAPI:
         service_secret=settings.ai_service_secret.get_secret_value(),
         reader=DocumentReader(settings.documents_dir),
         texts=MongoTexts(database),
+        pieces=MongoPieces(database, settings.ollama_embedding_model),
+        embedding_model=settings.ollama_embedding_model,
     )
+    work = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with work(app):  # The background work ends before its connections do.
+            yield
+        await ollama_http.aclose()
+        await weather_http.aclose()
+        await api_http.aclose()
+        await mongo.close()
+
     app.router.lifespan_context = lifespan
     return app

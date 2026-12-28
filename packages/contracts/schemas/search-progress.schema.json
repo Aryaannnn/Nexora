@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SearchProgress",
+  "description": "The files that are not yet fully prepared for searching.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["problem", "model", "isPaused", "documents"],
+  "properties": {
+    "problem": {
+      "type": ["string", "null"],
+      "enum": ["model-missing", "ollama-down", null],
+      "description": "Why searching by meaning does not work now. Word search still does."
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model, for the command that downloads it."
+    },
+    "isPaused": {
+      "type": "boolean",
+      "description": "Chat goes first, so the work waits while an answer is written."
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "title": "PreparingDocument",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["documentId", "done", "total", "hasFailed"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Null until the text has been cut into pieces."
+          },
+          "hasFailed": {
+            "type": "boolean",
+            "description": "Only word search works for this file."
+          }
+        }
+      }
+    }
+  }
+}

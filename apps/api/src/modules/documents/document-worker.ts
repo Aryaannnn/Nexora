@@ -1,14 +1,23 @@
-import type { DocumentText, ReadResult } from '@assistant/contracts';
+import type {
+  DocumentText,
+  FoundPieces,
+  ReadResult,
+  SearchProgress,
+} from '@assistant/contracts';
 import type { Logger } from '../../shared/logger.js';
 import type { DocumentsRepository, Job } from './documents.repository.js';
 import type { FileStore } from './file-store.js';
 
-/** The AI service, which reads the files and keeps their text. */
+/** The AI service, which reads the files, keeps their text and searches in it. */
 export interface DocumentReader {
   read: (job: Job, stopped: AbortSignal) => Promise<ReadResult>;
   text: (userId: string, id: string, first: number) => Promise<DocumentText>;
   /** Stops the reading of this file too, if it is going on. */
   deleteText: (userId: string, id: string) => Promise<void>;
+  /** Puts a document on the AI service's own list. Asking twice changes nothing. */
+  prepare: (job: Job) => Promise<void>;
+  progress: (userId: string) => Promise<SearchProgress>;
+  search: (userId: string, question: string) => Promise<FoundPieces>;
 }
 
 /** The AI service could not be asked at all, so the file is not to blame. */
@@ -113,6 +122,11 @@ export function createDocumentWorker(
         hasNews = false;
         if (await doNext()) continue;
         for (const job of await records.listDeleting()) await clean(job);
+        // Also files from before there was a search. The AI service does the work.
+        for (const job of await records.listUnprepared()) {
+          await reader.prepare(job);
+          await records.markPrepared(job);
+        }
         if (!hasNews && !stopped.signal.aborted) await rest(idleMs);
       } catch (error) {
         // MongoDB or the AI service is away for a moment. Never give up for good.

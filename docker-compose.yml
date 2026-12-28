@@ -68,6 +68,7 @@ services:
       # chip. host.docker.internal is how a container reaches your computer.
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-embeddinggemma}
       # The same value as in `api`, so that only our API can ask for answers.
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
       DOCUMENTS_DIR: /data/documents
@@ -90,6 +91,8 @@ services:
 
   mongodb:
     image: mongo:8.0
+    # Otherwise MongoDB takes up to half of Docker's memory for its cache.
+    command: ['mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.5']
     # 127.0.0.1 matters here: this database has no password, so nothing outside your
     # computer may reach it.
     ports: ['127.0.0.1:27017:27017']

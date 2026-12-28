@@ -1,5 +1,10 @@
-import type { Document, DocumentText } from '@assistant/contracts';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type {
+  Document,
+  DocumentText,
+  SearchProgress,
+  SearchResults,
+} from '@assistant/contracts';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../shared/query-client';
 import { useSession } from '../../shared/session-store';
@@ -15,6 +20,9 @@ const file = (more: Partial<Document> = {}): Document => ({
 
 let documents: Document[];
 let text: DocumentText;
+let progress: SearchProgress;
+let results: SearchResults;
+let questions: unknown[];
 let asked: string[];
 let uploads: { name: string; body: unknown }[];
 let beforeUpload: () => Promise<Response | void>;
@@ -22,6 +30,9 @@ let beforeUpload: () => Promise<Response | void>;
 beforeEach(() => {
   documents = [];
   asked = [];
+  questions = [];
+  progress = { problem: null, model: 'embed', isPaused: false, documents: [] };
+  results = { problem: null, model: 'embed', results: [] };
   uploads = [];
   text = { total: 1, pages: [{ number: 1, text: 'Hello' }] };
   beforeUpload = async () => {};
@@ -32,6 +43,11 @@ beforeEach(() => {
       asked.push(`${init?.method ?? 'GET'} ${address.replace('/api/v1', '')}`);
       const [, id, part] = address.replace('/api/v1/', '').split('/');
       const found = documents.find((one) => one.id === id);
+      if (id === 'progress') return Response.json(progress);
+      if (id === 'search') {
+        questions.push(JSON.parse(String(init?.body)));
+        return Response.json(results);
+      }
       if (init?.method === 'POST') {
         const name = decodeURIComponent(new Headers(init.headers).get('x-file-name')!);
         uploads.push({ name, body: init.body });
@@ -147,7 +163,7 @@ describe('the Documents page', () => {
   it('searches by name', async () => {
     documents = [file(), file({ id: 'd2', name: 'Recipe.txt', kind: 'txt' })];
     openPage('/documents');
-    const field = await screen.findByLabelText('Search files');
+    const field = await screen.findByLabelText('Find a file by name');
     await waitFor(() => expect(cards()).toHaveLength(2));
     fireEvent.change(field, { target: { value: ' recipe ' } });
     expect(cards()).toHaveLength(1);
@@ -166,6 +182,78 @@ describe('the Documents page', () => {
     click('Delete');
     await screen.findByText(/No files yet/);
     expect(asked).toContain('DELETE /documents/d1');
+  });
+});
+
+describe('searching inside the files', () => {
+  const search = async (question: string) => {
+    const field = await screen.findByLabelText('What are you looking for?');
+    fireEvent.change(field, { target: { value: question } });
+    click('Search');
+  };
+
+  it('shows the pieces with file and page, and opens that page', async () => {
+    documents = [file()];
+    const text = 'The rent is <b>due</b> on the third.';
+    const result = { documentId: 'd1', name: 'report.pdf', kind: 'pdf', page: 7, text };
+    results.results = [result as SearchResults['results'][number]];
+    const router = openPage('/documents');
+    await search(' When is the rent due? ');
+    const link = await screen.findByRole('link', { name: 'report.pdf, page 7' });
+    expect(questions).toEqual([{ question: 'When is the rent due?' }]);
+    const list = screen.getByRole('list', { name: 'Results' });
+    expect(list.textContent).toContain(text);
+    expect(list.querySelector('b')).toBeNull();
+
+    fireEvent.click(link);
+    await waitFor(() => expect(asked).toContain('GET /documents/d1/text?first=7'));
+    await act(() => router.navigate(-1));
+    await screen.findByRole('link', { name: 'report.pdf, page 7' });
+    expect(questions).toHaveLength(1);
+  });
+
+  it('says so when nothing fits', async () => {
+    documents = [file()];
+    openPage('/documents');
+    await search('unicorns');
+    await screen.findByText(/Nothing in your documents fits well/);
+  });
+
+  it('names the command when the model is missing', async () => {
+    documents = [file()];
+    progress.problem = 'model-missing';
+    progress.documents = [{ documentId: 'd1', done: 0, total: 9, hasFailed: false }];
+    results.problem = 'model-missing';
+    openPage('/documents');
+    await screen.findByText('ollama pull embed');
+    await search('rent');
+    await screen.findByText(/Searched by words only/);
+    screen.getByText(/still being prepared/);
+  });
+
+  it('shows the progress of each file until it is searchable', async () => {
+    documents = [file(), file({ id: 'd2', name: 'b.pdf' })];
+    progress.documents = [
+      { documentId: 'd1', done: 40, total: 120, hasFailed: false },
+      { documentId: 'd2', done: 3, total: 9, hasFailed: true },
+    ];
+    openPage('/documents');
+    await waitFor(() => expect(cards()[0]).toContain('Preparing search: 40 of 120'));
+    expect(cards()[1]).toContain('Only searching by words works');
+    progress = { ...progress, isPaused: true };
+    await waitFor(() => expect(cards()[0]).toContain('Search waits while Nexora'), {
+      timeout: 4000,
+    });
+    progress = { ...progress, documents: [] };
+    await waitFor(() => expect(cards()[0]).not.toContain('Search waits'), {
+      timeout: 4000,
+    });
+  });
+
+  it('has no search box without files', async () => {
+    openPage('/documents');
+    await screen.findByText(/No files yet/);
+    expect(screen.queryByRole('search')).toBeNull();
   });
 });
 

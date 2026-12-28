@@ -1,5 +1,15 @@
-import type { Document, DocumentText } from '@assistant/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  Document,
+  DocumentText,
+  SearchProgress,
+  SearchResults,
+} from '@assistant/contracts';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useState } from 'react';
 import { apiGet, apiSend, apiUpload } from '../../shared/api-client';
 import { messageFor } from '../../shared/http';
@@ -23,6 +33,30 @@ export function useDocuments() {
     queryKey: [...useKey(), 'list'],
     queryFn: ({ signal }) => apiGet<Document[]>('/documents', signal),
     refetchInterval: ({ state }) => state.data?.some(isUnfinished) && ASK_AGAIN_MS,
+    retry: false,
+  });
+}
+
+/** How far the search is prepared. Asks again while there is something left to do. */
+export function useSearchProgress(documents: Document[] | undefined) {
+  // Finished files start being prepared, so a change of this list asks again.
+  const ready = documents?.filter(({ status }) => status === 'ready').map(({ id }) => id);
+  return useQuery({
+    queryKey: [...useKey(), 'progress', ready],
+    queryFn: ({ signal }) => apiGet<SearchProgress>('/documents/progress', signal),
+    enabled: !!ready?.length,
+    refetchInterval: ({ state }) => !!state.data?.documents.length && ASK_AGAIN_MS,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+export function useSearch(question: string) {
+  return useQuery({
+    queryKey: [...useKey(), 'search', question],
+    queryFn: () => apiSend<SearchResults>('POST', '/documents/search', { question }),
+    enabled: question !== '',
+    staleTime: 60_000, // Coming back from a page shows the same results at once.
     retry: false,
   });
 }
@@ -55,7 +89,10 @@ export function useDeleteDocument() {
   const key = useKey();
   return useMutation({
     mutationFn: (id: string) => apiSend<void>('DELETE', `/documents/${id}`),
-    onSettled: () => client.invalidateQueries({ queryKey: [...key, 'list'] }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: [...key, 'search'] });
+      return client.invalidateQueries({ queryKey: [...key, 'list'] });
+    },
   });
 }
 

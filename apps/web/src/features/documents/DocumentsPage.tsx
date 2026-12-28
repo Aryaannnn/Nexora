@@ -1,4 +1,4 @@
-import type { Document } from '@assistant/contracts';
+import type { Document, PreparingDocument } from '@assistant/contracts';
 import { FileText, ScrollText, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -6,12 +6,14 @@ import { Button, IconButton, SearchField } from '../../components/controls';
 import { messageFor } from '../../shared/http';
 import { DeleteDocumentDialog } from './DeleteDocumentDialog';
 import { describeCount, describeSize } from './describe';
+import { DocumentSearch, ProblemHelp } from './DocumentSearch';
 import { DocumentStatus } from './DocumentStatus';
 import { UploadArea } from './UploadArea';
-import { useDocuments } from './use-documents';
+import { useDocuments, useSearchProgress } from './use-documents';
 
 export function DocumentsPage() {
   const { data: documents, error, isPending, refetch } = useDocuments();
+  const { data: progress } = useSearchProgress(documents);
   const [search, setSearch] = useState('');
   const [toDelete, setToDelete] = useState<Document>();
   const wanted = search.trim().toLowerCase();
@@ -23,15 +25,17 @@ export function DocumentsPage() {
         My documents
       </h1>
       <p className="mt-1.5 text-soft">
-        Add files, and Nexora reads their text. Asking about them comes later.
+        Add files, and search in them by meaning and by words. Chats cannot use them yet.
       </p>
+
+      {documents && documents.length > 0 && <DocumentSearch progress={progress} />}
 
       <UploadArea />
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Files</h2>
         <div className="w-full sm:w-72">
-          <SearchField label="Search files" value={search} onChange={setSearch} />
+          <SearchField label="Find a file by name" value={search} onChange={setSearch} />
         </div>
       </div>
 
@@ -42,6 +46,11 @@ export function DocumentsPage() {
             Try again
           </Button>
         </div>
+      )}
+      {progress?.problem && (
+        <p role="status" className="mt-4 text-warn">
+          Preparing your files waits. <ProblemHelp {...progress} />
+        </p>
       )}
       {isPending && <p className="py-10 text-center text-soft">Loading your files…</p>}
       {shown?.length === 0 && (
@@ -59,6 +68,8 @@ export function DocumentsPage() {
           <DocumentCard
             key={document.id}
             document={document}
+            preparing={progress?.documents.find((one) => one.documentId === document.id)}
+            isPaused={progress?.isPaused}
             onDelete={() => setToDelete(document)}
           />
         ))}
@@ -75,7 +86,12 @@ export function DocumentsPage() {
   );
 }
 
-function DocumentCard(props: { document: Document; onDelete: () => void }) {
+function DocumentCard(props: {
+  document: Document;
+  preparing?: PreparingDocument;
+  isPaused?: boolean;
+  onDelete: () => void;
+}) {
   const { document } = props;
   const { id, name, kind, size, status } = document;
   const isPdf = kind === 'pdf';
@@ -112,7 +128,7 @@ function DocumentCard(props: { document: Document; onDelete: () => void }) {
         />
       </div>
       <p className="mt-4 min-h-6 text-sm">
-        <DocumentStatus document={document} />
+        <DocumentStatus {...props} />
       </p>
     </li>
   );

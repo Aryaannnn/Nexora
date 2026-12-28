@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 4 of 13, tools and tasks, is complete. Milestone 5, documents, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, and Nexora reads their text. Asking questions about them comes next. Then come memory (milestone 6), voice, and more.
+**Status: milestone 4 of 13, tools and tasks, is complete. Milestone 5, documents, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents and search in them. Answers from documents in a chat come next. Then come memory (milestone 6), voice, and more.
 
 ## How it fits together
 
@@ -28,10 +28,11 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
    node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace(/^(ACCESS_TOKEN|AI_SERVICE)_SECRET=\r?$/gm,(line)=>line.trim()+require('crypto').randomBytes(32).toString('base64url')))"
    ```
 
-3. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first.
+3. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first. The second model, 0.6 GB, finds text in your documents by meaning.
 
    ```bash
    ollama pull qwen3.5:4b
+   ollama pull embeddinggemma
    ```
 
 4. Start everything:
@@ -71,7 +72,7 @@ npm run dev:web
 
 ## Run the checks
 
-You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python. The API tests use MongoDB, in separate databases whose names end in `_test`. They never touch your own data.
+You need Node.js 22.24 or later, and [uv](https://docs.astral.sh/uv/) for Python. The API tests and the document search tests use MongoDB, in separate databases whose names end in `_test`. They never touch your own data.
 
 ```bash
 npm ci
@@ -157,7 +158,23 @@ CI fails if the generated files do not match the schemas.
 - Text files must be saved as UTF-8, which is normal today. A text may have 2 million characters.
 - Each file is read by a small program of its own, with at most 2 minutes and 512 MB of memory. A bad file can stop only itself. [This note](docs/decisions/0006-files-are-read-apart.md) explains why, and which PDF library we use.
 - Text in a document is data. It is shown as plain text and is never an instruction.
-- Deleting removes the file, its record and its text for good. You see only your own files.
+- Deleting removes the file, its record, its text and everything made for searching. You see only your own files.
+
+### Search in documents
+
+- Write what you are looking for on the Documents page and press Enter. You get at most 5 places, each with the file, the page, and a link that opens the page.
+- Nexora searches in two ways and combines them. By meaning, "puppy" finds "dogs are welcome". By words, it finds exact names and numbers. [This note](docs/decisions/0007-search-by-meaning-and-by-words.md) explains how, with measurements.
+- If nothing fits well, the page says so. A result can still be about your topic without answering your question.
+- After reading, each file is prepared in the background, up to a second for each piece of 150 words, so a file with 100 pages takes a few minutes. The card shows how far it is. Files from before are prepared too, and after a restart the work goes on.
+- Chat goes first: while Nexora writes an answer, preparing waits.
+- If the model is missing, the page shows the command that downloads it. Until then, only the search by words works.
+- To use another embedding model, change `OLLAMA_EMBEDDING_MODEL` in `.env` and run the start command again. All files are then prepared again. The limit for "fits well" in `apps/ai/app/documents/search.py` was measured for EmbeddingGemma, so it needs a new value.
+- To test the search with the real model, or to measure its memory, run one of these. They use made-up documents in databases of their own:
+
+  ```
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.document_search
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.search_memory
+  ```
 
 ## Tools
 

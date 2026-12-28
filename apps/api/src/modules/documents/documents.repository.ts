@@ -15,6 +15,8 @@ interface DocumentRecord {
   problem: Document['problem'];
   pageCount: number | null;
   emptyPages: number | null;
+  /** True when the AI service knows that it should make this file searchable. */
+  isPrepared?: boolean;
   /** How often reading was begun without an end. */
   tries: number;
   createdAt: Date;
@@ -26,6 +28,7 @@ export type NewDocument = Pick<DocumentRecord, 'name' | 'kind' | 'size'> & { id:
 export interface Job {
   id: string;
   userId: string;
+  name: string;
   kind: Document['kind'];
   tries: number;
 }
@@ -38,6 +41,8 @@ export interface DocumentsRepository {
   open: (userId: string, id: string) => Promise<Document>;
   list: (userId: string) => Promise<Document[]>;
   find: (userId: string, id: string) => Promise<Document | undefined>;
+  /** Ready files that the AI service has not heard about yet. */
+  unprepared: (userId: string) => Promise<string[]>;
   usage: (userId: string) => Promise<{ files: number; bytes: number }>;
   /** Hides it. The background work then removes everything that belongs to it. */
   markDeleting: (userId: string, id: string) => Promise<Job | undefined>;
@@ -52,6 +57,8 @@ export interface DocumentsRepository {
   recover: (maxTries: number, startedAt: Date) => Promise<void>;
   listDeleting: () => Promise<Job[]>;
   remove: (job: Job) => Promise<void>;
+  listUnprepared: () => Promise<Job[]>;
+  markPrepared: (job: Job) => Promise<void>;
 }
 
 type Result = Pick<Document, 'problem'> & Pick<ReadResult, 'pageCount' | 'emptyPages'>;
@@ -111,6 +118,11 @@ export function createDocumentsRepository(db: Db): DocumentsRepository {
     find: async (userId, id) => {
       const record = await documents.findOne({ ...visible(userId), _id: id });
       return record ? toDocument(record) : undefined;
+    },
+
+    unprepared: async (userId) => {
+      const filter = { ...UNPREPARED, userId: new ObjectId(userId) };
+      return (await documents.find(filter).toArray()).map(({ _id }) => _id);
     },
 
     // Also counts files that are being deleted, because they still take up space.
@@ -178,11 +190,22 @@ export function createDocumentsRepository(db: Db): DocumentsRepository {
     remove: async (job) => {
       await documents.deleteOne({ ...jobFilter(job), status: 'deleting' });
     },
+
+    listUnprepared: async () => (await documents.find(UNPREPARED).toArray()).map(toJob),
+
+    markPrepared: async (job) => {
+      await documents.updateOne(jobFilter(job), { $set: { isPrepared: true } });
+    },
   };
 }
 
-const toJob = ({ _id, userId, kind, tries }: DocumentRecord): Job => ({
-  ...{ id: _id, userId: userId.toHexString(), kind, tries },
+const UNPREPARED: Filter<DocumentRecord> = {
+  status: 'ready',
+  isPrepared: { $ne: true },
+};
+
+const toJob = ({ _id, userId, name, kind, tries }: DocumentRecord): Job => ({
+  ...{ id: _id, userId: userId.toHexString(), name, kind, tries },
 });
 
 function toDocument(record: DocumentRecord): Document {

@@ -38,6 +38,16 @@ jobs:
 
   python:
     runs-on: ubuntu-latest
+    services:
+      # The search tests use a real database, also for the word search.
+      mongodb:
+        image: mongo:8.0
+        ports: ['127.0.0.1:27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

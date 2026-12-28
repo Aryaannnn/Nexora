@@ -43,6 +43,12 @@ const SERVICES: Record<string, ServiceInfo> = {
     problem: 'is not downloaded',
     fix: 'Run "ollama pull" with the model name from OLLAMA_CHAT_MODEL in your .env file.',
   },
+  'embedding-model': {
+    label: 'Embedding model',
+    purpose: 'Finds text in your documents by meaning',
+    problem: 'is not downloaded',
+    fix: 'Run: ollama pull embeddinggemma. If your .env file names another model in OLLAMA_EMBEDDING_MODEL, use that name.',
+  },
 };
 
 export function SystemStatusPage() {
@@ -103,7 +109,7 @@ const labelFor = (name: string) => SERVICES[name]?.label ?? name;
 
 /** A model is a file, so it is "ready" or "missing" rather than running or down. */
 function stateWord({ name, status }: DependencyCheck): string {
-  if (name === 'chat-model') return status === 'up' ? 'Ready' : 'Missing';
+  if (name.endsWith('-model')) return status === 'up' ? 'Ready' : 'Missing';
   return status === 'up' ? 'Running' : 'Down';
 }
 

@@ -1,4 +1,9 @@
-import type { Document, DocumentText } from '@assistant/contracts';
+import type {
+  Document,
+  DocumentText,
+  SearchProgress,
+  SearchResults,
+} from '@assistant/contracts';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -32,6 +37,9 @@ export interface DocumentsService {
   find: (userId: string, id: string) => Promise<Document>;
   text: (userId: string, id: string, first: number) => Promise<DocumentText>;
   delete: (userId: string, id: string) => Promise<void>;
+  /** Which files are not fully searchable yet. */
+  progress: (userId: string) => Promise<SearchProgress>;
+  search: (userId: string, question: string) => Promise<SearchResults>;
 }
 
 export function createDocumentsService(
@@ -104,6 +112,29 @@ export function createDocumentsService(
         throw new AppError(409, 'NOT_READY', 'This document has no text to show yet.');
       }
       return reader.text(userId, id, first);
+    },
+
+    progress: async (userId) => {
+      // In this order: a file that moves from one list to the other is never missed.
+      const unprepared = await records.unprepared(userId);
+      const progress = await reader.progress(userId);
+      const known = new Set(progress.documents.map(({ documentId }) => documentId));
+      const added = unprepared
+        .filter((id) => !known.has(id))
+        .map((id) => ({ documentId: id, done: 0, total: null, hasFailed: false }));
+      return { ...progress, documents: [...progress.documents, ...added] };
+    },
+
+    search: async (userId, question) => {
+      const { problem, model, pieces } = await reader.search(userId, question);
+      // The names come from our own records, so only files of this person can appear.
+      const own = new Map((await records.list(userId)).map((one) => [one.id, one]));
+      const results = pieces.flatMap(({ documentId, page, text }) => {
+        const file = own.get(documentId);
+        if (!file) return [];
+        return [{ documentId, name: file.name, kind: file.kind, page, text }];
+      });
+      return { problem, model, results };
     },
 
     delete: async (userId, id) => {

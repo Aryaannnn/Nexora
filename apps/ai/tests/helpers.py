@@ -5,11 +5,13 @@ from typing import Any
 
 import httpx2 as httpx
 from fastapi import FastAPI
+from pymongo import AsyncMongoClient
 
 from app.clients.tasks_api import TasksApi
 from app.contracts import DocumentPage, DocumentText
 from app.core.health import Dependency
 from app.core.ollama import OllamaClient
+from app.documents.piece_store import MongoPieces, PieceStore
 from app.documents.reading import DocumentReader
 from app.documents.texts import DocumentTexts
 from app.main import create_app
@@ -44,6 +46,16 @@ class FakeTexts:
         self.saved.pop((user_id, document_id), None)
 
 
+class NoPieces(MongoPieces):
+    """For tests that are not about searching. They need no database."""
+
+    def __init__(self) -> None:
+        super().__init__(AsyncMongoClient(connect=False)["not_used_test"], "embed")
+
+    async def delete(self, user_id: str, document_id: str) -> None:
+        pass
+
+
 ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
 
 
@@ -61,7 +73,10 @@ def says(*texts: str, done_reason: str = "stop") -> ChatAnswer:
 
 
 def fake_ollama(
-    *models: str, running: bool = True, chat: ChatAnswer | None = None
+    *models: str,
+    running: bool = True,
+    chat: ChatAnswer | None = None,
+    embed: ChatAnswer | None = None,
 ) -> OllamaClient:
     """An Ollama that lives inside the test. No network and no download needed."""
 
@@ -74,7 +89,9 @@ def fake_ollama(
             return httpx.Response(200, json={"models": [{"name": m} for m in models]})
         if request.url.path == "/api/chat" and chat:
             return chat(json.loads(request.content))
-        return httpx.Response(404)
+        if request.url.path == "/api/embed" and embed:
+            return embed(json.loads(request.content))
+        return httpx.Response(404, json={"error": "model not found"})
 
     transport = httpx.MockTransport(answer)
     return OllamaClient(httpx.AsyncClient(transport=transport, base_url="http://ollama"))
@@ -87,6 +104,7 @@ def build_app(
     toolbox: Toolbox | None = None,
     reader: DocumentReader | None = None,
     texts: DocumentTexts | None = None,
+    pieces: PieceStore | None = None,
 ) -> FastAPI:
     return create_app(
         list(dependencies),
@@ -96,6 +114,8 @@ def build_app(
         service_secret=SECRET,
         reader=reader or DocumentReader(Path("no-such-folder")),
         texts=texts or FakeTexts(),
+        pieces=pieces or NoPieces(),
+        embedding_model="embed",
     )
 
 

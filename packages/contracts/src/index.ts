@@ -18,6 +18,11 @@ export type { DependencyCheck, HealthReport } from './generated/health-report.js
 export type { Message } from './generated/message.js';
 export type { ReadDocument } from './generated/read-document.js';
 export type { ReadResult } from './generated/read-result.js';
+export type { FoundPieces } from './generated/found-pieces.js';
+export type { PrepareDocument } from './generated/prepare-document.js';
+export type { SearchDocuments } from './generated/search-documents.js';
+export type { PreparingDocument, SearchProgress } from './generated/search-progress.js';
+export type { SearchResult, SearchResults } from './generated/search-results.js';
 export type { RegenerateMessage } from './generated/regenerate-message.js';
 export type { SendMessage } from './generated/send-message.js';
 export type { Session } from './generated/session.js';

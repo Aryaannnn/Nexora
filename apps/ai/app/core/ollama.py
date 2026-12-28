@@ -11,6 +11,9 @@ CONTEXT_TOKENS = 8000
 # two minutes, and reading a long chat takes most of the rest of the time limit.
 ANSWER_TOKENS = 600
 READ_SECONDS = 280
+# Four pieces take up to five seconds. Loading the model first, on a busy computer, can
+# take much longer.
+EMBED_SECONDS = 60
 # Marks where a model's thinking begins and ends. Small models sometimes write one even
 # with thinking turned off. Each marker is one token, so it is never cut in two.
 THINKING_MARKERS = ("<think>", "</think>")
@@ -72,6 +75,22 @@ class OllamaClient:
         downloaded = {model["name"] for model in response.json()["models"]}
         if _with_tag(name) not in downloaded:
             raise ModelNotDownloadedError(f"Run: ollama pull {name}")
+
+    async def embed(self, model: str, texts: Sequence[str]) -> object:
+        """Asks for one embedding for each text. The caller checks the answer."""
+        response = await self._http.post(
+            "/api/embed",
+            # Kept in memory for only two minutes, because the chat model needs the room.
+            json={"model": model, "input": list(texts), "keep_alive": "2m"},
+            timeout=httpx.Timeout(EMBED_SECONDS, connect=5),
+        )
+        if response.status_code == httpx.codes.NOT_FOUND:
+            raise ModelNotDownloadedError(f"Run: ollama pull {model}")
+        response.raise_for_status()
+        try:
+            return response.json()["embeddings"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise BrokenAnswerError("the answer has no embeddings") from error
 
     async def chat(
         self,

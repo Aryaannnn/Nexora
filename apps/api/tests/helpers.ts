@@ -67,6 +67,8 @@ export const noDocuments: DocumentsService = {
   find: notAvailable,
   text: notAvailable,
   delete: notAvailable,
+  progress: notAvailable,
+  search: notAvailable,
 };
 
 /** For tests that are not about study plans. */
