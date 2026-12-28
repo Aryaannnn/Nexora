@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { useSession } from '../../shared/session-store';
+import { LINK } from '../../components/controls';
 import { AuthForm } from './AuthForm';
 
 export function LoginPage() {
@@ -14,7 +15,7 @@ export function LoginPage() {
       notice={hasExpired ? 'Your session has ended. Please log in again.' : undefined}
     >
       No account yet?{' '}
-      <Link to="/register" className="font-medium text-accent hover:underline">
+      <Link to="/register" className={LINK}>
         Create one
       </Link>
     </AuthForm>

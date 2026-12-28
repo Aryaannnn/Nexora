@@ -2,6 +2,9 @@ import type { Credentials } from '@assistant/contracts';
 import { useMutation } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
 import { Navigate } from 'react-router';
+import { Button } from '../../components/controls';
+import { Orb } from '../../components/Orb';
+import { Particles } from '../../components/Particles';
 import { logIn } from '../../shared/auth-client';
 import { messageFor } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
@@ -35,37 +38,43 @@ export function AuthForm(props: AuthFormProps) {
   }
 
   return (
-    <section className="mx-auto w-full max-w-sm px-5 py-12 sm:py-20">
-      <h1 className="text-3xl font-semibold tracking-tight">{props.title}</h1>
-      {props.notice && <p className="mt-3 text-muted">{props.notice}</p>}
+    <div className="relative min-h-full">
+      <Particles />
+      <section className="relative mx-auto w-full max-w-md px-4 pb-10">
+        <Orb className="mx-auto -mb-4 w-40" />
+        <p className="text-center text-2xl font-semibold tracking-tight">
+          Your Mind. Amplified.
+        </p>
 
-      <form onSubmit={submit} className="mt-8 space-y-5">
-        <Field label="Email" name="email" type="email" autoComplete="username" />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete={props.passwordKind}
-          minLength={props.passwordKind === 'new-password' ? 12 : undefined}
-          maxLength={128}
-          hint={props.passwordHint}
-        />
-        {error && (
-          <p role="alert" className="text-bad">
-            {messageFor(error)}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={isPending}
-          className="w-full cursor-pointer rounded-lg bg-accent px-4 py-2.5 font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-60"
-        >
-          {props.submitLabel}
-        </button>
-      </form>
+        <div className="glass mt-6 rounded-3xl p-6 sm:p-8">
+          <h1 className="text-xl font-semibold">{props.title}</h1>
+          {props.notice && <p className="mt-2 text-warn">{props.notice}</p>}
 
-      <p className="mt-6 text-sm text-muted">{props.children}</p>
-    </section>
+          <form onSubmit={submit} className="mt-5 space-y-5">
+            <Field label="Email" name="email" type="email" autoComplete="username" />
+            <Field
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete={props.passwordKind}
+              minLength={props.passwordKind === 'new-password' ? 12 : undefined}
+              maxLength={128}
+              hint={props.passwordHint}
+            />
+            {error && (
+              <p role="alert" className="text-bad">
+                {messageFor(error)}
+              </p>
+            )}
+            <Button type="submit" kind="primary" disabled={isPending} className="w-full">
+              {props.submitLabel}
+            </Button>
+          </form>
+
+          <p className="mt-6 text-sm text-soft">{props.children}</p>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -91,10 +100,10 @@ function Field({ label, hint, ...input }: FieldProps) {
         id={input.name}
         required
         aria-describedby={hintId}
-        className="mt-1.5 w-full rounded-lg border border-line bg-panel px-3 py-2.5"
+        className="field mt-1.5"
       />
       {hint && (
-        <p id={hintId} className="mt-1.5 text-sm text-muted">
+        <p id={hintId} className="mt-1.5 text-sm text-soft">
           {hint}
         </p>
       )}

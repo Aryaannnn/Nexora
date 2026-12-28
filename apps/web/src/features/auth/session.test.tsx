@@ -1,6 +1,6 @@
 import type { Session } from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ const user = {
   email: 'ada@example.com',
   createdAt: '2026-01-01T00:00:00.000Z',
 };
-const chat = { id: 'c1', title: 'Private plans' };
+const chat = { id: 'c1', title: 'Private plans', updatedAt: user.createdAt };
 const refuse = () =>
   Response.json({ code: 'NO', message: 'No.', requestId: 'r1' }, { status: 401 });
 
@@ -192,15 +192,18 @@ describe('logging out', () => {
   it('shows the login page and forgets all cached data', async () => {
     useSession.getState().start(server.sessionNow());
     openPage();
-    expect(await screen.findByText(chat.title)).toBeInTheDocument();
+    const chats = within(screen.getByRole('navigation', { name: 'Chats' }));
+    expect(await chats.findByText(chat.title)).toBeInTheDocument();
     expect(queryClient.getQueryCache().getAll()).not.toEqual([]);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
-    expect(screen.queryByText(chat.title)).not.toBeInTheDocument();
+    expect(screen.queryAllByText(chat.title)).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(queryClient.getQueryCache().getAll()).toEqual([]);
     expect(server.state.accepted).toBeNull();
   });
@@ -211,6 +214,7 @@ describe('logging out', () => {
     await screen.findByText(user.email);
     server.state.isOffline = true;
 
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByText(/Not logged out/)).toBeInTheDocument();

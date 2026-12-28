@@ -1,0 +1,51 @@
+import type { LucideIcon } from 'lucide-react';
+import type { ButtonHTMLAttributes } from 'react';
+
+const KINDS = {
+  primary:
+    'bg-linear-to-r from-[#3568e6] to-[#5a5fee] text-white shadow-[0_8px_26px_-12px_#4c86ff] hover:brightness-110',
+  quiet: 'glass text-ink hover:border-line-bright',
+  danger: 'border border-bad/35 bg-bad/10 text-bad hover:bg-bad/20',
+};
+
+/** The look of a button, for links that should look like one too. */
+export const buttonLook = (kind: keyof typeof KINDS) =>
+  `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-medium whitespace-nowrap transition-[filter,border-color,background-color] disabled:opacity-50 ${KINDS[kind]}`;
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  kind?: keyof typeof KINDS;
+  icon?: LucideIcon;
+};
+
+export function Button(props: ButtonProps) {
+  const { kind = 'quiet', icon: Icon, children, className = '', ...rest } = props;
+  return (
+    <button type="button" {...rest} className={`${buttonLook(kind)} ${className}`}>
+      {Icon && <Icon className="size-4.5 shrink-0" aria-hidden="true" />}
+      {children}
+    </button>
+  );
+}
+
+/** A button without words. The label is for screen readers and the mouse pointer. */
+export function IconButton(props: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+}) {
+  const { icon: Icon, label, onClick } = props;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex size-10 shrink-0 items-center justify-center rounded-lg text-soft transition-colors hover:bg-white/7 hover:text-ink"
+    >
+      <Icon className="size-5" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Links inside a text, and small buttons that look like one. */
+export const LINK = 'font-medium text-cyan hover:underline';

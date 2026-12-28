@@ -1,25 +1,33 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'midnight' | 'carbon';
 
 interface ThemeState {
   theme: Theme;
-  toggle: () => void;
+  setTheme: (theme: Theme) => void;
 }
 
-const systemTheme = (): Theme =>
-  window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+/**
+ * Finds the theme in what an earlier visit saved. Older versions saved "dark" or
+ * "light", and anyone can edit localStorage, so nothing about the value is certain.
+ */
+function readTheme(saved: unknown): Theme {
+  const theme = (saved as Partial<Record<'theme', unknown>> | undefined)?.theme;
+  return theme === 'carbon' || theme === 'light' ? 'carbon' : 'midnight';
+}
 
 /** Screen-only state: the server has no interest in it, so it lives in Zustand. */
 export const useTheme = create<ThemeState>()(
   persist(
     (set) => ({
-      theme: systemTheme(),
-      toggle: () =>
-        set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
+      theme: 'midnight',
+      setTheme: (theme) => set({ theme }),
     }),
-    { name: 'assistant-theme' }, // The key used in localStorage.
+    {
+      name: 'assistant-theme', // The key used in localStorage.
+      merge: (saved, current) => ({ ...current, theme: readTheme(saved) }),
+    },
   ),
 );
 

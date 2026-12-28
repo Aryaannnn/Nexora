@@ -92,6 +92,12 @@ Some shapes are generated for TypeScript only. That includes all login shapes, b
 
 CI fails if the generated files do not match the schemas.
 
+## The look
+
+- All colours are in `apps/web/src/index.css`. The two themes, Midnight and Carbon, use the same names.
+- `apps/design` is a preview of the whole design with sample data. It has its own README. Only screens that really work are copied into `apps/web`.
+- The orb and the particles stop when nobody can see them, and stand still for people who ask their computer for less movement.
+
 ## Accounts
 
 - Passwords are stored as scrypt hashes, never as text.
@@ -105,6 +111,7 @@ CI fails if the generated files do not match the schemas.
 ## Chat
 
 - The model runs on your computer, so nothing you write leaves it. Without a fast graphics card an answer can take minutes.
+- A new chat starts on the home page. The four cards there write the beginning of a message for you, and nothing is sent until you send it.
 - What Nexora is told before every chat is in one file: `apps/ai/app/core/instructions.py`.
 - The model sees up to 8000 tokens. In a long chat the oldest messages are left out of what it reads, but they stay saved.
 - An answer has at most 600 tokens, about 450 words, and at most 5 minutes. Each chat gets one answer at a time.

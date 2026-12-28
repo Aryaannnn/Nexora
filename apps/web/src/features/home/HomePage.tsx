@@ -1,0 +1,142 @@
+import { CalendarCheck, Code, Lightbulb, Mail, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { Orb } from '../../components/Orb';
+import { Particles } from '../../components/Particles';
+import { messageFor } from '../../shared/http';
+import { MessageBox } from '../chat/MessageBox';
+import { newMessage } from '../chat/new-message';
+import { useConversations, useCreateChat, useSendMessage } from '../chat/use-chat';
+import { describeDay, greeting } from './dates';
+
+/** Each card writes the beginning of a message. The person finishes and sends it.
+ * Short words, because the message also becomes the title of the chat. */
+const PROMPTS: { icon: LucideIcon; label: string; start: string }[] = [
+  {
+    icon: Lightbulb,
+    label: 'Explain something',
+    start: 'Explain in simple words: ',
+  },
+  { icon: Code, label: 'Write code', start: 'Write code for: ' },
+  { icon: Mail, label: 'Draft an email', start: 'Draft an email about: ' },
+  {
+    icon: CalendarCheck,
+    label: 'Make a study plan',
+    start: 'Make a study plan for: ',
+  },
+];
+
+/** The start page, where every new chat begins. */
+export function HomePage() {
+  const navigate = useNavigate();
+  const create = useCreateChat();
+  const send = useSendMessage();
+  const [text, setText] = useState('');
+  const [isWriting, setIsWriting] = useState(false);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+
+  // "New chat" also works for someone who is already on this page.
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.write) boxRef.current?.focus();
+  }, [location]);
+
+  // The chat is created together with its first message, so no empty chats pile up.
+  async function start(content: string) {
+    const { id } = await create.mutateAsync();
+    send.mutate({ chatId: id, message: newMessage(content) });
+    await navigate(`/chats/${id}`);
+  }
+
+  /** Puts the card's words in front of the text. Another card's words make room. */
+  function begin(words: string) {
+    const other = PROMPTS.find((prompt) => text.startsWith(prompt.start));
+    setText(words + text.slice(other?.start.length ?? 0));
+    boxRef.current?.focus();
+  }
+
+  return (
+    <div className="relative h-full">
+      <Particles />
+      <div className="relative h-full overflow-y-auto">
+        <div className="mx-auto flex min-h-full max-w-4xl flex-col items-center justify-center px-4 py-6 sm:px-8">
+          <Orb
+            mood={isWriting ? 'awake' : 'idle'}
+            className="-mb-6 w-[min(19rem,68vw,38vh)]"
+          />
+          <h1 className="text-center text-[clamp(1.75rem,4.4vw,2.7rem)] leading-[1.12] font-semibold tracking-[-0.025em] text-balance">
+            {greeting()} <br />
+            How can I help you today?
+          </h1>
+          <p className="mt-3 text-center text-balance text-soft">
+            I run on this computer, so your messages stay here. An answer can take a few
+            minutes.
+          </p>
+
+          <div
+            className="mt-7 w-full max-w-3xl"
+            onFocus={() => setIsWriting(true)}
+            onBlur={() => setIsWriting(false)}
+          >
+            {create.error && (
+              <p role="alert" className="pb-2 text-center text-bad">
+                {messageFor(create.error)}
+              </p>
+            )}
+            <MessageBox
+              ref={boxRef}
+              text={text}
+              onTextChange={setText}
+              isBusy={create.isPending}
+              onSend={start}
+            />
+          </div>
+
+          <ul className="mt-4 grid w-full max-w-3xl grid-cols-2 gap-2.5 lg:grid-cols-4">
+            {PROMPTS.map(({ icon: Icon, label, start: words }) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  onClick={() => begin(words)}
+                  className="glass group flex size-full flex-col gap-3 rounded-2xl p-4 text-left text-[0.95rem] leading-snug transition-[border-color,box-shadow] hover:border-electric/60 hover:shadow-[0_0_34px_-12px_#4f8dff]"
+                >
+                  <Icon
+                    className="size-5 text-electric transition-colors group-hover:text-cyan"
+                    aria-hidden="true"
+                  />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <RecentChats />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Nothing for a new person. When loading fails, the list of chats says so. */
+function RecentChats() {
+  const { data } = useConversations();
+  if (!data?.length) return null;
+
+  return (
+    <section aria-label="Recent chats" className="mt-8 w-full max-w-3xl">
+      <h2 className="font-semibold">Recent chats</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {data.slice(0, 3).map(({ id, title, updatedAt }) => (
+          <li key={id}>
+            <Link
+              to={`/chats/${id}`}
+              className="flex min-h-12 items-center justify-between gap-4 text-soft transition-colors hover:text-ink"
+            >
+              <span className="truncate">{title}</span>
+              <span className="shrink-0 text-sm">{describeDay(updatedAt)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

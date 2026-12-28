@@ -1,79 +1,32 @@
-import type { SendMessage } from '@assistant/contracts';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { LINK } from '../../components/controls';
 import { messageFor } from '../../shared/http';
 import { ChatHeader } from './ChatHeader';
-import { ConversationList } from './ConversationList';
 import { MessageBox } from './MessageBox';
 import { MessageList } from './MessageList';
+import { newMessage } from './new-message';
 import {
   useChat,
-  useCreateChat,
   useLastSending,
   useLiveAnswer,
   useSendMessage,
   useStopAnswer,
 } from './use-chat';
 
-/** The start page: a sidebar with all chats, and one open chat or a new one. */
+/** One saved chat. New chats begin on the home page. */
 export function ChatPage() {
-  const { chatId } = useParams();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const openMenu = () => setIsMenuOpen(true);
-
+  const { chatId = '' } = useParams();
+  // The key gives each chat a fresh start, so a draft never moves along.
   return (
-    <div className="flex h-full">
-      <ConversationList isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />
-      {/* The key gives each chat a fresh start, so a draft never moves along. */}
-      <section key={chatId ?? 'new'} className="flex min-w-0 flex-1 flex-col">
-        {chatId ? (
-          <OpenChat chatId={chatId} onOpenMenu={openMenu} />
-        ) : (
-          <NewChat onOpenMenu={openMenu} />
-        )}
-      </section>
-    </div>
+    <section key={chatId} className="flex h-full flex-col">
+      <OpenChat chatId={chatId} />
+    </section>
   );
 }
 
-const newMessage = (content: string): SendMessage => ({
-  id: crypto.randomUUID(),
-  content,
-});
-
-function NewChat({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const navigate = useNavigate();
-  const create = useCreateChat();
-  const send = useSendMessage();
-
-  // The chat is created together with its first message, so no empty chats pile up.
-  async function start(content: string) {
-    const { id } = await create.mutateAsync();
-    send.mutate({ chatId: id, message: newMessage(content) });
-    await navigate(`/chats/${id}`);
-  }
-
-  return (
-    <>
-      <ChatHeader onOpenMenu={onOpenMenu} />
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">How can I help?</h1>
-        <p className="mt-3 max-w-md text-muted">
-          I am Nexora. I run on this computer, so your messages stay here. An answer can
-          take a few minutes.
-        </p>
-      </div>
-      {create.error && (
-        <p role="alert" className="px-5 pb-2 text-center text-bad">
-          {messageFor(create.error)}
-        </p>
-      )}
-      <MessageBox isBusy={create.isPending} onSend={start} />
-    </>
-  );
-}
-
-function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => void }) {
+function OpenChat({ chatId }: { chatId: string }) {
+  const [text, setText] = useState('');
   const chat = useChat(chatId);
   const send = useSendMessage();
   const last = useLastSending(chatId);
@@ -84,24 +37,23 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
   if (!chat.data) {
     return (
       <>
-        <ChatHeader onOpenMenu={onOpenMenu} />
         {chat.error ? (
           <div role="alert" className="m-auto px-5 text-center">
             <p className="text-bad">{messageFor(chat.error)}</p>
             <button
               type="button"
               onClick={() => void chat.refetch()}
-              className="mt-4 cursor-pointer font-medium text-accent hover:underline"
+              className={`mt-4 ${LINK}`}
             >
               Try again
             </button>
-            <span className="px-3 text-muted">or</span>
-            <Link to="/" className="font-medium text-accent hover:underline">
+            <span className="px-3 text-soft">or</span>
+            <Link to="/" className={LINK}>
               start a new chat
             </Link>
           </div>
         ) : (
-          <p role="status" className="m-auto text-muted">
+          <p role="status" className="m-auto text-soft">
             Loading chat…
           </p>
         )}
@@ -143,7 +95,7 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
 
   return (
     <>
-      <ChatHeader conversation={conversation} onOpenMenu={onOpenMenu} />
+      <ChatHeader conversation={conversation} />
       <MessageList
         messages={messages}
         unsaved={unsaved}
@@ -157,16 +109,20 @@ function OpenChat({ chatId, onOpenMenu }: { chatId: string; onOpenMenu: () => vo
           Not stopped. {messageFor(stop.error)}
         </p>
       )}
-      <MessageBox
-        isBusy={isWaiting}
-        onSend={(content) => {
-          stop.reset();
-          send.mutate({ chatId, message: newMessage(content) });
-        }}
-        // Before the server has started, there is nothing to stop yet.
-        onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
-        isStopping={stop.isPending}
-      />
+      <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 sm:pb-6">
+        <MessageBox
+          text={text}
+          onTextChange={setText}
+          isBusy={isWaiting}
+          onSend={(content) => {
+            stop.reset();
+            send.mutate({ chatId, message: newMessage(content) });
+          }}
+          // Before the server has started, there is nothing to stop yet.
+          onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
+          isStopping={stop.isPending}
+        />
+      </div>
     </>
   );
 }

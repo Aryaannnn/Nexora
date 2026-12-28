@@ -1,4 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
+import { LogOut } from 'lucide-react';
+import { Button } from '../../components/controls';
 import { logOut } from '../../shared/auth-client';
 import { useSession } from '../../shared/session-store';
 
@@ -11,18 +13,18 @@ export function LogoutButton() {
   return (
     <>
       {isError && (
-        <span role="alert" className="text-sm text-bad">
+        <p role="alert" className="mb-3 text-sm text-bad">
           Not logged out. Try again.
-        </span>
+        </p>
       )}
-      <button
-        type="button"
+      <Button
+        icon={LogOut}
         onClick={() => mutate()}
         disabled={isPending}
-        className="cursor-pointer rounded-lg px-2 py-2 text-sm whitespace-nowrap text-muted sm:px-3 transition-colors hover:bg-line/50 hover:text-ink disabled:cursor-default disabled:opacity-60"
+        className="w-full"
       >
         Log out
-      </button>
+      </Button>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { LINK } from '../../components/controls';
 import { AuthForm } from './AuthForm';
 
 export function RegisterPage() {
@@ -11,7 +12,7 @@ export function RegisterPage() {
       passwordHint="At least 12 characters. A few random words work well."
     >
       Already have an account?{' '}
-      <Link to="/login" className="font-medium text-accent hover:underline">
+      <Link to="/login" className={LINK}>
         Log in
       </Link>
     </AuthForm>

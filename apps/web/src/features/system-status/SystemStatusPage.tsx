@@ -1,4 +1,6 @@
 import type { DependencyCheck } from '@assistant/contracts';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '../../components/controls';
 import { useSystemStatus } from './use-system-status';
 
 interface ServiceInfo {
@@ -55,7 +57,7 @@ export function SystemStatusPage() {
       : [];
 
   return (
-    <section className="mx-auto w-full max-w-2xl px-5 py-12 sm:py-20">
+    <section className="mx-auto w-full max-w-2xl px-4 py-7 sm:px-8 sm:py-12">
       <div aria-live="polite">
         <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
           {isPending ? 'Checking the system' : headline(checks)}
@@ -63,32 +65,27 @@ export function SystemStatusPage() {
         {checks
           .filter((check) => check.status === 'down')
           .map((check) => (
-            <p key={check.name} className="mt-3 max-w-prose text-muted">
+            <p key={check.name} className="mt-3 max-w-prose text-soft">
               {SERVICES[check.name]?.fix}
             </p>
           ))}
       </div>
 
-      <ul className="mt-10 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
+      <ul className="glass mt-7 divide-y divide-line overflow-hidden rounded-2xl">
         {isPending
           ? Object.keys(SERVICES).map((name) => <LoadingRow key={name} />)
           : checks.map((check) => <ServiceRow key={check.name} check={check} />)}
       </ul>
 
-      <div className="mt-5 flex min-h-9 items-center justify-between gap-4 text-sm text-muted">
+      <div className="mt-5 flex min-h-9 items-center justify-between gap-4 text-sm text-soft">
         <span>
           {data &&
             !error &&
             `Checked at ${new Date(data.checkedAt).toLocaleTimeString()}`}
         </span>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-          className="cursor-pointer rounded-lg px-3 py-2 font-medium text-accent transition-colors hover:bg-accent/10 disabled:cursor-default disabled:opacity-60"
-        >
+        <Button icon={RefreshCw} onClick={() => void refetch()} disabled={isFetching}>
           Check again
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -116,7 +113,7 @@ function ServiceRow({ check }: { check: DependencyCheck }) {
     <li className="flex items-center justify-between gap-4 px-5 py-4">
       <div>
         <p className="font-medium">{labelFor(check.name)}</p>
-        <p className="text-sm text-muted">{SERVICES[check.name]?.purpose}</p>
+        <p className="text-sm text-soft">{SERVICES[check.name]?.purpose}</p>
       </div>
       <div className="shrink-0 text-right">
         {/* The word carries the meaning, so nobody has to rely on the colour. */}
@@ -124,7 +121,7 @@ function ServiceRow({ check }: { check: DependencyCheck }) {
           {stateWord(check)}
         </p>
         {isUp && check.name !== 'api' && (
-          <p className="text-sm text-muted tabular-nums">{check.latencyMs} ms</p>
+          <p className="text-sm text-soft tabular-nums">{check.latencyMs} ms</p>
         )}
       </div>
     </li>

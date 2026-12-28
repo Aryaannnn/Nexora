@@ -1,24 +1,32 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowUp, Square } from 'lucide-react';
+import type { FormEvent, KeyboardEvent, Ref } from 'react';
 
 interface MessageBoxProps {
+  text: string;
+  onTextChange: (text: string) => void;
   /** While true you can write, but not send. */
   isBusy: boolean;
   onSend: (content: string) => void | Promise<void>;
   /** Given while an answer can be stopped. "Send" then becomes "Stop". */
   onStop?: () => void;
   isStopping?: boolean;
+  /** Lets the page put the cursor in the box. */
+  ref?: Ref<HTMLTextAreaElement>;
 }
 
+const ROUND =
+  'flex size-11 shrink-0 items-center justify-center rounded-full transition-[filter,opacity] disabled:opacity-45';
+
 /** Where you write. Enter sends, Shift+Enter starts a new line. */
-export function MessageBox({ isBusy, onSend, onStop, isStopping }: MessageBoxProps) {
-  const [text, setText] = useState('');
+export function MessageBox(props: MessageBoxProps) {
+  const { text, onTextChange, isBusy, onSend, onStop, isStopping } = props;
   const canSend = !isBusy && text.trim() !== '';
 
   async function send() {
     if (!canSend) return;
     try {
       await onSend(text.trim());
-      setText('');
+      onTextChange('');
     } catch {
       // The page shows the reason. Here we only keep the text, so nothing is lost.
     }
@@ -39,18 +47,19 @@ export function MessageBox({ isBusy, onSend, onStop, isStopping }: MessageBoxPro
   return (
     <form
       onSubmit={submit}
-      className="mx-auto flex w-full max-w-3xl items-end gap-2 px-4 pt-2 pb-4"
+      className="glass-float flex w-full items-end gap-2 rounded-[1.6rem] p-2 transition-[border-color,box-shadow] focus-within:border-electric/70 focus-within:shadow-[0_0_0_4px_rgb(91_149_255/0.14)]"
     >
       <textarea
+        ref={props.ref}
         aria-label="Message"
-        placeholder="Write a message"
+        placeholder="Ask Nexora anything"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onTextChange(event.target.value)}
         onKeyDown={sendOnEnter}
         maxLength={8000}
         rows={1}
         enterKeyHint="send"
-        className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none rounded-xl border border-line bg-panel px-4 py-3"
+        className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[1.05rem] leading-relaxed outline-none placeholder:text-soft"
       />
       {/* With their own keys, the focus does not jump from Send to Stop. */}
       {isBusy && onStop ? (
@@ -59,18 +68,22 @@ export function MessageBox({ isBusy, onSend, onStop, isStopping }: MessageBoxPro
           type="button"
           onClick={() => onStop()}
           disabled={isStopping}
-          className="cursor-pointer rounded-xl border border-line bg-panel px-5 py-3 font-medium transition-colors hover:bg-line/50 disabled:cursor-default disabled:opacity-50"
+          aria-label="Stop"
+          title="Stop"
+          className={`${ROUND} bg-white text-void`}
         >
-          Stop
+          <Square className="size-3.5 fill-current" aria-hidden="true" />
         </button>
       ) : (
         <button
           key="send"
           type="submit"
           disabled={!canSend}
-          className="cursor-pointer rounded-xl bg-accent px-5 py-3 font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50"
+          aria-label="Send"
+          title="Send"
+          className={`${ROUND} bg-linear-to-br from-[#3568e6] to-[#6a62f2] text-white hover:brightness-110`}
         >
-          Send
+          <ArrowUp className="size-5" aria-hidden="true" />
         </button>
       )}
     </form>

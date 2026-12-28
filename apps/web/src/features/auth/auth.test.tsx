@@ -60,6 +60,7 @@ describe('login and registration', () => {
       .mockResolvedValueOnce(Response.json(session))
       .mockResolvedValueOnce(Response.json([])); // No chats yet.
     openPage(page);
+    expect(screen.getByText('Your Mind. Amplified.')).toBeInTheDocument();
     submit(button);
 
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();

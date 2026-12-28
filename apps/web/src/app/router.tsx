@@ -4,6 +4,7 @@ import { RegisterPage } from '../features/auth/RegisterPage';
 import { RequireSession } from '../features/auth/RequireSession';
 import { RestoreSession } from '../features/auth/RestoreSession';
 import { ChatPage } from '../features/chat/ChatPage';
+import { HomePage } from '../features/home/HomePage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
 import { Layout } from './Layout';
 import { NotFoundPage } from './NotFoundPage';
@@ -18,7 +19,7 @@ export const routes: RouteObject[] = [
           {
             element: <RequireSession />,
             children: [
-              { path: '/', element: <ChatPage /> }, // A new chat.
+              { path: '/', element: <HomePage /> },
               { path: '/chats/:chatId', element: <ChatPage /> },
             ],
           },

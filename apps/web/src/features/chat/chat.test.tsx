@@ -344,7 +344,7 @@ describe('an open chat', () => {
     server.addChat('Old name');
     openPage('/chats/chat-1');
     await screen.findByRole('heading', { name: 'Old name' });
-    click('Rename');
+    click('Rename chat');
     const input = screen.getByRole('textbox', { name: 'Chat title' });
     fireEvent.change(input, { target: { value: 'New name' } });
     click('Save');
@@ -356,8 +356,9 @@ describe('an open chat', () => {
     server.addChat('Secret');
     const router = openPage('/chats/chat-1');
     await screen.findByRole('heading', { name: 'Secret' });
-    click('Delete');
-    expect(screen.getByText('Delete this chat forever?')).toBeInTheDocument();
+    click('Delete chat');
+    const question = screen.getByRole('dialog', { name: 'Delete this chat forever?' });
+    expect(question).toHaveTextContent('“Secret”');
     expect(server.chats).toHaveLength(1);
     click('Delete');
     expect(await sidebar().findByText('No chats yet.')).toBeInTheDocument();
@@ -498,13 +499,33 @@ describe('the sidebar', () => {
     expect(await sidebar().findByRole('link', { name: 'Food' })).toBeInTheDocument();
   });
 
-  it('opens and closes as a menu on a phone', async () => {
+  it('can be made small, and opened again', async () => {
+    server.addChat('Food');
+    openPage();
+    await sidebar().findByRole('link', { name: 'Food' });
+    click('Close sidebar');
+    expect(screen.queryByRole('navigation', { name: 'Chats' })).not.toBeInTheDocument();
+    click('Open sidebar');
+    expect(sidebar().getByRole('link', { name: 'Food' })).toBeInTheDocument();
+  });
+});
+
+describe('the list of chats on a phone', () => {
+  const list = () => screen.queryByRole('dialog', { name: 'Your chats' });
+
+  it('opens a chat and closes itself', async () => {
+    server.addChat('Food', 'Best soup?', 'Tomato.');
     openPage();
     click('Chats');
-    expect(screen.getByRole('button', { name: 'Close the menu' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(
-      screen.queryByRole('button', { name: 'Close the menu' }),
-    ).not.toBeInTheDocument();
+    fireEvent.click(await within(list()!).findByRole('link', { name: 'Food' }));
+    await waitFor(() => expect(bubbles()).toEqual(['Best soup?', 'Tomato.']));
+    expect(list()).not.toBeInTheDocument();
+  });
+
+  it('closes with Escape', async () => {
+    openPage();
+    click('Chats');
+    fireEvent(list()!, new Event('cancel', { cancelable: true }));
+    expect(list()).not.toBeInTheDocument();
   });
 });

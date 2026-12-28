@@ -1,4 +1,5 @@
 import type { Message, SendMessage } from '@assistant/contracts';
+import { LINK } from '../../components/controls';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 interface MessageListProps {
@@ -26,7 +27,7 @@ export function MessageList({
 
   return (
     <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-7 px-4 py-7">
         {messages.map(({ id, ...message }) => (
           <Bubble key={id} {...message} />
         ))}
@@ -34,18 +35,19 @@ export function MessageList({
 
         {progress?.text && <Bubble role="assistant" content={progress.text} />}
         {progress?.note && (
-          <p role="status" className="text-muted motion-safe:animate-pulse">
+          <p role="status" className="flex items-center gap-3 text-soft">
             {progress.note}
+            <span className="thinking flex gap-1.5" aria-hidden="true">
+              <i className="size-1.5 rounded-full bg-electric" />
+              <i className="size-1.5 rounded-full bg-cyan" />
+              <i className="size-1.5 rounded-full bg-violet" />
+            </span>
           </p>
         )}
         {failure && (
           <div role="alert" className="self-end text-right text-sm">
             <p className="text-bad">{failure.reason}</p>
-            <button
-              type="button"
-              onClick={failure.retry}
-              className="mt-1 cursor-pointer font-medium text-accent hover:underline"
-            >
+            <button type="button" onClick={failure.retry} className={`mt-1 ${LINK}`}>
               Try again
             </button>
           </div>
@@ -63,20 +65,25 @@ function Bubble({ role, content, isCutOff, isStopped }: BubbleProps) {
   return (
     <article
       aria-label={isUser ? 'You' : 'Nexora'}
-      className={isUser ? 'max-w-[85%] self-end' : 'max-w-full'}
+      className={isUser ? 'max-w-[86%] self-end' : 'flex max-w-full gap-4'}
     >
-      {/* Plain text: React never treats it as HTML, whatever the AI writes. */}
-      <p
-        className={`break-words whitespace-pre-wrap ${isUser ? 'rounded-2xl border border-line bg-panel px-4 py-2.5' : 'leading-relaxed'}`}
-      >
-        {content}
-      </p>
-      {isStopped && <p className="mt-2 text-sm text-muted">You stopped this answer.</p>}
-      {isCutOff && (
-        <p className="mt-2 text-sm text-muted">
-          This answer reached its length limit. Write “continue” to get more.
-        </p>
+      {!isUser && (
+        <img src="/icon.svg" alt="" className="hidden size-8 shrink-0 sm:block" />
       )}
+      <div className="min-w-0">
+        {/* Plain text: React never treats it as HTML, whatever the AI writes. */}
+        <p
+          className={`leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap ${isUser ? 'rounded-3xl rounded-br-lg border border-[#7fa8ff]/25 bg-linear-to-br from-[#2a4fb4]/75 to-[#3b3a9c]/70 px-5 py-3' : 'sm:pt-0.5'}`}
+        >
+          {content}
+        </p>
+        {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
+        {isCutOff && (
+          <p className="mt-2 text-sm text-soft">
+            This answer reached its length limit. Write “continue” to get more.
+          </p>
+        )}
+      </div>
     </article>
   );
 }
