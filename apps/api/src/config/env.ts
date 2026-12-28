@@ -15,6 +15,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB URI'),
   MONGODB_DATABASE: z.string().min(1).default('assistant'),
+  // Where the uploaded files are. Without Docker: the folder "data" in the project.
+  DOCUMENTS_DIR: z.string().min(1).default('../../data/documents'),
   AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
   // No default on purpose: a known secret would let anyone log in as anybody.
   ACCESS_TOKEN_SECRET: secret,

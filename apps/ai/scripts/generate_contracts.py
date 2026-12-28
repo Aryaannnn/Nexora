@@ -18,6 +18,7 @@ NODE_ONLY = {
     *("answer-event", "conversation", "edit-message", "message", "send-message"),
     *("regenerate-message", "tool-use"),
     *("add-task", "change-task", "task"),
+    "document",  # Python knows a file only by its ID, never by its name.
     # Python can suggest a plan, but it has no shape to say yes to one.
     *("answer-plan", "edit-plan", "email-draft", "study-plan"),
 }

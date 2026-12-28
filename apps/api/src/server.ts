@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { createApp } from './app.js';
 import { createAiService } from './clients/ai-service.js';
 import { createMongo } from './clients/mongo.js';
@@ -8,6 +9,11 @@ import { createSessionsRepository } from './modules/auth/sessions.repository.js'
 import { createUsersRepository } from './modules/auth/users.repository.js';
 import { createCardsService } from './modules/cards/cards.service.js';
 import { createPlans } from './modules/cards/plans.js';
+import { createDocumentReader } from './clients/document-reader.js';
+import { createDocumentWorker } from './modules/documents/document-worker.js';
+import { createDocumentsRepository } from './modules/documents/documents.repository.js';
+import { createDocumentsService } from './modules/documents/documents.service.js';
+import { createFileStore } from './modules/documents/file-store.js';
 import { createChatService } from './modules/chat/chat.service.js';
 import { createConversationsRepository } from './modules/chat/conversations.repository.js';
 import { createMessagesRepository } from './modules/chat/messages.repository.js';
@@ -41,6 +47,12 @@ const chat = createChatService(
   plans,
 );
 
+const files = createFileStore(resolve(env.DOCUMENTS_DIR));
+await files.prepare();
+const documents = createDocumentsRepository(mongo.db);
+const reader = createDocumentReader(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
+const worker = createDocumentWorker(documents, files, reader, logger);
+
 const app = createApp({
   logger,
   mongo: mongo.dependency,
@@ -48,6 +60,7 @@ const app = createApp({
   auth,
   chat,
   cards: createCardsService(conversations, messages, tasks, plans),
+  documents: createDocumentsService(documents, files, reader, worker, logger),
   tasks: createTasksService(tasks, plans),
   taskTools,
   secureCookies: env.NODE_ENV === 'production',
@@ -59,6 +72,7 @@ const server = app.listen(env.PORT, (error) => {
     process.exit(1);
   }
   logger.info({ port: env.PORT }, 'api started');
+  worker.start();
 });
 
 const SHUTDOWN_LIMIT_MS = 10_000;
@@ -76,11 +90,12 @@ function shutdown(signal: string): void {
   }, SHUTDOWN_LIMIT_MS).unref();
 
   // Saves the text so far. Otherwise these chats would stay blocked for minutes.
-  const answersSaved = chat.stopAll();
+  // A file that is being read goes back to the waiting list.
+  const answersSaved = Promise.all([chat.stopAll(), worker.stop()]);
 
   server.close(async () => {
     await answersSaved.catch((error: unknown) => {
-      logger.error({ err: error }, 'could not save the running answers');
+      logger.error({ err: error }, 'could not save the running work');
     });
     await mongo.client.close();
     process.exit(0);

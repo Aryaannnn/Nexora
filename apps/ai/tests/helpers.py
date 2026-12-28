@@ -1,19 +1,48 @@
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
 from fastapi import FastAPI
 
 from app.clients.tasks_api import TasksApi
+from app.contracts import DocumentPage, DocumentText
 from app.core.health import Dependency
 from app.core.ollama import OllamaClient
+from app.documents.reading import DocumentReader
+from app.documents.texts import DocumentTexts
 from app.main import create_app
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 
 SECRET = "only-for-tests-" * 3  # noqa: S105 - not a real secret
 PASS = "a-signed-pass-for-tests"  # noqa: S105 - not a real pass
+
+
+class FakeTexts:
+    """A database that lives inside the test. The real one has the same rules."""
+
+    def __init__(self) -> None:
+        self.saved: dict[tuple[str, str], list[str]] = {}
+
+    async def save(self, user_id: str, document_id: str, pages: list[str]) -> None:
+        self.saved[user_id, document_id] = pages
+
+    async def find(
+        self, user_id: str, document_id: str, first: int, limit: int
+    ) -> DocumentText:
+        all_pages = self.saved.get((user_id, document_id), [])
+        numbered = [
+            DocumentPage(number=number, text=text)
+            for number, text in enumerate(all_pages, 1)
+        ]
+        shown = numbered[first - 1 : first - 1 + limit]
+        return DocumentText(total=len(all_pages), pages=shown)
+
+    async def delete(self, user_id: str, document_id: str) -> None:
+        self.saved.pop((user_id, document_id), None)
+
 
 ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
 
@@ -56,6 +85,8 @@ def build_app(
     ollama: OllamaClient | None = None,
     chat_model: str = "test-model:4b",
     toolbox: Toolbox | None = None,
+    reader: DocumentReader | None = None,
+    texts: DocumentTexts | None = None,
 ) -> FastAPI:
     return create_app(
         list(dependencies),
@@ -63,6 +94,8 @@ def build_app(
         chat_model,
         toolbox or Toolbox([]),
         service_secret=SECRET,
+        reader=reader or DocumentReader(Path("no-such-folder")),
+        texts=texts or FakeTexts(),
     )
 
 

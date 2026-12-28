@@ -1,16 +1,16 @@
 import logging
-import secrets
 import time
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 import httpx2 as httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
+from app.api.our_api import only_our_api
 from app.contracts import ChatDone, ChatFailed, ChatRequest, ChatText, ChatTool, ChatTurn
 from app.core.agent import answer_with_tools
 from app.core.chat_history import MessageTooLongError, recent_messages
@@ -24,16 +24,9 @@ logger = logging.getLogger("app.chat")
 def chat_router(
     ollama: OllamaClient, chat_model: str, toolbox: Toolbox, secret: str
 ) -> APIRouter:
-    def require_our_api(authorization: Annotated[str, Header()] = "") -> None:
-        """Lets only Node.js in. It has already checked who the user is."""
-        # An ordinary comparison stops at the first difference, and that timing leaks.
-        expected = f"Bearer {secret}"
-        if not secrets.compare_digest(authorization.encode(), expected.encode()):
-            raise HTTPException(401, "This address is only for our own API.")
-
     router = APIRouter(prefix="/internal", tags=["internal"])
 
-    @router.post("/chat", dependencies=[Depends(require_our_api)])
+    @router.post("/chat", dependencies=[Depends(only_our_api(secret))])
     async def chat(request: ChatRequest) -> StreamingResponse:
         """Answers the last message of a chat, piece by piece: one ChatEvent per line."""
         context = ToolContext(

@@ -11,7 +11,10 @@ from app.contracts.generated.chat_event import (
     ChatTool,
 )
 from app.contracts.generated.chat_request import ChatRequest, ChatTurn
+from app.contracts.generated.document_text import DocumentPage, DocumentText
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
+from app.contracts.generated.read_document import ReadDocument
+from app.contracts.generated.read_result import ReadResult
 from app.contracts.generated.tool_add_task import ToolAddTask
 from app.contracts.generated.tool_complete_task import ToolCompleteTask
 from app.contracts.generated.tool_list_tasks import ToolListTasks
@@ -29,7 +32,11 @@ __all__ = [
     "ChatTool",
     "ChatTurn",
     "DependencyCheck",
+    "DocumentPage",
+    "DocumentText",
     "HealthReport",
+    "ReadDocument",
+    "ReadResult",
     "ToolAddTask",
     "ToolCompleteTask",
     "ToolListTasks",

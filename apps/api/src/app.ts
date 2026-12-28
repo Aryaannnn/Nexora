@@ -8,6 +8,8 @@ import { cardRoutes } from './modules/cards/cards.routes.js';
 import type { CardsService } from './modules/cards/cards.service.js';
 import { chatRoutes } from './modules/chat/chat.routes.js';
 import type { ChatService } from './modules/chat/chat.service.js';
+import { documentRoutes } from './modules/documents/documents.routes.js';
+import type { DocumentsService } from './modules/documents/documents.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
 import type { TaskTools } from './modules/tasks/task-tools.js';
@@ -22,6 +24,7 @@ export interface AppDependencies {
   auth: AuthService;
   chat: ChatService;
   cards: CardsService;
+  documents: DocumentsService;
   tasks: TasksService;
   taskTools: TaskTools;
   /** Send cookies over HTTPS only. True in production. */
@@ -41,6 +44,7 @@ export function createApp({
   auth,
   chat,
   cards,
+  documents,
   tasks,
   taskTools,
   secureCookies,
@@ -57,6 +61,7 @@ export function createApp({
   app.use('/api/v1/me', meRoutes(auth));
   app.use('/api/v1/conversations', chatRoutes(auth, chat));
   app.use('/api/v1/conversations', cardRoutes(auth, cards));
+  app.use('/api/v1/documents', documentRoutes(auth, documents));
   app.use('/api/v1/tasks', taskRoutes(auth, tasks));
   // The web server passes on only /api, so browsers do not get here. Even if one did,
   // it would need a signed pass.

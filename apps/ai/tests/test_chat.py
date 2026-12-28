@@ -195,8 +195,10 @@ def test_hanging_up_closes_the_ollama_request(lines: list[bytes]) -> None:
     with running(build_app(ollama=ollama)) as url, httpx.Client() as node:
         address = f"{url}/internal/chat"
         with node.stream("POST", address, json=QUESTION, headers=OUR_API) as response:
+            # Python closes the connection as soon as nobody holds this variable.
+            answer = response.iter_lines()
             if lines:
-                assert "Once" in next(response.iter_lines())
+                assert "Once" in next(answer)
             assert not endless.closed.is_set()
         assert endless.closed.wait(timeout=3)
 

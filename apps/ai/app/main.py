@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from pymongo import AsyncMongoClient
 
 from app.api.chat import chat_router
+from app.api.documents import documents_router
 from app.api.health import health_router
 from app.api.status import status_router
 from app.clients.tasks_api import TasksApi
@@ -15,6 +16,8 @@ from app.core.health import Dependency
 from app.core.logging import configure_logging
 from app.core.ollama import OllamaClient
 from app.core.request_context import RequestContextMiddleware
+from app.documents.reading import DocumentReader
+from app.documents.texts import DocumentTexts, MongoTexts
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
 from app.tools.draft_email import DraftEmail
@@ -30,6 +33,8 @@ def create_app(
     chat_model: str,
     toolbox: Toolbox,
     service_secret: str,
+    reader: DocumentReader,
+    texts: DocumentTexts,
 ) -> FastAPI:
     """Builds the app from its dependencies, so tests can supply fakes."""
     app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None)
@@ -38,6 +43,7 @@ def create_app(
     app.include_router(health_router(dependencies))
     app.include_router(status_router(ollama, chat_model))
     app.include_router(chat_router(ollama, chat_model, toolbox, service_secret))
+    app.include_router(documents_router(reader, texts, service_secret))
     return app
 
 
@@ -79,6 +85,8 @@ def create_production_app() -> FastAPI:
             ]
         ),
         service_secret=settings.ai_service_secret.get_secret_value(),
+        reader=DocumentReader(settings.documents_dir),
+        texts=MongoTexts(database),
     )
     app.router.lifespan_context = lifespan
     return app

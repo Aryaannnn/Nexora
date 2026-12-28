@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -31,6 +32,8 @@ class Settings(BaseSettings):
     ai_service_secret: SecretStr = Field(min_length=32)
     # Where Node.js is. The task tools ask it to read and change tasks.
     api_url: str = "http://localhost:4000"
+    # The files that people upload. Node.js writes them, and this service only reads.
+    documents_dir: Path = Path("../../data/documents")
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
 

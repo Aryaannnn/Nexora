@@ -1,4 +1,4 @@
-import { Activity, CircleUser, House, ListTodo, MessageSquare } from 'lucide-react';
+import { CircleUser, Files, House, ListTodo, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router';
 import { Dialog } from '../components/Dialog';
@@ -36,9 +36,9 @@ export function MobileNav({ onOpenAccount }: { onOpenAccount: () => void }) {
           <ListTodo className="size-5.5" aria-hidden="true" />
           Tasks
         </NavLink>
-        <NavLink to="/status" className={({ isActive }) => tab(isActive)}>
-          <Activity className="size-5.5" aria-hidden="true" />
-          Status
+        <NavLink to="/documents" className={({ isActive }) => tab(isActive)}>
+          <Files className="size-5.5" aria-hidden="true" />
+          Documents
         </NavLink>
         <button type="button" onClick={onOpenAccount} className={tab(false)}>
           <CircleUser className="size-5.5" aria-hidden="true" />

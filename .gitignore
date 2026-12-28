@@ -16,3 +16,6 @@ __pycache__/
 
 # Downloaded project archives.
 *.zip
+
+# Uploaded documents, when the services run without Docker.
+/data/

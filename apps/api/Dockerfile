@@ -10,6 +10,8 @@ COPY apps/web/package.json apps/web/
 RUN npm ci --workspace @assistant/api --include-workspace-root
 
 FROM deps AS dev
+# The user of this container must own the folder, also on a new, empty volume.
+RUN mkdir -p /data/documents && chown node:node /data/documents
 COPY packages/contracts packages/contracts
 COPY apps/api apps/api
 WORKDIR /repo/apps/api
@@ -24,6 +26,8 @@ RUN npm run build
 # The production image has compiled JavaScript and runtime packages, nothing else.
 FROM node:22-slim AS prod
 ENV NODE_ENV=production
+# The user of this container must own the folder, also on a new, empty volume.
+RUN mkdir -p /data/documents && chown node:node /data/documents
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/

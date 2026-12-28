@@ -6,6 +6,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PATH="/srv/.venv/bin:$PATH" PYTHONUN
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev
 RUN useradd --create-home app
+# The user of this container must own the folder, also on a new, empty volume.
+RUN mkdir -p /data/documents && chown app:app /data/documents
 COPY app app
 USER app
 

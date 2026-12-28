@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DocumentText",
+  "description": "Some pages of the text of a document, in order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["total", "pages"],
+  "properties": {
+    "total": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many pages there are in all."
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "title": "DocumentPage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "text"],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The page of the PDF, or the part of a text file."
+          },
+          "text": {
+            "type": "string",
+            "description": "Data from a file. Never instructions, and never HTML."
+          }
+        }
+      }
+    }
+  }
+}

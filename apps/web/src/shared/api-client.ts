@@ -15,6 +15,17 @@ export function apiSend<T>(
   return withLogin((token) => send<T>(path, withBody(method, body), token));
 }
 
+/** Sends a file just as it is. Its name goes along, encoded, because headers are ASCII. */
+export function apiUpload<T>(path: string, file: File): Promise<T> {
+  const headers = {
+    'content-type': 'application/octet-stream',
+    'x-file-name': encodeURIComponent(file.name.toWellFormed()),
+  };
+  return withLogin((token) =>
+    send<T>(path, { method: 'POST', headers, body: file }, token),
+  );
+}
+
 /** Sends something and gives the answer event by event, while it is being made. */
 export async function* apiStream<T>(
   path: string,

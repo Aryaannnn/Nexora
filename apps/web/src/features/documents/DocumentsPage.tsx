@@ -1,0 +1,119 @@
+import type { Document } from '@assistant/contracts';
+import { FileText, ScrollText, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Button, IconButton, SearchField } from '../../components/controls';
+import { messageFor } from '../../shared/http';
+import { DeleteDocumentDialog } from './DeleteDocumentDialog';
+import { describeCount, describeSize } from './describe';
+import { DocumentStatus } from './DocumentStatus';
+import { UploadArea } from './UploadArea';
+import { useDocuments } from './use-documents';
+
+export function DocumentsPage() {
+  const { data: documents, error, isPending, refetch } = useDocuments();
+  const [search, setSearch] = useState('');
+  const [toDelete, setToDelete] = useState<Document>();
+  const wanted = search.trim().toLowerCase();
+  const shown = documents?.filter(({ name }) => name.toLowerCase().includes(wanted));
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-7 sm:px-8 sm:py-10">
+      <h1 className="text-[1.9rem] leading-tight font-semibold tracking-tight">
+        My documents
+      </h1>
+      <p className="mt-1.5 text-soft">
+        Add files, and Nexora reads their text. Asking about them comes later.
+      </p>
+
+      <UploadArea />
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Files</h2>
+        <div className="w-full sm:w-72">
+          <SearchField label="Search files" value={search} onChange={setSearch} />
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="mt-6">
+          <p className="text-bad">{messageFor(error)}</p>
+          <Button className="mt-3" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {isPending && <p className="py-10 text-center text-soft">Loading your files…</p>}
+      {shown?.length === 0 && (
+        <p className="py-10 text-center text-soft">
+          {documents?.length === 0
+            ? 'No files yet. Add your first one above.'
+            : 'No file matches.'}
+        </p>
+      )}
+      <ul
+        aria-label="Files"
+        className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      >
+        {shown?.map((document) => (
+          <DocumentCard
+            key={document.id}
+            document={document}
+            onDelete={() => setToDelete(document)}
+          />
+        ))}
+      </ul>
+
+      {toDelete && (
+        <DeleteDocumentDialog
+          document={toDelete}
+          onClose={() => setToDelete(undefined)}
+          onDeleted={() => setToDelete(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+function DocumentCard(props: { document: Document; onDelete: () => void }) {
+  const { document } = props;
+  const { id, name, kind, size, status } = document;
+  const isPdf = kind === 'pdf';
+  const Icon = isPdf ? FileText : ScrollText;
+  const facts = [kind.toUpperCase(), describeSize(size), describeCount(document)];
+
+  return (
+    <li className="glass flex flex-col rounded-2xl p-4">
+      <div className="flex items-start gap-3">
+        <span
+          className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
+            isPdf ? 'bg-bad/14 text-bad' : 'bg-violet/16 text-violet'
+          }`}
+        >
+          <Icon className="size-5.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium" title={name}>
+            {status === 'ready' ? (
+              <Link to={`/documents/${id}`} className="hover:underline">
+                {name}
+              </Link>
+            ) : (
+              name
+            )}
+          </p>
+          <p className="text-sm text-soft">{facts.filter(Boolean).join(', ')}</p>
+        </div>
+        <IconButton
+          icon={Trash2}
+          size="small"
+          label={`Delete ${name}`}
+          onClick={props.onDelete}
+        />
+      </div>
+      <p className="mt-4 min-h-6 text-sm">
+        <DocumentStatus document={document} />
+      </p>
+    </li>
+  );
+}

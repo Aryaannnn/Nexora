@@ -4,6 +4,8 @@ import { RegisterPage } from '../features/auth/RegisterPage';
 import { RequireSession } from '../features/auth/RequireSession';
 import { RestoreSession } from '../features/auth/RestoreSession';
 import { ChatPage } from '../features/chat/ChatPage';
+import { DocumentPage } from '../features/documents/DocumentPage';
+import { DocumentsPage } from '../features/documents/DocumentsPage';
 import { HomePage } from '../features/home/HomePage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
 import { TasksPage } from '../features/tasks/TasksPage';
@@ -23,6 +25,8 @@ export const routes: RouteObject[] = [
               { path: '/', element: <HomePage /> },
               { path: '/chats/:chatId', element: <ChatPage /> },
               { path: '/tasks', element: <TasksPage /> },
+              { path: '/documents', element: <DocumentsPage /> },
+              { path: '/documents/:documentId', element: <DocumentPage /> },
             ],
           },
           { path: '/login', element: <LoginPage /> },

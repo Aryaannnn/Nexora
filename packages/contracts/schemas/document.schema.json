@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Document",
+  "description": "A file that the person added. Its text is read in the background.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "kind",
+    "size",
+    "status",
+    "problem",
+    "pageCount",
+    "emptyPages",
+    "createdAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The name of the file, only to show it. It is never used as a path."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["pdf", "txt", "md"],
+      "description": "What the file really is. Node.js has looked inside."
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "In bytes."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["waiting", "reading", "ready", "failed"]
+    },
+    "problem": {
+      "type": ["string", "null"],
+      "enum": [
+        "scanned",
+        "locked",
+        "damaged",
+        "empty",
+        "too-many-pages",
+        "too-much-text",
+        "too-hard",
+        "gave-up",
+        null
+      ],
+      "description": "Why reading failed. \"gave-up\" means three tries that did not end."
+    },
+    "pageCount": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Pages of a PDF, or parts of a text file. Null until it is ready."
+    },
+    "emptyPages": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Pages without any text, for example scanned ones. Null until it is ready."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

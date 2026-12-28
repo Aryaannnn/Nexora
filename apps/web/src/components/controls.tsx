@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { Search, type LucideIcon } from 'lucide-react';
 import { useId, type ButtonHTMLAttributes } from 'react';
 
 const KINDS = {
@@ -77,6 +77,29 @@ export function Choice<T extends string>(props: {
         </label>
       ))}
     </fieldset>
+  );
+}
+
+export function SearchField(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="relative block">
+      <span className="sr-only">{props.label}</span>
+      <Search
+        className="pointer-events-none absolute top-1/2 left-3.5 size-4.5 -translate-y-1/2 text-soft"
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        placeholder={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+        className="field pl-11!"
+      />
+    </label>
   );
 }
 

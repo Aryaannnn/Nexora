@@ -1,5 +1,6 @@
 import {
   Activity,
+  Files,
   House,
   ListTodo,
   PanelLeft,
@@ -57,6 +58,7 @@ export function Sidebar({ onOpenAccount }: { onOpenAccount: () => void }) {
       <nav aria-label="Main" className="mt-3 flex flex-col gap-1 px-3">
         <Place to="/" label="Home" icon={House} isOpen={isOpen} />
         <Place to="/tasks" label="Tasks" icon={ListTodo} isOpen={isOpen} />
+        <Place to="/documents" label="Documents" icon={Files} isOpen={isOpen} />
         <Place to="/status" label="Status" icon={Activity} isOpen={isOpen} />
       </nav>
 

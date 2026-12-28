@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 4 of 13, tools and tasks, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. Memory comes next, then voice. Documents and more come later.
+**Status: milestone 4 of 13, tools and tasks, is complete. Milestone 5, documents, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, and Nexora reads their text. Asking questions about them comes next. Then come memory (milestone 6), voice, and more.
 
 ## How it fits together
 
@@ -42,11 +42,11 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
 
 5. Open <http://localhost:5173> and create an account. If something does not work, <http://localhost:5173/status> names what is missing and how to fix it.
 
-| To do this                     | Run                                   |
-| ------------------------------ | ------------------------------------- |
-| Follow the logs                | `docker compose logs --follow api ai` |
-| Stop everything                | `docker compose down`                 |
-| Stop and delete all local data | `docker compose down --volumes`       |
+| To do this                                     | Run                                   |
+| ---------------------------------------------- | ------------------------------------- |
+| Follow the logs                                | `docker compose logs --follow api ai` |
+| Stop everything                                | `docker compose down`                 |
+| Stop and delete all local data, also documents | `docker compose down --volumes`       |
 
 Changes inside the `src` and `app` folders appear at once. After changing a package file or `.env`, run the start command again.
 
@@ -146,6 +146,18 @@ CI fails if the generated files do not match the schemas.
 - Drafts, plans, your edits and your choice are saved with the answer.
 - "Write this answer again" replaces a card. If you edited it, the page asks first. Tasks that you added stay.
 - If a draft or a plan is longer than one answer can be, nothing of it is shown. The card says that it was cut off.
+
+## Documents
+
+- The Documents page takes PDF, TXT and MD files, each up to 20 MB, and PDFs with up to 300 pages. You can keep 100 files, or 1 GB together. **Chats cannot use them yet.**
+- Files stay on your computer, in a private Docker volume and under random names. Nexora looks inside each file, so a program that is called `report.pdf` is refused.
+- Reading happens in the background: waiting, reading, then ready or failed. You can close the page. If the computer restarts, unfinished files continue.
+- Open a file to see its text, 20 pages at a time. Text files have no pages, so they are cut into numbered parts.
+- Pictures of pages have no text, and Nexora cannot read them yet. If only some pages are like that, the file is ready, and a note says how many. If a file is locked, damaged or only a scan, the page says so.
+- Text files must be saved as UTF-8, which is normal today. A text may have 2 million characters.
+- Each file is read by a small program of its own, with at most 2 minutes and 512 MB of memory. A bad file can stop only itself. [This note](docs/decisions/0006-files-are-read-apart.md) explains why, and which PDF library we use.
+- Text in a document is data. It is shown as plain text and is never an instruction.
+- Deleting removes the file, its record and its text for good. You see only your own files.
 
 ## Tools
 

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReadResult",
+  "description": "How reading a file went. The text itself stays with the AI service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["problem", "pageCount", "emptyPages"],
+  "properties": {
+    "problem": {
+      "type": ["string", "null"],
+      "enum": [
+        "scanned",
+        "locked",
+        "damaged",
+        "empty",
+        "too-many-pages",
+        "too-much-text",
+        "too-hard",
+        null
+      ],
+      "description": "Null if the text was read and saved."
+    },
+    "pageCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "emptyPages": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

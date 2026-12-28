@@ -3,6 +3,7 @@ import type { AuthService } from '../src/modules/auth/auth.service.js';
 import type { CardsService } from '../src/modules/cards/cards.service.js';
 import type { Plans } from '../src/modules/cards/plans.js';
 import type { ChatService } from '../src/modules/chat/chat.service.js';
+import type { DocumentsService } from '../src/modules/documents/documents.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
 import type { TasksService } from '../src/modules/tasks/tasks.service.js';
@@ -59,6 +60,15 @@ export const noChat: ChatService = {
   stopAll: async () => {},
 };
 
+/** For tests that are not about documents. */
+export const noDocuments: DocumentsService = {
+  upload: notAvailable,
+  list: notAvailable,
+  find: notAvailable,
+  text: notAvailable,
+  delete: notAvailable,
+};
+
 /** For tests that are not about study plans. */
 export const noPlans: Plans = { finish: async () => {}, wasAdded: async () => false };
 export const noCards: CardsService = {
@@ -90,6 +100,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     auth: noAccounts,
     chat: noChat,
     cards: noCards,
+    documents: noDocuments,
     tasks: noTasks,
     taskTools: noTaskTools,
     secureCookies: false,

@@ -1,3 +1,5 @@
+import { Activity } from 'lucide-react';
+import { Link } from 'react-router';
 import { Dialog } from '../components/Dialog';
 import { LogoutButton } from '../features/auth/LogoutButton';
 import { useSession } from '../shared/session-store';
@@ -14,6 +16,15 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         <span>Theme</span>
         <ThemeChoice />
       </div>
+      {/* There is no room for it in the bar on a phone. */}
+      <Link
+        to="/status"
+        onClick={onClose}
+        className="flex min-h-12 items-center gap-2 border-b border-line md:hidden"
+      >
+        <Activity className="size-4.5 text-soft" aria-hidden="true" />
+        System status
+      </Link>
       <div className="mt-5">
         <LogoutButton />
       </div>

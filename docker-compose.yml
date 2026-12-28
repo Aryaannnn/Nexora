@@ -38,9 +38,11 @@ services:
       # Empty if .env does not have it. The API then refuses to start and says why.
       ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:-}
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
+      DOCUMENTS_DIR: /data/documents
     ports: ['127.0.0.1:4000:4000']
     volumes:
       - ./apps/api/src:/repo/apps/api/src:ro
+      - document-files:/data/documents
     depends_on:
       mongodb: { condition: service_healthy }
     healthcheck:
@@ -68,9 +70,12 @@ services:
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
       # The same value as in `api`, so that only our API can ask for answers.
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
+      DOCUMENTS_DIR: /data/documents
     extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
     volumes:
       - ./apps/ai/app:/srv/app:ro
+      # Read-only: the files belong to the API. Python only reads them.
+      - document-files:/data/documents:ro
     depends_on:
       mongodb: { condition: service_healthy }
     healthcheck:
@@ -98,3 +103,4 @@ services:
 
 volumes:
   mongo-data:
+  document-files: # What people upload. No other container and no web server sees it.
