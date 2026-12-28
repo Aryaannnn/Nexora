@@ -1,0 +1,93 @@
+# Runs the whole system for development: `docker compose up --build --wait`
+#
+# Containers reach each other by service name, so the API finds MongoDB at
+# mongodb:27017. Only ports listed under `ports` can be reached from your computer,
+# and 127.0.0.1 keeps them hidden from the rest of your network.
+name: ai-personal-assistant
+
+services:
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_PROXY_TARGET: http://api:4000
+    ports: ['127.0.0.1:5173:5173']
+    volumes:
+      # Your edits appear in the running container without a rebuild.
+      - ./apps/web/src:/repo/apps/web/src:ro
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: dev }
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 4000
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: assistant
+      AI_SERVICE_URL: http://ai:8000
+    ports: ['127.0.0.1:4000:4000']
+    volumes:
+      - ./apps/api/src:/repo/apps/api/src:ro
+    depends_on:
+      mongodb: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  # No `ports`: only the other containers can reach the AI service.
+  ai:
+    build: { context: apps/ai, target: dev }
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: assistant
+      # Ollama runs on your computer, outside Docker, where it can use the graphics
+      # chip. host.docker.internal is how a container reaches your computer.
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
+    extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
+    volumes:
+      - ./apps/ai/app:/srv/app:ro
+    depends_on:
+      mongodb: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  mongodb:
+    image: mongo:8.0
+    # 127.0.0.1 matters here: this database has no password, so nothing outside your
+    # computer may reach it.
+    ports: ['127.0.0.1:27017:27017']
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 }).ok']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mongo-data:

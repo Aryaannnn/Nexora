@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+# A new push cancels the older run for the same branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # The least this workflow needs.
+
+jobs:
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: npm run test:ai
+
+  # Fails if someone changed a schema but forgot to regenerate the code, or edited
+  # the generated code by hand.
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: astral-sh/setup-uv@v7
+      - run: npm ci
+      - run: npm run contracts:generate
+      - run: git add --all && git diff --cached --exit-code
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # All history: a deleted secret is still leaked.
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact
+
+  # Proves the promise in the README: one command starts everything.
+  system:
+    runs-on: ubuntu-latest
+    needs: [typescript, python]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --wait --wait-timeout 300
+      # GitHub's computers have no Ollama, so "ollama" is expected to be down here.
+      - name: Our own services report healthy, through the web server
+        run: |
+          curl --fail --silent http://localhost:5173/api/v1/status | tee /dev/stderr |
+            jq --exit-status '[.checks[] | select(.status == "up") | .name] | contains(["mongodb", "ai-service"])'
+      - run: docker build --file apps/api/Dockerfile --target prod .
+      - run: docker build --target prod apps/ai
+      - if: failure()
+        run: docker compose logs

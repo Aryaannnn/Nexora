@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HealthReport",
+  "description": "Whether a service, and the things it depends on, are working.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "status", "checkedAt", "checks"],
+  "properties": {
+    "service": { "type": "string" },
+    "status": { "type": "string", "enum": ["ok", "degraded"] },
+    "checkedAt": { "type": "string", "format": "date-time" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "title": "DependencyCheck",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "latencyMs"],
+        "properties": {
+          "name": { "type": "string" },
+          "status": { "type": "string", "enum": ["up", "down"] },
+          "latencyMs": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

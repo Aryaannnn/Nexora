@@ -1,0 +1,40 @@
+"""Turns the shared JSON Schemas into Pydantic models.
+
+Run it through `npm run contracts:generate`, which also updates the TypeScript types.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+AI_ROOT = Path(__file__).resolve().parents[1]
+SCHEMAS = AI_ROOT.parents[1] / "packages" / "contracts" / "schemas"
+OUTPUT = AI_ROOT / "app" / "contracts" / "generated"
+
+
+def main() -> None:
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    (OUTPUT / "__init__.py").touch()
+
+    for schema in sorted(SCHEMAS.glob("*.schema.json")):
+        name = schema.name.removesuffix(".schema.json").replace("-", "_") + ".py"
+        command = [
+            *(sys.executable, "-m", "datamodel_code_generator"),
+            *("--input", str(schema), "--input-file-type", "jsonschema"),
+            *("--output", str(OUTPUT / name)),
+            *("--output-model-type", "pydantic_v2.BaseModel"),
+            *("--target-python-version", "3.13"),
+            # JSON uses requestId and Python uses request_id. The alias links them.
+            *("--snake-case-field", "--allow-population-by-field-name"),
+            *("--use-title-as-name", "--enum-field-as-literal", "all"),
+            *("--use-schema-description", "--use-field-description"),
+            "--use-annotated",
+            *("--formatters", "builtin"),
+            "--disable-timestamp",
+        ]
+        subprocess.run(command, check=True)  # noqa: S603 - fixed command, no user input
+        print(f"generated {name}")
+
+
+if __name__ == "__main__":
+    main()

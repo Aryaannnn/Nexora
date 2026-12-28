@@ -1,0 +1,49 @@
+import { createApp } from './app.js';
+import { createAiService } from './clients/ai-service.js';
+import { createMongo } from './clients/mongo.js';
+import { loadEnv } from './config/env.js';
+import { createLogger } from './shared/logger.js';
+
+// The only file that connects real services together and opens a port.
+const env = loadEnv();
+const logger = createLogger(env.LOG_LEVEL);
+
+const mongo = createMongo(env.MONGODB_URI, env.MONGODB_DATABASE);
+const aiService = createAiService(env.AI_SERVICE_URL);
+
+const app = createApp({
+  logger,
+  mongo: mongo.dependency,
+  aiService: aiService.dependency,
+});
+
+const server = app.listen(env.PORT, (error) => {
+  if (error) {
+    logger.fatal({ err: error }, 'could not start');
+    process.exit(1);
+  }
+  logger.info({ port: env.PORT }, 'api started');
+});
+
+const SHUTDOWN_LIMIT_MS = 10_000;
+let stopping = false;
+
+/** Finishes current requests before exiting, so a deployment does not cut them off. */
+function shutdown(signal: string): void {
+  if (stopping) return;
+  stopping = true;
+  logger.info({ signal }, 'shutting down');
+
+  setTimeout(() => {
+    logger.error('shutdown took too long, exiting now');
+    process.exit(1);
+  }, SHUTDOWN_LIMIT_MS).unref();
+
+  server.close(async () => {
+    await mongo.client.close();
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', shutdown); // Sent by Docker and ECS.
+process.on('SIGINT', shutdown); // Sent by Ctrl+C.

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets. Only .env.example is ever committed.
+.env
+.env.*
+!.env.example
+
+.DS_Store
+tests

@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+
+/* `dark:` classes follow the data-theme attribute, which the theme store sets. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Colours are named by purpose. Both themes define the same names, so components
+   never need to know which theme is active. */
+:root {
+  color-scheme: light;
+  --canvas: #f3f6f5;
+  --panel: #ffffff;
+  --line: #d9e1de;
+  --ink: #14201d;
+  --muted: #55655f;
+  --accent: #0f6b5c;
+  --good: #14804a;
+  --bad: #b93a26;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0c1211;
+  --panel: #131b19;
+  --line: #26322f;
+  --ink: #e7efec;
+  --muted: #94a59f;
+  --accent: #57c7b1;
+  --good: #4cc38a;
+  --bad: #f0846f;
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+}
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

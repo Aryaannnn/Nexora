@@ -1,0 +1,56 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx2 as httpx
+from fastapi import FastAPI
+from pymongo import AsyncMongoClient
+
+from app.api.health import health_router
+from app.api.status import status_router
+from app.core.config import Settings
+from app.core.errors import register_error_handlers
+from app.core.health import Dependency
+from app.core.logging import configure_logging
+from app.core.ollama import OllamaClient
+from app.core.request_context import RequestContextMiddleware
+
+
+def create_app(
+    dependencies: list[Dependency], ollama: OllamaClient, chat_model: str
+) -> FastAPI:
+    """Builds the app from its dependencies, so tests can supply fakes."""
+    app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None)
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+    app.include_router(health_router(dependencies))
+    app.include_router(status_router(ollama, chat_model))
+    return app
+
+
+def create_production_app() -> FastAPI:
+    """Connects real services. Uvicorn calls this at startup."""
+    settings = Settings()
+    configure_logging(settings.log_level)
+
+    # Connects on first use, so the service can start before MongoDB is ready.
+    mongo: AsyncMongoClient[dict[str, object]] = AsyncMongoClient(
+        settings.mongodb_uri.get_secret_value(), serverSelectionTimeoutMS=900
+    )
+    database = mongo[settings.mongodb_database]
+
+    # One client for the whole service, so connections are reused.
+    ollama_http = httpx.AsyncClient(base_url=settings.ollama_url, timeout=5)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield  # The app runs here. What follows happens at shutdown.
+        await ollama_http.aclose()
+        await mongo.close()
+
+    app = create_app(
+        dependencies=[Dependency("mongodb", lambda: database.command("ping"))],
+        ollama=OllamaClient(ollama_http),
+        chat_model=settings.ollama_chat_model,
+    )
+    app.router.lifespan_context = lifespan
+    return app

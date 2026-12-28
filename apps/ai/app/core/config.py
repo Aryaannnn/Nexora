@@ -1,0 +1,56 @@
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings
+
+# Names that always mean "this computer". Inside Docker, localhost is the container
+# itself, and host.docker.internal is the computer that runs it.
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+
+
+class Settings(BaseSettings):
+    """Every setting this service needs, read from environment variables.
+
+    The field `mongodb_uri` is filled from MONGODB_URI, and so on. A missing or
+    malformed value stops the service at startup.
+    """
+
+    log_level: Literal["debug", "info", "warning", "error"] = "info"
+    # SecretStr prints as ********, so the password cannot leak through a log line.
+    mongodb_uri: SecretStr
+    mongodb_database: str = Field(default="assistant", min_length=1)
+    ollama_url: str = "http://localhost:11434"
+    ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def accept_node_level_names(cls, value: str) -> str:
+        # Both services share LOG_LEVEL, and Node.js says "warn".
+        return {"warn": "warning", "fatal": "error", "trace": "debug"}.get(value, value)
+
+    @field_validator("mongodb_uri")
+    @classmethod
+    def check_uri(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().startswith(("mongodb://", "mongodb+srv://")):
+            raise ValueError("must be a MongoDB URI")
+        return value
+
+    # The next two checks protect the zero budget. They stop the service from using a
+    # remote or paid model because of a wrong setting.
+
+    @field_validator("ollama_url")
+    @classmethod
+    def only_this_computer(cls, value: str) -> str:
+        url = urlsplit(value)
+        if url.scheme != "http" or url.hostname not in LOCAL_HOSTS:
+            raise ValueError("Ollama must run on this computer")
+        return value
+
+    @field_validator("ollama_chat_model")
+    @classmethod
+    def no_cloud_models(cls, value: str) -> str:
+        # Ollama's paid models have names such as "model:cloud" or "model:120b-cloud".
+        if value.lower().endswith("cloud"):
+            raise ValueError("cloud models cost money; choose a downloaded model")
+        return value
