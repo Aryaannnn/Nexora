@@ -1,0 +1,75 @@
+import type { AddMemory, ChangeMemory, Memory } from '@assistant/contracts';
+import { AppError } from '../../shared/app-error.js';
+import type { MemoriesRepository } from './memories.repository.js';
+import { findSecret } from './secrets.js';
+
+/** Few enough that a person can still read through all of them. */
+export const MEMORY_LIMIT = 200;
+
+export interface MemoriesService {
+  list: (userId: string) => Promise<Memory[]>;
+  add: (userId: string, memory: AddMemory) => Promise<Memory>;
+  change: (userId: string, id: string, changes: ChangeMemory) => Promise<Memory>;
+  delete: (userId: string, id: string) => Promise<void>;
+  deleteAll: (userId: string) => Promise<void>;
+  isOn: (userId: string) => Promise<boolean>;
+  setOn: (userId: string, isOn: boolean) => Promise<void>;
+}
+
+/**
+ * What a person does with their memories. While the switch is off nothing can be written,
+ * but seeing and deleting always work: the memories still belong to the person.
+ */
+export function createMemoriesService(memories: MemoriesRepository): MemoriesService {
+  async function requireOn(userId: string): Promise<void> {
+    if (await memories.isOn(userId)) return;
+    throw new AppError(409, 'MEMORY_OFF', 'Memory is off. Turn it on to change this.');
+  }
+
+  return {
+    list: memories.list,
+
+    add: async (userId, memory) => {
+      await requireOn(userId);
+      refuseSecrets(memory.text);
+      const added = await memories.add(userId, memory, MEMORY_LIMIT);
+      if (added) return added;
+      throw new AppError(
+        409,
+        'TOO_MANY_MEMORIES',
+        `You have ${MEMORY_LIMIT} memories, so that you can still check them all. Delete one first.`,
+      );
+    },
+
+    change: async (userId, id, changes) => {
+      await requireOn(userId);
+      if (changes.text !== undefined) refuseSecrets(changes.text);
+      const changed = await memories.change(userId, id, changes);
+      if (!changed) throw notFound();
+      return changed;
+    },
+
+    delete: async (userId, id) => {
+      if (!(await memories.delete(userId, id))) throw notFound();
+    },
+
+    deleteAll: memories.deleteAll,
+    isOn: memories.isOn,
+    setOn: memories.setOn,
+  };
+}
+
+/** Says what kind of secret it is, and never repeats the text. */
+function refuseSecrets(text: string): void {
+  const secret = findSecret(text);
+  if (!secret) return;
+  throw new AppError(
+    400,
+    'LOOKS_LIKE_A_SECRET',
+    `This looks like it contains ${secret}, so it was not saved. Memories are stored as plain text. Keep secrets in a password manager.`,
+  );
+}
+
+/** Someone else's memory gets the same answer as one that never existed. */
+const notFound = () =>
+  new AppError(404, 'MEMORY_NOT_FOUND', 'This memory does not exist.');

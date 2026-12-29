@@ -9,9 +9,10 @@ import { ThemeChoice } from './ThemeChoice';
 
 /**
  * The frame around every page. <Outlet /> is where the current page appears.
- * The public demo has no accounts, so nobody can log out there.
+ * The public demo has no accounts, so nobody can log out there, and no memory yet.
  */
-export function Layout({ canLogOut = true }: { canLogOut?: boolean }) {
+export function Layout(props: { canLogOut?: boolean; hasMemory?: boolean }) {
+  const { canLogOut = true, hasMemory = true } = props;
   const isLoggedIn = useSession((state) => state.session !== null);
   // Until we know, show neither frame. Otherwise the wrong one flashes by.
   const isVisitor = useSession(
@@ -22,7 +23,7 @@ export function Layout({ canLogOut = true }: { canLogOut?: boolean }) {
 
   return (
     <div className="ambient flex h-dvh overflow-hidden">
-      {isLoggedIn && <Sidebar onOpenAccount={openAccount} />}
+      {isLoggedIn && <Sidebar hasMemory={hasMemory} onOpenAccount={openAccount} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {isVisitor && <VisitorBar />}
         {/* This part scrolls, not the page, so the message box can stay in view. */}
@@ -32,7 +33,11 @@ export function Layout({ canLogOut = true }: { canLogOut?: boolean }) {
         {isLoggedIn && <MobileNav onOpenAccount={openAccount} />}
       </div>
       {isLoggedIn && isAccountOpen && (
-        <AccountDialog canLogOut={canLogOut} onClose={() => setIsAccountOpen(false)} />
+        <AccountDialog
+          canLogOut={canLogOut}
+          hasMemory={hasMemory}
+          onClose={() => setIsAccountOpen(false)}
+        />
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import type {
   AnswerEvent,
   Conversation,
   Document,
+  Memory,
   Message,
   Receipt,
   SendMessage,
@@ -74,10 +75,14 @@ export function createServer() {
   const sent: SendMessage[] = [];
   const tasks: Task[] = [];
   const files: Document[] = [];
+  const memories: Memory[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
   const cardRequests: { action: string; body: object }[] = [];
   const state = {
     isOffline: false,
+    isMemoryOn: true,
+    /** Why the next change of a memory is refused. */
+    memoryError: undefined as string | undefined,
     /** Of the newest answer in any chat. */
     latestReceipt: null as Receipt | null,
     /** Why the next request about a card is refused. */
@@ -174,6 +179,29 @@ export function createServer() {
       .split('/');
 
     if (address === '/api/v1/documents') return Response.json(files);
+    if (address.startsWith('/api/v1/memories')) {
+      if (id === 'settings') {
+        if (method === 'PATCH') state.isMemoryOn = body.isOn;
+        return Response.json({ isOn: state.isMemoryOn });
+      }
+      if (method === 'GET') return Response.json(memories);
+      if (state.memoryError) return refuse(400, state.memoryError);
+      if (id === 'delete-all') {
+        memories.length = 0;
+        return new Response(null, { status: 204 });
+      }
+      if (method === 'POST') {
+        const saved = { isPaused: false, createdAt: NOW, changedAt: null };
+        const added: Memory = { id: `memory-${memories.length + 1}`, ...saved, ...body };
+        memories.unshift(added);
+        return Response.json(added, { status: 201 });
+      }
+      const memory = memories.find((one) => one.id === id);
+      if (!memory) return refuse(404, 'This memory does not exist.');
+      if (method === 'PATCH') return Response.json(Object.assign(memory, body));
+      memories.splice(memories.indexOf(memory), 1);
+      return new Response(null, { status: 204 });
+    }
     if (address.startsWith('/api/v1/tasks')) {
       const task = tasks.find((one) => one.id === id);
       if (method === 'GET') return Response.json(tasks);
@@ -251,7 +279,8 @@ export function createServer() {
     if (method === 'PATCH') chat.title = body.title;
     return Response.json(withoutMessages(chat));
   });
-  return { state, chats, files, tasks, sent, changes, cardRequests, addChat, fetch };
+  const saved = { chats, files, tasks, memories };
+  return { state, ...saved, sent, changes, cardRequests, addChat, fetch };
 }
 
 export function openPage(address = '/') {

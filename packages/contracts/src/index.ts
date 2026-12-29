@@ -1,9 +1,11 @@
 // The public face of this package. Everything here is a type, so importing it
 // adds nothing to the compiled output.
 export type { AddTask } from './generated/add-task.js';
+export type { AddMemory } from './generated/add-memory.js';
 export type { AnswerEvent } from './generated/answer-event.js';
 export type { AnswerPlan } from './generated/answer-plan.js';
 export type { ApiError } from './generated/api-error.js';
+export type { ChangeMemory } from './generated/change-memory.js';
 export type { ChangeTask } from './generated/change-task.js';
 export type { ChatEvent, ChatSource, ChatTool } from './generated/chat-event.js';
 export type { ChatDocuments, ChatRequest, ChatTurn } from './generated/chat-request.js';
@@ -15,6 +17,8 @@ export type { EmailDraft } from './generated/email-draft.js';
 export type { Document } from './generated/document.js';
 export type { DocumentText } from './generated/document-text.js';
 export type { DependencyCheck, HealthReport } from './generated/health-report.js';
+export type { Memory } from './generated/memory.js';
+export type { MemorySettings } from './generated/memory-settings.js';
 export type { Message } from './generated/message.js';
 export type { ReadDocument } from './generated/read-document.js';
 export type { ReadResult } from './generated/read-result.js';

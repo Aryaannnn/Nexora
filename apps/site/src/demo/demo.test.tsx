@@ -46,6 +46,16 @@ async function ask(content: string) {
 }
 const tasks = () => apiGet<Task[]>('/tasks');
 
+describe('memory', () => {
+  it('is not in the demo yet, because the first page calls it planned', () => {
+    open('/');
+    expect(screen.getAllByRole('link', { name: 'Tasks' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    expect(screen.getByRole('link', { name: 'System status' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Memory' })).toBeNull();
+  });
+});
+
 describe('the prepared answers', () => {
   it.each(PREPARED.map(({ question }) => question))('answers: %s', async (question) => {
     const { answer } = await ask(question);

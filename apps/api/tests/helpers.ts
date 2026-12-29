@@ -6,6 +6,7 @@ import type { ChatService } from '../src/modules/chat/chat.service.js';
 import type { Library } from '../src/modules/chat/sources.js';
 import type { DocumentsService } from '../src/modules/documents/documents.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
+import type { MemoriesService } from '../src/modules/memories/memories.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
 import type { TasksService } from '../src/modules/tasks/tasks.service.js';
 import { createLogger } from '../src/shared/logger.js';
@@ -73,6 +74,17 @@ export const noDocuments: DocumentsService = {
   search: notAvailable,
 };
 
+/** For tests that are not about memories. */
+export const noMemories: MemoriesService = {
+  list: notAvailable,
+  add: notAvailable,
+  change: notAvailable,
+  delete: notAvailable,
+  deleteAll: notAvailable,
+  isOn: notAvailable,
+  setOn: notAvailable,
+};
+
 /** For tests that are not about study plans. */
 export const noPlans: Plans = { finish: async () => {}, wasAdded: async () => false };
 export const noCards: CardsService = {
@@ -123,6 +135,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     chat: noChat,
     cards: noCards,
     documents: noDocuments,
+    memories: noMemories,
     tasks: noTasks,
     taskTools: noTaskTools,
     secureCookies: false,

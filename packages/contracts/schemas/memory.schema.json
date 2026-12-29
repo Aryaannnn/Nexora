@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Memory",
+  "description": "Something the person wants Nexora to know about them. Only they can write it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "text", "type", "isPaused", "createdAt", "changedAt"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "type": {
+      "type": "string",
+      "enum": ["about-me", "preference", "goal", "project"]
+    },
+    "isPaused": {
+      "type": "boolean",
+      "description": "A paused memory stays saved, but must never be used."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "changedAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When the text or the type was last edited, or null. Pausing is not an edit."
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { ChatPage } from '../features/chat/ChatPage';
 import { DocumentPage } from '../features/documents/DocumentPage';
 import { DocumentsPage } from '../features/documents/DocumentsPage';
 import { HomePage } from '../features/home/HomePage';
+import { MemoryPage } from '../features/memory/MemoryPage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { Layout } from './Layout';
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
               { path: '/', element: <HomePage /> },
               { path: '/chats/:chatId', element: <ChatPage /> },
               { path: '/tasks', element: <TasksPage /> },
+              { path: '/memory', element: <MemoryPage /> },
               { path: '/documents', element: <DocumentsPage /> },
               { path: '/documents/:documentId', element: <DocumentPage /> },
             ],

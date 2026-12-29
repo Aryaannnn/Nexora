@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 5 of 13, documents, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Next come memory (milestone 6), voice, and more.
+**Status: milestone 6 of 13, memory, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. You can save short facts about yourself on the Memory page, but Nexora does not use them in answers yet. That comes next, then voice and more.
 
 ## How it fits together
 
@@ -221,6 +221,18 @@ CI fails if the generated files do not match the schemas.
   ```
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.document_answers
   ```
+
+## Memory
+
+- The Memory page keeps short facts, such as "I am preparing for AI engineer interviews". Each is about you, a preference, a goal or a project. Only you can add, change or delete them.
+- **Nexora does not use them in answers yet.** The AI service has no code that reads them, and the model has no tool for it.
+- A memory has at most 300 characters, so that it is one clear fact, and the model has little room. You can have 200, also counting paused ones, so that you can still check them all yourself.
+- Pause a memory to keep it without using it later. The switch turns memory off completely: nothing can be added, edited or paused. You can still read, download and delete.
+- Text that looks like a password, a PIN, a key or a card number is refused, and the page says why. The text is not repeated or written to the logs. **This check cannot catch everything.** It misses secrets that look like ordinary words, and it can refuse harmless text. The rules are in `apps/api/src/modules/memories/secrets.ts`.
+- "Download" saves all memories as a readable JSON file. It is not encrypted.
+- Deleting removes the record from the database. There is no recycle bin. "Delete all" asks you to type a word first, and keeps only the setting of the switch. Files that you downloaded stay.
+- Search and filter work inside the page, so your search words are not sent anywhere.
+- [This note](docs/decisions/0011-memory-that-you-control.md) explains the decisions.
 
 ## Tools
 

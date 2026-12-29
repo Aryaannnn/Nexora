@@ -1,12 +1,17 @@
-import { Activity } from 'lucide-react';
+import { Activity, Brain } from 'lucide-react';
 import { Link } from 'react-router';
 import { Dialog } from '../components/Dialog';
 import { LogoutButton } from '../features/auth/LogoutButton';
 import { useSession } from '../shared/session-store';
 import { ThemeChoice } from './ThemeChoice';
 
-export function AccountDialog(props: { canLogOut: boolean; onClose: () => void }) {
-  const { canLogOut, onClose } = props;
+interface AccountDialogProps {
+  canLogOut: boolean;
+  hasMemory: boolean;
+  onClose: () => void;
+}
+
+export function AccountDialog({ canLogOut, hasMemory, onClose }: AccountDialogProps) {
   const email = useSession((state) => state.session?.user.email);
 
   return (
@@ -17,7 +22,17 @@ export function AccountDialog(props: { canLogOut: boolean; onClose: () => void }
         <span>Theme</span>
         <ThemeChoice />
       </div>
-      {/* There is no room for it in the bar on a phone. */}
+      {/* There is no room for these in the bar on a phone. */}
+      {hasMemory && (
+        <Link
+          to="/memory"
+          onClick={onClose}
+          className="flex min-h-12 items-center gap-2 border-b border-line md:hidden"
+        >
+          <Brain className="size-4.5 text-soft" aria-hidden="true" />
+          Memory
+        </Link>
+      )}
       <Link
         to="/status"
         onClick={onClose}

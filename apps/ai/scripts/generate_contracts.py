@@ -18,6 +18,8 @@ NODE_ONLY = {
     *("answer-event", "conversation", "edit-message", "message", "send-message"),
     *("receipt", "regenerate-message", "tool-use"),
     *("add-task", "change-task", "task"),
+    # Memories belong to Node.js. Python cannot read or write them.
+    *("add-memory", "change-memory", "memory", "memory-settings"),
     "document",  # Python knows a file only by its ID, never by its name.
     *("search-results", "source"),
     # Python can suggest a plan, but it has no shape to say yes to one.

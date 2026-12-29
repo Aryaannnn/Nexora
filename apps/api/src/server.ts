@@ -18,6 +18,8 @@ import { createChatService } from './modules/chat/chat.service.js';
 import { createConversationsRepository } from './modules/chat/conversations.repository.js';
 import { createMessagesRepository } from './modules/chat/messages.repository.js';
 import { createLibrary } from './modules/chat/sources.js';
+import { createMemoriesRepository } from './modules/memories/memories.repository.js';
+import { createMemoriesService } from './modules/memories/memories.service.js';
 import { createTaskPasses } from './modules/tasks/task-pass.js';
 import { createTaskTools } from './modules/tasks/task-tools.js';
 import { createTasksRepository } from './modules/tasks/tasks.repository.js';
@@ -70,6 +72,7 @@ const app = createApp({
   chat,
   cards: createCardsService(conversations, messages, tasks, plans),
   documents,
+  memories: createMemoriesService(createMemoriesRepository(mongo.db)),
   tasks: createTasksService(tasks, plans),
   taskTools,
   secureCookies: env.NODE_ENV === 'production',

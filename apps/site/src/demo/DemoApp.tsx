@@ -20,7 +20,7 @@ const INTRO =
 /** The real screens of apps/web. Login is missing, because the demo has no accounts. */
 export const routes: RouteObject[] = [
   {
-    element: <Layout canLogOut={false} />,
+    element: <Layout canLogOut={false} hasMemory={false} />,
     children: [
       { path: '/', element: <HomePage prompts={PROMPTS} intro={INTRO} /> },
       { path: '/chats/:chatId', element: <ChatPage suggestFor={suggestFor} /> },
