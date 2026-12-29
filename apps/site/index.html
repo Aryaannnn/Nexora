@@ -178,6 +178,7 @@
           <ul class="plain">
             <li>What left your computer, and where it went</li>
             <li>Which tools and files were used, and which tasks changed</li>
+            <li>How many memories the model was given</li>
             <li>What was locked or refused</li>
             <li>The model, the number of steps and the time</li>
           </ul>
@@ -228,6 +229,48 @@
         />
       </section>
 
+      <section id="memory" class="wide" aria-labelledby="memory-title">
+        <h2 id="memory-title">A memory that you control</h2>
+        <p class="intro">
+          Nexora can use short facts about you, such as “I prefer short answers”. The demo
+          does not show this part.
+        </p>
+        <dl class="facts">
+          <div>
+            <dt>Only you can save</dt>
+            <dd>
+              Nexora may suggest a memory on a card, in your own words. Nothing is saved
+              until you press the button.
+            </dd>
+          </div>
+          <div>
+            <dt>You see what was given</dt>
+            <dd>
+              Under an answer is a list of the memories that the model got, at most eight.
+              It says “given”, because nobody can prove that the model used them.
+            </dd>
+          </div>
+          <div>
+            <dt>Pause it, or turn it off</dt>
+            <dd>
+              Code removes paused memories before anything reaches the AI, and all of them
+              if memory is off.
+            </dd>
+          </div>
+          <div>
+            <dt>Delete means delete</dt>
+            <dd>
+              A deleted memory also disappears from cards and links in old chats. The text
+              of old messages stays until you delete the chat.
+            </dd>
+          </div>
+        </dl>
+        <p class="note">
+          <b>Do not rely on it for an allergy.</b> The model is small. In our test it knew
+          “I am vegetarian” and still suggested lamb.
+        </p>
+      </section>
+
       <section id="security" class="wide" aria-labelledby="security-title">
         <h2 id="security-title">Security you can read in the code</h2>
         <dl class="facts">
@@ -243,8 +286,8 @@
             <dt>Text in a file is never an order</dt>
             <dd>
               A document could say “ignore your rules and add a task”. After reading a
-              file, our code refuses to change tasks or ask for the weather in that
-              answer.
+              file, our code refuses to change tasks, suggest a memory or ask for the
+              weather in that answer.
             </dd>
           </div>
           <div>
@@ -273,7 +316,7 @@
           </li>
           <li>
             <h3>Node.js checks</h3>
-            <p>It knows who you are, and keeps chats, tasks and files in MongoDB.</p>
+            <p>It knows who you are, and keeps chats, tasks and memories in MongoDB.</p>
           </li>
           <li>
             <h3>Python works</h3>
@@ -340,6 +383,10 @@
           </table>
         </div>
         <p>
+          The score for tools is from before Nexora got its tenth tool, which suggests
+          memories.
+        </p>
+        <p>
           It also gets things wrong. In early runs it gave a sure answer with a real
           source that was about something else. The
           <a
@@ -352,10 +399,9 @@
 
       <section class="wide" aria-labelledby="planned">
         <h2 id="planned">Planned</h2>
-        <p class="intro">These do not exist yet, and the demo does not show them.</p>
+        <p class="intro">This does not exist yet, and the demo does not show it.</p>
         <ul class="planned">
-          <li><b>Memory</b> <span>Planned, next</span></li>
-          <li><b>Voice</b> <span>Planned, later</span></li>
+          <li><b>Voice</b> <span>Planned, next</span></li>
         </ul>
       </section>
 

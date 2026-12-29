@@ -47,7 +47,7 @@ async function ask(content: string) {
 const tasks = () => apiGet<Task[]>('/tasks');
 
 describe('memory', () => {
-  it('is not in the demo yet, because the first page calls it planned', () => {
+  it('is not in the demo, as the first page says', () => {
     open('/');
     expect(screen.getAllByRole('link', { name: 'Tasks' })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));

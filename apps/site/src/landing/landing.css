@@ -352,6 +352,9 @@ main .button.primary:hover {
   padding-right: 0;
   text-align: right;
 }
+.facts + .note {
+  margin-top: 2rem;
+}
 .planned {
   max-width: 30rem;
   margin-top: 1.5rem;
