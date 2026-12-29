@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Picture for shared links</title>
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <style>
+      body {
+        display: grid;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        grid-template-columns: 690px 1fr;
+        align-items: center;
+        padding: 0 0 0 76px;
+      }
+      h1 {
+        margin: 34px 0 26px;
+        font-size: 78px;
+      }
+      p {
+        color: var(--soft);
+        font-size: 30px;
+        text-wrap: balance;
+        line-height: 1.4;
+      }
+      .brand {
+        font-size: 34px;
+      }
+      .orb {
+        width: 540px;
+        margin: 0 0 0 -60px;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <span class="brand"><img src="/icon.svg" alt="" width="60" />Nexora</span>
+      <h1>Know what left your computer.</h1>
+      <p>A personal AI assistant that runs on your own computer</p>
+    </div>
+    <div class="orb" id="orb"><span class="ball"></span><canvas></canvas></div>
+    <script type="module" src="/src/landing/landing.ts"></script>
+  </body>
+</html>

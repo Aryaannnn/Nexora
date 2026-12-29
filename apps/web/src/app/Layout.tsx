@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Link, Outlet } from 'react-router';
+import { ICON_URL } from '../components/icon-url';
 import { useSession } from '../shared/session-store';
 import { AccountDialog } from './AccountDialog';
 import { MobileNav } from './MobileNav';
 import { Sidebar } from './Sidebar';
 import { ThemeChoice } from './ThemeChoice';
 
-/** The frame around every page. <Outlet /> is where the current page appears. */
-export function Layout() {
+/**
+ * The frame around every page. <Outlet /> is where the current page appears.
+ * The public demo has no accounts, so nobody can log out there.
+ */
+export function Layout({ canLogOut = true }: { canLogOut?: boolean }) {
   const isLoggedIn = useSession((state) => state.session !== null);
   // Until we know, show neither frame. Otherwise the wrong one flashes by.
   const isVisitor = useSession(
@@ -28,7 +32,7 @@ export function Layout() {
         {isLoggedIn && <MobileNav onOpenAccount={openAccount} />}
       </div>
       {isLoggedIn && isAccountOpen && (
-        <AccountDialog onClose={() => setIsAccountOpen(false)} />
+        <AccountDialog canLogOut={canLogOut} onClose={() => setIsAccountOpen(false)} />
       )}
     </div>
   );
@@ -39,7 +43,7 @@ function VisitorBar() {
   return (
     <header className="flex h-17 shrink-0 items-center gap-2 px-4 sm:px-6">
       <Link to="/" className="mr-auto flex items-center gap-2.5 rounded-lg font-semibold">
-        <img src="/icon.svg" alt="" className="size-8" />
+        <img src={ICON_URL} alt="" className="size-8" />
         Nexora
       </Link>
       <Link

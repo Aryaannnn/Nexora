@@ -5,7 +5,8 @@ import { LogoutButton } from '../features/auth/LogoutButton';
 import { useSession } from '../shared/session-store';
 import { ThemeChoice } from './ThemeChoice';
 
-export function AccountDialog({ onClose }: { onClose: () => void }) {
+export function AccountDialog(props: { canLogOut: boolean; onClose: () => void }) {
+  const { canLogOut, onClose } = props;
   const email = useSession((state) => state.session?.user.email);
 
   return (
@@ -25,9 +26,11 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         <Activity className="size-4.5 text-soft" aria-hidden="true" />
         System status
       </Link>
-      <div className="mt-5">
-        <LogoutButton />
-      </div>
+      {canLogOut && (
+        <div className="mt-5">
+          <LogoutButton />
+        </div>
+      )}
     </Dialog>
   );
 }

@@ -1,0 +1,109 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { RULES } from '../../browser-rules';
+
+const root = join(import.meta.dirname, '../..');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const pageOf = (path: string) => new DOMParser().parseFromString(read(path), 'text/html');
+const SITE = 'https://aryaannnn.github.io/Nexora/';
+const landing = pageOf('index.html');
+const words = (landing.body.textContent ?? '').replace(/\s+/g, ' ');
+
+/** The last cell of a row in a note, such as "9 of 10". */
+function inNote(note: string, row: string): string {
+  const line = read(`../../docs/decisions/${note}`)
+    .split('\n')
+    .find((one) => one.startsWith(`| ${row}`));
+  return line?.split('|').at(-2)?.trim() ?? `"${row}" is not in ${note}`;
+}
+
+describe('the test scores', () => {
+  const ANSWERS = '0008-answers-with-sources.md';
+  const shown = Object.fromEntries(
+    [...landing.querySelectorAll<HTMLElement>('[data-score]')].map((cell) => [
+      cell.dataset.score,
+      cell.textContent?.trim(),
+    ]),
+  );
+
+  it('are the same as in the notes', () => {
+    const tools = /whole tool test now gives (\d+ of \d+)/.exec(
+      read(`../../docs/decisions/${ANSWERS}`),
+    );
+    expect(shown).toEqual({
+      'with-answer': inNote(ANSWERS, 'With an answer'),
+      'new-with-answer': inNote(ANSWERS, 'New questions with an answer'),
+      'without-answer': inNote(ANSWERS, 'Without an answer'),
+      'new-without-answer': inNote(ANSWERS, 'New questions without an answer'),
+      hidden: inNote(ANSWERS, 'Hidden instructions'),
+      tools: tools?.[1],
+      receipt: inNote('0009-the-receipt.md', 'The record is right'),
+    });
+  });
+
+  it('come with a warning that they are small', () => {
+    expect(words).toContain('These tests are small');
+  });
+});
+
+describe('what search engines and other pages see', () => {
+  it.each([
+    ['index.html', SITE],
+    ['demo/index.html', `${SITE}demo/`],
+  ])('%s has a title, a description, an address and a picture', (path, address) => {
+    const page = pageOf(path);
+    const meta = (name: string) =>
+      page
+        .querySelector(`meta[name="${name}"], meta[property="${name}"]`)
+        ?.getAttribute('content');
+    expect(page.title.length).toBeGreaterThan(20);
+    expect(page.title.length).toBeLessThanOrEqual(60);
+    expect(meta('description')?.length).toBeGreaterThan(70);
+    expect(meta('description')?.length).toBeLessThanOrEqual(160);
+    expect(page.querySelector('link[rel=canonical]')?.getAttribute('href')).toBe(address);
+    expect(meta('og:url')).toBe(address);
+    expect(meta('og:image')).toBe(`${SITE}preview.png`);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(read('public/sitemap.xml')).toContain(`<loc>${address}</loc>`);
+  });
+
+  it('keeps the page for wrong addresses out of search results', () => {
+    const robots = pageOf('404.html').querySelector('meta[name=robots]');
+    expect(robots?.getAttribute('content')).toBe('noindex');
+  });
+});
+
+it('marks everything that is not finished as planned', () => {
+  const planned = [...landing.querySelectorAll('.planned li')];
+  expect(planned.map((one) => one.querySelector('b')?.textContent)).toEqual([
+    'Memory',
+    'Voice',
+  ]);
+  expect(planned.every((one) => one.textContent?.includes('Planned'))).toBe(true);
+});
+
+it('loads nothing from other servers, and lets scripts send nothing', () => {
+  expect(RULES).toContain("connect-src 'none'");
+  expect(RULES).toContain("default-src 'none'");
+  for (const path of ['index.html', 'demo/index.html', '404.html']) {
+    const loaded = pageOf(path).querySelectorAll(
+      'script[src], img, link[rel=stylesheet], iframe',
+    );
+    for (const one of loaded) {
+      expect(one.getAttribute('src') ?? one.getAttribute('href')).toMatch(/^\//);
+    }
+  }
+});
+
+it('has every picture, every place on the page, and the icon of the app', () => {
+  for (const picture of landing.querySelectorAll('img')) {
+    expect(existsSync(join(root, `public${picture.getAttribute('src')}`))).toBe(true);
+    expect(picture.hasAttribute('alt')).toBe(true);
+  }
+  for (const link of landing.querySelectorAll('a[href^="#"]')) {
+    expect(landing.querySelector(link.getAttribute('href')!)).not.toBeNull();
+  }
+  expect(readdirSync(join(root, 'public'))).toContain('preview.png');
+  expect(read('public/icon.svg')).toBe(read('../web/public/icon.svg'));
+});

@@ -1,6 +1,6 @@
 import type { Document, PreparingDocument } from '@assistant/contracts';
 import { FileText, ScrollText, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button, IconButton, SearchField } from '../../components/controls';
 import { messageFor } from '../../shared/http';
@@ -11,7 +11,8 @@ import { DocumentStatus } from './DocumentStatus';
 import { UploadArea } from './UploadArea';
 import { useDocuments, useSearchProgress } from './use-documents';
 
-export function DocumentsPage() {
+/** The public demo puts a note in the place of "upload", so nobody adds a private file. */
+export function DocumentsPage({ upload = <UploadArea /> }: { upload?: ReactNode }) {
   const { data: documents, error, isPending, refetch } = useDocuments();
   const { data: progress } = useSearchProgress(documents);
   const [search, setSearch] = useState('');
@@ -30,7 +31,7 @@ export function DocumentsPage() {
 
       {documents && documents.length > 0 && <DocumentSearch progress={progress} />}
 
-      <UploadArea />
+      {upload}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Files</h2>

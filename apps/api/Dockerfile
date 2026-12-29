@@ -7,6 +7,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/site/package.json apps/site/
 RUN npm ci --workspace @assistant/api --include-workspace-root
 
 FROM deps AS dev
@@ -33,6 +34,7 @@ COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/site/package.json apps/site/
 RUN npm ci --workspace @assistant/api --omit=dev && npm cache clean --force
 COPY --from=build /repo/apps/api/dist apps/api/dist
 WORKDIR /repo/apps/api

@@ -1,6 +1,6 @@
 # Nexora
 
-A personal AI assistant that runs on your own computer
+A personal AI assistant that runs on your own computer. [Website](https://aryaannnn.github.io/Nexora/) and [demo with sample data](https://aryaannnn.github.io/Nexora/demo/)
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
@@ -13,6 +13,7 @@ A personal assistant with long-term memory, document answers with sources, and t
 | React app        | `apps/web`           | Everything the user sees                                         |
 | Node.js API      | `apps/api`           | Accounts, data, permissions. The only service browsers can reach |
 | AI service       | `apps/ai`            | Prompts, tools, memory and retrieval, in Python                  |
+| Public website   | `apps/site`          | The first page, and a demo with sample data and no AI            |
 | Shared contracts | `packages/contracts` | Data shapes that both languages must follow                      |
 
 MongoDB stores the data. Ollama runs the AI models on your own computer. Nothing here needs a paid service.
@@ -234,6 +235,20 @@ CI fails if the generated files do not match the schemas.
   ```
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.tool_choice
   ```
+
+## The public website
+
+- `apps/site` has the first page and a demo. The demo uses the real screens of `apps/web`, with sample data, prepared answers and a small fake API inside the page. It has no AI and sends nothing.
+- To see it as visitors will, run these and open <http://localhost:5180/Nexora/>:
+
+  ```bash
+  npm run build -w @assistant/site
+  npm run preview -w @assistant/site
+  ```
+
+- GitHub publishes it after every push to `main`, but only if all checks pass. For this, the repository must be called `Nexora`, with a capital N, and "GitHub Actions" must be chosen under Settings, Pages, Source.
+- If you change a test score in the notes, change it on the page too. A test compares them.
+- [This note](docs/decisions/0010-the-public-website.md) explains the decisions.
 
 ## Decisions
 

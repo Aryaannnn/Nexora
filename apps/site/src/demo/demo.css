@@ -1,0 +1,14 @@
+@import '../../../web/src/index.css';
+@source '../../../web/src';
+
+/* The bar at the top takes its part of the screen, and the app gets the rest. */
+.demo-frame {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+}
+.demo-frame > .ambient {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}

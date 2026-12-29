@@ -28,6 +28,16 @@ Nexora says that it runs on your computer. People should be able to check that f
 - That the code itself was not changed. It is a record by Nexora about Nexora. To check from outside, use a firewall or a network monitor.
 - That the answer is right.
 
+## What we measured
+
+The real model (qwen3.5:4b) got four questions, and we compared the record with what really happened: a sum, the weather, a question about a file, and a file with a hidden instruction.
+
+| Test                                         | Result |
+| -------------------------------------------- | ------ |
+| The record is right about the four questions | 4 of 4 |
+
+This test is small. The model did not try to follow the hidden instruction, so only the automated tests show that such a step is refused.
+
 ## Consequences
 
 - A new tool that needs the internet needs a line in the list, a word in the contract and a sentence in the page. That is on purpose.

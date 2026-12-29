@@ -5,6 +5,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/site/package.json apps/site/
 RUN npm ci --workspace @assistant/web --include-workspace-root
 COPY packages/contracts packages/contracts
 COPY apps/web apps/web

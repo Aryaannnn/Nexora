@@ -13,9 +13,15 @@ import { useSession } from '../../shared/session-store';
 import { useConversations, useCreateChat, useSendMessage } from '../chat/use-chat';
 import { describeDay, greeting } from './dates';
 
+interface Prompt {
+  icon: LucideIcon;
+  label: string;
+  start: string;
+}
+
 /** Each card writes the beginning of a message. The person finishes and sends it.
  * Short words, because the message also becomes the title of the chat. */
-const PROMPTS: { icon: LucideIcon; label: string; start: string }[] = [
+const PROMPTS: Prompt[] = [
   {
     icon: Lightbulb,
     label: 'Explain something',
@@ -30,8 +36,17 @@ const PROMPTS: { icon: LucideIcon; label: string; start: string }[] = [
   },
 ];
 
-/** The start page, where every new chat begins. */
-export function HomePage() {
+const INTRO =
+  'I run on this computer, and your messages stay here. Only when you ask for the ' +
+  'weather, the name of the place goes to Open-Meteo. An answer can take a few minutes.';
+
+interface HomePageProps {
+  prompts?: Prompt[];
+  intro?: string;
+}
+
+/** The start page, where every new chat begins. The public demo has its own words. */
+export function HomePage({ prompts = PROMPTS, intro = INTRO }: HomePageProps) {
   const navigate = useNavigate();
   const create = useCreateChat();
   const send = useSendMessage();
@@ -57,7 +72,7 @@ export function HomePage() {
 
   /** Puts the card's words in front of the text. Another card's words make room. */
   function begin(words: string) {
-    const other = PROMPTS.find((prompt) => text.startsWith(prompt.start));
+    const other = prompts.find((prompt) => text.startsWith(prompt.start));
     setText(words + text.slice(other?.start.length ?? 0));
     boxRef.current?.focus();
   }
@@ -77,11 +92,7 @@ export function HomePage() {
             How can I help you today?
           </h1>
           {state && <LastAnswer state={state} hasReceipt={Boolean(receipt)} />}
-          <p className="mt-3 text-center text-balance text-soft">
-            I run on this computer, and your messages stay here. Only when you ask for the
-            weather, the name of the place goes to Open-Meteo. An answer can take a few
-            minutes.
-          </p>
+          <p className="mt-3 text-center text-balance text-soft">{intro}</p>
 
           <div
             className="mt-7 w-full max-w-3xl"
@@ -103,8 +114,10 @@ export function HomePage() {
             <DocumentPicker choice={choice} onChoose={setChoice} />
           </div>
 
-          <ul className="mt-4 grid w-full max-w-3xl grid-cols-2 gap-2.5 lg:grid-cols-4">
-            {PROMPTS.map(({ icon: Icon, label, start: words }) => (
+          <ul
+            className={`mt-4 grid w-full max-w-3xl grid-cols-2 gap-2.5 ${prompts.length > 4 ? 'md:grid-cols-3' : 'lg:grid-cols-4'}`}
+          >
+            {prompts.map(({ icon: Icon, label, start: words }) => (
               <li key={label}>
                 <button
                   type="button"

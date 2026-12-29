@@ -1,6 +1,7 @@
 import type { Message, Source, ToolUse } from '@assistant/contracts';
 import { Pencil, RotateCcw } from 'lucide-react';
 import { IconButton } from '../../components/controls';
+import { ICON_URL } from '../../components/icon-url';
 import { Receipt } from '../receipts/Receipt';
 import { CopyButton } from './CopyButton';
 import { ChosenDocuments } from './DocumentPicker';
@@ -68,7 +69,7 @@ export function Answer(props: AnswerProps) {
   );
   return (
     <article aria-label="Nexora" className="flex max-w-full gap-4">
-      <img src="/icon.svg" alt="" className="hidden size-8 shrink-0 sm:block" />
+      <img src={ICON_URL} alt="" className="hidden size-8 shrink-0 sm:block" />
       <div className="min-w-0 flex-1 sm:pt-0.5">
         {tools.length > 0 && (
           <div className="mb-3 flex flex-col gap-2">

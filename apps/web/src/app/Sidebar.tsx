@@ -11,6 +11,7 @@ import {
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { buttonLook, IconButton } from '../components/controls';
+import { ICON_URL } from '../components/icon-url';
 import { ConversationList } from '../features/chat/ConversationList';
 import { useSession } from '../shared/session-store';
 
@@ -26,7 +27,7 @@ export function Sidebar({ onOpenAccount }: { onOpenAccount: () => void }) {
       <div className="flex h-18 shrink-0 items-center gap-2 px-4.5">
         {isOpen && (
           <Link to="/" className="flex min-w-0 flex-1 items-center gap-3 rounded-lg">
-            <img src="/icon.svg" alt="" className="size-9 shrink-0" />
+            <img src={ICON_URL} alt="" className="size-9 shrink-0" />
             <span className="whitespace-nowrap">
               <span className="block text-[1.05rem] leading-tight font-semibold">
                 Nexora
