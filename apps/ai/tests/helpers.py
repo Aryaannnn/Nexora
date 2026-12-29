@@ -12,6 +12,7 @@ from app.clients.tasks_api import TasksApi
 from app.contracts import DocumentPage, DocumentText
 from app.core.health import Dependency
 from app.core.ollama import OllamaClient
+from app.core.outgoing import internet_client, local_client
 from app.documents.piece_store import MongoPieces, PieceStore
 from app.documents.reading import DocumentReader
 from app.documents.texts import DocumentTexts
@@ -112,7 +113,7 @@ def fake_ollama(
         return httpx.Response(404, json={"error": "model not found"})
 
     transport = httpx.MockTransport(answer)
-    return OllamaClient(httpx.AsyncClient(transport=transport, base_url="http://ollama"))
+    return OllamaClient(local_client("http://ollama", 5, transport))
 
 
 def build_app(
@@ -190,7 +191,7 @@ class FakeWeather:
         self.places = places
         self.status = status
         self.requests: list[httpx.Request] = []
-        self.http = httpx.AsyncClient(transport=httpx.MockTransport(self.answer))
+        self.http = internet_client(10, httpx.MockTransport(self.answer))
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -214,5 +215,5 @@ class FakeTasks:
 
     def toolbox(self) -> Toolbox:
         transport = httpx.MockTransport(self.answer)
-        api = TasksApi(httpx.AsyncClient(transport=transport, base_url="http://api"))
+        api = TasksApi(local_client("http://api", 5, transport))
         return Toolbox([ListTasks(api), AddTask(api), CompleteTask(api)])

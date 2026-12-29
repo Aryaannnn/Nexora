@@ -1,12 +1,21 @@
-import type { ChatEvent, ChatRequest, HealthReport } from '@assistant/contracts';
+import type {
+  AnswerRecord,
+  ChatEvent,
+  ChatRequest,
+  HealthReport,
+} from '@assistant/contracts';
 import { z } from 'zod';
 import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
+import type { CollectRecord } from '../modules/chat/receipts.js';
 import { AppError } from '../shared/app-error.js';
+import { openDoor } from '../shared/outgoing.js';
 
 // The AI service gives up after 280 seconds, so it normally answers first. Node.js
 // itself stops waiting at 300.
 const CHAT_TIMEOUT_MS = 290_000;
+// After "Stop", the AI service waits up to 3 seconds for its work to end.
+const RECORD_TIMEOUT_MS = 5000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -84,6 +93,42 @@ const eventSchema = z.discriminatedUnion('type', [
   }),
 ]) satisfies z.ZodType<ChatEvent>;
 
+const count = z.number().int().min(1);
+const recordSchema = z.object({
+  model: z.string().min(1),
+  modelCalls: z.number().int().min(0),
+  tools: z.array(
+    z.enum([
+      'calculate',
+      'current_time',
+      'weather',
+      'list_tasks',
+      'add_task',
+      'complete_task',
+      'draft_email',
+      'make_study_plan',
+      'search_documents',
+    ]),
+  ),
+  documentIds: z.array(z.uuid()),
+  sent: z.array(
+    z.object({
+      to: z.enum(['open-meteo', 'ollama-cloud']),
+      what: z.enum(['place-name', 'coordinates', 'chat']),
+      result: z.enum(['sent', 'no-connection']),
+      count,
+    }),
+  ),
+  refused: z.array(
+    z.object({
+      what: z.enum(['add_task', 'complete_task', 'weather', 'request']),
+      reason: z.enum(['after-reading', 'limit', 'address']),
+      count,
+    }),
+  ),
+  isComplete: z.boolean(),
+}) satisfies z.ZodType<AnswerRecord>;
+
 const STATUS_FOR_REASON = { unavailable: 503, 'too-slow': 504, broken: 502 };
 
 export function createAiService(
@@ -91,10 +136,12 @@ export function createAiService(
   secret: string,
   chatTimeoutMs = CHAT_TIMEOUT_MS,
 ) {
+  const send = openDoor(baseUrl);
+
   const dependency: Dependency = {
     name: 'ai-service',
     ping: async (signal) => {
-      const response = await fetch(new URL('/internal/status', baseUrl), { signal });
+      const response = await send('/internal/status', { signal });
       if (!response.ok) {
         await response.body?.cancel(); // Free the connection.
         throw new Error(`AI service answered ${response.status}`);
@@ -108,7 +155,7 @@ export function createAiService(
     const { onText, onTool, onSource } = options;
     const body: ChatRequest = { messages, timeZone, taskPass, documents };
     try {
-      const response = await fetch(new URL('/internal/chat', baseUrl), {
+      const response = await send('/internal/chat', {
         method: 'POST',
         headers: {
           authorization: `Bearer ${secret}`,
@@ -148,7 +195,21 @@ export function createAiService(
     }
   };
 
-  return { dependency, askAi };
+  const collectRecord: CollectRecord = async (requestId) => {
+    try {
+      const response = await send(`/internal/records/${encodeURIComponent(requestId)}`, {
+        headers: { authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(RECORD_TIMEOUT_MS),
+      });
+      if (response.ok) return recordSchema.parse(await response.json());
+      await response.body?.cancel(); // Free the connection.
+      return undefined;
+    } catch {
+      return undefined; // The receipt says that it does not know.
+    }
+  };
+
+  return { dependency, askAi, collectRecord };
 }
 
 /** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */

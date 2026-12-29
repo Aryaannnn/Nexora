@@ -43,6 +43,7 @@ export interface Message {
    * Only on questions: where the person wanted to search. Missing means "auto".
    */
   documents?: string;
+  receipt?: Receipt;
 }
 /**
  * A tool that Nexora used while answering. The chat shows it as a small card.
@@ -185,4 +186,79 @@ export interface Source {
    */
   quote: string | null;
   isDeleted: boolean;
+}
+/**
+ * On an answer: how it was made. On a question: the last try that gave no answer. Missing on messages from before there were receipts.
+ */
+export interface Receipt {
+  /**
+   * About this computer and the internet. "not-known" means that the record is missing, or that a connection failed.
+   */
+  state: "nothing-left" | "something-left" | "not-known";
+  outcome: "done" | "stopped" | "failed";
+  finishedAt: string;
+  durationMs: number;
+  /**
+   * Null if the record of the AI service is missing.
+   */
+  model: string | null;
+  modelCalls: number | null;
+  tools: UsedTool[];
+  /**
+   * The files that the model got to read. Only the ID: the name belongs to the file.
+   */
+  documentIds: string[];
+  sent: SentData[];
+  changed: ChangedTasks[];
+  /**
+   * True if tasks could not change any more, because a file was read.
+   */
+  isLocked: boolean;
+  refused: RefusedStep[];
+}
+/**
+ * A tool that ran, and how often.
+ */
+export interface UsedTool {
+  name:
+    | "calculate"
+    | "current_time"
+    | "weather"
+    | "list_tasks"
+    | "add_task"
+    | "complete_task"
+    | "draft_email"
+    | "make_study_plan"
+    | "search_documents";
+  count: number;
+}
+/**
+ * A kind of data that went to the internet, or tried to.
+ */
+export interface SentData {
+  to: "open-meteo" | "ollama-cloud";
+  what: "place-name" | "coordinates" | "chat";
+  /**
+   * "no-connection" means that the data was never sent.
+   */
+  result: "sent" | "no-connection";
+  count: number;
+}
+/**
+ * What really changed in the tasks.
+ */
+export interface ChangedTasks {
+  kind: "added" | "updated" | "completed";
+  count: number;
+}
+/**
+ * Something that our code did not allow.
+ */
+export interface RefusedStep {
+  /**
+   * A tool, or "request" for a request that the door did not let out.
+   */
+  what: "add_task" | "complete_task" | "weather" | "request";
+  reason: "after-reading" | "limit" | "address";
+  count: number;
 }

@@ -59,6 +59,7 @@ const chat = createChatService(
   taskTools,
   plans,
   createLibrary(documents),
+  aiService.collectRecord,
 );
 
 const app = createApp({

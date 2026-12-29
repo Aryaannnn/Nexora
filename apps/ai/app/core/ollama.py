@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import httpx2 as httpx
 
+from app.core import record
+
 # How much text the model can see at once: instructions, chat and its own answer.
 CONTEXT_TOKENS = 8000
 # About 450 words. On a computer without a graphics card, writing this much takes about
@@ -119,6 +121,8 @@ class OllamaClient:
             },
             timeout=httpx.Timeout(READ_SECONDS, connect=5),
         )
+        record.now().model_calls += 1
+        is_remote = False
         async with asyncio.timeout_at(deadline):
             response = await self._http.send(request, stream=True)
         try:
@@ -135,6 +139,12 @@ class OllamaClient:
                 if line is None:
                     raise BrokenAnswerError("the answer ended too early")
                 reply = json.loads(line)
+                if not is_remote and (
+                    reply.get("remote_host") or reply.get("remote_model")
+                ):
+                    # A cloud model under a local name. Ollama itself sent the chat away.
+                    is_remote = True
+                    record.now().sending("ollama-cloud", "chat")
                 if "error" in reply:
                     raise BrokenAnswerError(str(reply["error"]))
 

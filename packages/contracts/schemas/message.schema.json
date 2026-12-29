@@ -56,6 +56,10 @@
       "type": "string",
       "pattern": "^(auto|all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
       "description": "Only on questions: where the person wanted to search. Missing means \"auto\"."
+    },
+    "receipt": {
+      "$ref": "receipt.schema.json",
+      "description": "On an answer: how it was made. On a question: the last try that gave no answer. Missing on messages from before there were receipts."
     }
   }
 }

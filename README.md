@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 5 of 13, documents, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Next come memory (milestone 6), voice, and more.
+**Status: milestone 5 of 13, documents, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Next come memory (milestone 6), voice, and more.
 
 ## How it fits together
 
@@ -52,6 +52,18 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
 Changes inside the `src` and `app` folders appear at once. After changing a package file or `.env`, run the start command again.
 
 **On Linux without Docker Desktop:** containers cannot reach Ollama at its usual address. Set `OLLAMA_HOST=172.17.0.1` for the Ollama service and restart it. Avoid `0.0.0.0`, which opens Ollama to your whole network.
+
+### On your phone, with Tailscale
+
+[Tailscale](https://tailscale.com/) connects your own devices privately. Install it on this computer and on your phone, with the same account. Then run:
+
+```
+tailscale serve --bg 5173
+```
+
+It prints an address that ends in `.ts.net`. Open it on your phone. Only devices in your Tailscale network can reach it. **Do not use `tailscale funnel`:** that opens the page to the whole internet. To stop, run `tailscale serve reset`, which removes everything you serve this way.
+
+Nexora itself still listens only on `127.0.0.1`. What you read on the phone travels there encrypted, and the receipt does not count that.
 
 ### With 8 GB of memory
 
@@ -124,6 +136,21 @@ CI fails if the generated files do not match the schemas.
 - Editing a message removes every message after it for good, and answers it again. The page says so first.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.
+
+## The receipt
+
+- Under every new answer is a small button, such as "Receipt: Nothing left your PC". It shows what left your computer, which tools and files were used, which tasks changed, what was locked or refused, the model, the number of steps and the time.
+- Blue with a shield: nothing left your computer. Amber with an arrow: something did. Grey with a question mark: not known, because the record is missing or a connection failed. The orb on the home page shows the same for your newest answer.
+- Our code writes it down while things happen. The model never sees it and cannot change it.
+- All web requests of the two services go through one file each: `apps/ai/app/core/outgoing.py` and `apps/api/src/shared/outgoing.ts`. Only two addresses on the internet are allowed, both for the weather. Everything else is refused, and a test checks that no other file sends requests.
+- Stopped and failed answers have a receipt too. If there is no answer at all, it is under your question. Answers from before say "No receipt".
+- It contains no private text: not the name of the place, the task or the file. File names are looked up when you open it, so the name of a deleted file is not there.
+- **What it cannot prove:** what your browser, Docker, Ollama itself or other programs send, what happened outside the answer, or that the answer is right. [This note](docs/decisions/0009-the-receipt.md) has the whole list.
+- To test it with the real model, start the containers and run this. It asks four questions in about 7 minutes, and really sends "Paris" to Open-Meteo:
+
+  ```
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.receipt
+  ```
 
 ## Tasks
 

@@ -65,6 +65,7 @@ export function MessageList(props: MessageListProps) {
         key={id}
         content={message.content}
         documents={message.documents}
+        receipt={message.receipt}
         onEdit={canChange ? () => props.onEdit(id) : undefined}
       />
     );

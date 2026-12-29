@@ -75,6 +75,11 @@ export function chatRoutes(auth: AuthService, chat: ChatService): Router {
     res.status(201).json(await chat.create(userId(req)));
   });
 
+  // Before "/:id", which would take it for the ID of a chat.
+  router.get('/latest-receipt', async (req, res) => {
+    res.json((await chat.latestReceipt(userId(req))) ?? null);
+  });
+
   router.get('/:id', async (req, res) => {
     res.json(await chat.open(userId(req), req.params.id));
   });

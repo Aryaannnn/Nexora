@@ -5,6 +5,7 @@ import type {
   Conversation,
   EditMessage,
   Message,
+  Receipt,
   SendMessage,
   Source,
   ToolUse,
@@ -24,6 +25,7 @@ import type {
   StoredConversation,
 } from './conversations.repository.js';
 import type { MessagesRepository, StoredMessage } from './messages.repository.js';
+import { writeReceipt, type CollectRecord } from './receipts.js';
 import { createRunningAnswers, SHUTTING_DOWN } from './running-answers.js';
 import { keepRealNumbers, type AiSource, type Library, type Shelf } from './sources.js';
 
@@ -69,6 +71,8 @@ export interface ChatService {
   rename: (userId: string, id: string, title: string) => Promise<Conversation>;
   delete: (userId: string, id: string) => Promise<void>;
   messages: (userId: string, id: string) => Promise<Message[]>;
+  /** What the newest try at an answer sent out, in any chat of this person. */
+  latestReceipt: (userId: string) => Promise<Receipt | undefined>;
   /** Saves the message, asks the AI and saves the answer. Can take minutes. */
   send: (
     userId: string,
@@ -107,10 +111,13 @@ interface Turn extends Listener {
 type AnswerText = Pick<
   StoredMessage,
   'content' | 'isCutOff' | 'isStopped' | 'tools' | 'sources'
->;
+> & { receipt: Receipt };
 
-/** `problem` is set if there is no usable text. The tools can matter all the same. */
-type Written = AnswerText & { problem?: unknown };
+/**
+ * `problem` is set if there is no usable text. The tools can matter all the same, for
+ * example after a task was changed: that must never go unnoticed.
+ */
+type Written = { answer: AnswerText; problem?: unknown; isWorthSaving: boolean };
 
 const TITLE_LENGTH = 50;
 
@@ -122,6 +129,7 @@ export function createChatService(
   taskTools: Pick<TaskTools, 'open'>,
   plans: Plans,
   library: Library,
+  collectRecord: CollectRecord,
 ): ChatService {
   const running = createRunningAnswers();
 
@@ -161,9 +169,8 @@ export function createChatService(
   }
 
   /**
-   * Asks the AI for the next message and passes everything on. Saves no message. Fails
-   * if there is neither text nor a card, unless a task was changed: that must never go
-   * unnoticed.
+   * Asks the AI for the next message and passes everything on. Saves no message. A
+   * failure is part of the result, because it has a receipt too.
    */
   async function write(
     userId: string,
@@ -178,6 +185,7 @@ export function createChatService(
       wasPlanAdded: await plans.wasAdded(userId, question.id),
     };
     const access = await taskTools.open(userId, answerId, question);
+    const startedAt = Date.now();
     const tools = new Map<number, ToolUse>();
     const places = new Map<number, Source>();
     let content = '';
@@ -235,14 +243,18 @@ export function createChatService(
 
     const isWorthSaving =
       [...access.changes.values()].some(isRealChange) || [...tools.values()].some(isCard);
-    if (problem !== undefined && !isWorthSaving) throw problem;
+    const allTools = finalTools(tools, access.changes);
+    const receipt = writeReceipt({
+      record: await collectRecord(requestId),
+      tools: allTools,
+      access,
+      outcome: isStopped ? 'stopped' : problem === undefined ? 'done' : 'failed',
+      startedAt,
+    });
     return {
-      content,
-      isCutOff,
-      isStopped,
-      tools: finalTools(tools, access.changes),
-      sources,
+      answer: { content, isCutOff, isStopped, tools: allTools, sources, receipt },
       problem,
+      isWorthSaving: problem === undefined || isWorthSaving,
     };
   }
 
@@ -275,7 +287,12 @@ export function createChatService(
   ): Promise<StoredMessage> {
     const question = history.at(-1);
     if (!question) throw new Error('there is no question to answer');
-    const { problem, ...text } = await write(userId, history, shelf, turn);
+    const written = await write(userId, history, shelf, turn);
+    const { problem, answer: text } = written;
+    if (!written.isWorthSaving) {
+      await messages.setReceipt(userId, conversationId, question.id, text.receipt);
+      throw problem;
+    }
     const finished: StoredMessage = {
       id: turn.answerId,
       role: 'assistant',
@@ -361,6 +378,8 @@ export function createChatService(
       return (await messages.list(userId, id)).map(toMessage);
     },
 
+    latestReceipt: (userId) => messages.latestReceipt(userId),
+
     send: (userId, id, message, listener) =>
       takeTurn(userId, id, listener, async (turn) => {
         // The answer may exist already, if only the connection to the browser broke.
@@ -388,14 +407,24 @@ export function createChatService(
           );
         }
         const shelf = await library.open(userId, history.at(-1)?.documents);
-        const { problem: failure, ...text } = await write(userId, history, shelf, turn);
+        const written = await write(userId, history, shelf, turn);
+        const { problem: failure, answer: text } = written;
         // A draft that got too long must not push out a good one.
         const isUnfinished = text.tools.some(({ name }) => name === 'unfinished');
         const problem = failure ?? (isUnfinished ? tooLong() : undefined);
         // Half a new answer is worth more than the old one only to someone who chose so.
         const isInterrupted = turn.stopped.reason === SHUTTING_DOWN;
         if (problem !== undefined || isInterrupted) {
-          // The old answer stays, but a task that was changed must get its card.
+          // The old answer keeps its receipt. The one of this try stays at the question.
+          const question = history.at(-1);
+          if (question) {
+            const { outcome } = text.receipt;
+            await messages.setReceipt(userId, id, question.id, {
+              ...text.receipt,
+              outcome: outcome === 'done' ? 'failed' : outcome, // A draft that got too long.
+            });
+          }
+          // The old answer stays too, but a task that was changed must get its card.
           const changes = text.tools.filter(hasRealChange);
           if (changes.length > 0) {
             const current = (await messages.find(userId, id, old.id)) ?? old;
@@ -516,8 +545,8 @@ function toConversation(stored: StoredConversation): Conversation {
 }
 
 export function toMessage(stored: StoredMessage): Message {
-  const { id, role, content, isCutOff, isStopped, tools, sources, documents, createdAt } =
-    stored;
+  const { id, role, content, isCutOff, isStopped, tools, sources } = stored;
+  const { documents, receipt, createdAt } = stored;
   return {
     id,
     role,
@@ -527,6 +556,7 @@ export function toMessage(stored: StoredMessage): Message {
     tools,
     sources,
     ...(documents !== undefined && { documents }),
+    ...(receipt !== undefined && { receipt }),
     createdAt: createdAt.toISOString(),
   };
 }

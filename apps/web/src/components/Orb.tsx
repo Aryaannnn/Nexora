@@ -9,22 +9,30 @@ const MOODS = {
   awake: { speed: 1.1, energy: 0.65, violet: 0 },
 };
 
+/** Blue is also the colour of an orb that says nothing. CSS for screens without WebGL. */
+const TONES = {
+  blue: { amber: 0, grey: 0, ball: '#7fd8ff,#2b5fe0 45%,#0a1030 80%' },
+  amber: { amber: 1, grey: 0, ball: '#ffe2a3,#d07a12 45%,#2a1405 80%' },
+  grey: { amber: 0, grey: 1, ball: '#dfe4ee,#69728a 45%,#141824 80%' },
+};
+
 interface OrbProps {
   /** "awake" while someone is writing. */
   mood?: keyof typeof MOODS;
+  tone?: keyof typeof TONES;
   className?: string;
 }
 
-/** The glowing ball. Only decoration, so screen readers skip it. */
-export function Orb({ mood = 'idle', className = '' }: OrbProps) {
+/** The glowing ball. Screen readers skip it, so words next to it must say the same. */
+export function Orb({ mood = 'idle', tone = 'blue', className = '' }: OrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const goal = useRef(MOODS[mood]);
+  const goal = useRef({ ...MOODS[mood], ...TONES[tone] });
   const isStill = useReducedMotion();
 
   // The drawing below reads this, so a new mood does not start it all over.
   useEffect(() => {
-    goal.current = MOODS[mood];
-  }, [mood]);
+    goal.current = { ...MOODS[mood], ...TONES[tone] };
+  }, [mood, tone]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -47,6 +55,8 @@ export function Orb({ mood = 'idle', className = '' }: OrbProps) {
       time: gl.getUniformLocation(program, 'time'),
       energy: gl.getUniformLocation(program, 'energy'),
       violet: gl.getUniformLocation(program, 'violet'),
+      amber: gl.getUniformLocation(program, 'amber'),
+      grey: gl.getUniformLocation(program, 'grey'),
     };
     const now = { time: 20, ...goal.current };
     let last = performance.now();
@@ -56,7 +66,7 @@ export function Orb({ mood = 'idle', className = '' }: OrbProps) {
       last = at;
       // Move a part of the way each frame, so the moods melt into each other.
       const step = 1 - Math.exp(-seconds * 3.5);
-      for (const key of ['speed', 'energy', 'violet'] as const) {
+      for (const key of ['speed', 'energy', 'violet', 'amber', 'grey'] as const) {
         now[key] += (goal.current[key] - now[key]) * step;
       }
       now.time += seconds * now.speed;
@@ -66,6 +76,8 @@ export function Orb({ mood = 'idle', className = '' }: OrbProps) {
       gl!.uniform1f(inputs.time, now.time);
       gl!.uniform1f(inputs.energy, now.energy);
       gl!.uniform1f(inputs.violet, now.violet);
+      gl!.uniform1f(inputs.amber, now.amber);
+      gl!.uniform1f(inputs.grey, now.grey);
       gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     }
 
@@ -78,7 +90,12 @@ export function Orb({ mood = 'idle', className = '' }: OrbProps) {
 
   return (
     <div className={`relative aspect-square ${className}`} aria-hidden="true">
-      <div className="absolute inset-[21%] rounded-full bg-[radial-gradient(circle_at_35%_30%,#7fd8ff,#2b5fe0_45%,#0a1030_80%)] opacity-40" />
+      <div
+        className="absolute inset-[21%] rounded-full opacity-40"
+        style={{
+          background: `radial-gradient(circle at 35% 30%,${TONES[tone].ball})`,
+        }}
+      />
       <canvas ref={canvasRef} className="absolute inset-0 size-full" />
     </div>
   );

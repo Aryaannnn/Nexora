@@ -23,6 +23,7 @@ from app.contracts import (
     ChatTool,
     ChatTurn,
 )
+from app.core import record
 from app.core.instructions import INSTRUCTIONS
 from app.core.ollama import (
     BrokenAnswerError,
@@ -178,9 +179,11 @@ async def answer_with_tools(
                 tools_used += 1
                 if sources and not call.tool.works_after_reading:
                     has_mistake = True
+                    record.now().refused(call.tool.name, "after-reading")
                     yield card(tools_used, call, "failed")
                     messages.append(tool_message(request.name, NOT_AFTER_READING))
                     continue
+                record.now().used(call.tool.name)
                 yield card(tools_used, call, "running")
                 async with asyncio.timeout_at(deadline):
                     numbered = replace(context, tool_number=tools_used)
@@ -189,6 +192,7 @@ async def answer_with_tools(
                     result, search, letters_left = read_places(
                         sources, outcome.places, letters_left
                     )
+                    record.now().has_read(sources.documents())
                     yield card(tools_used, call, "done", search=search)
                     messages.append(tool_message(request.name, result))
                     continue

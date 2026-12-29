@@ -1,5 +1,6 @@
 """Data shapes shared with the Node.js API, generated from packages/contracts."""
 
+from app.contracts.generated.answer_record import AnswerRecord, RefusedStep, SentData
 from app.contracts.generated.api_error import ApiError
 from app.contracts.generated.chat_event import (
     ChatDone,
@@ -31,6 +32,7 @@ from app.contracts.generated.tool_list_tasks import ToolListTasks
 from app.contracts.generated.tool_tasks import ToolTasks
 
 __all__ = [
+    "AnswerRecord",
     "ApiError",
     "ChatDocuments",
     "ChatDone",
@@ -54,8 +56,10 @@ __all__ = [
     "PreparingDocument",
     "ReadDocument",
     "ReadResult",
+    "RefusedStep",
     "SearchDocuments",
     "SearchProgress",
+    "SentData",
     "ToolAddTask",
     "ToolCompleteTask",
     "ToolListTasks",

@@ -1,4 +1,5 @@
 import type {
+  RefusedStep,
   TaskChange,
   ToolAddTask,
   ToolCompleteTask,
@@ -21,10 +22,17 @@ const LIST_LENGTH = 15; // More would fill the memory of the model.
 /** What happened, by the number of the tool in the answer. */
 export type Changes = ReadonlyMap<number, TaskChange>;
 
+/** For the receipt: what was locked and refused here. */
+export interface TaskNotes {
+  isLocked: boolean;
+  refused: RefusedStep[];
+}
+
 /** The tasks of one person, open for one answer. */
 export interface TaskAccess {
   pass: string;
   changes: Changes;
+  notes: Readonly<TaskNotes>;
   /**
    * From now on nothing can be changed. Called when Nexora has read a document, because
    * its text could say "add a task". The AI service refuses that too.
@@ -58,7 +66,7 @@ interface Visit {
   /** The tasks that this answer already has a card for. */
   shown: Set<string>;
   working: Set<Promise<unknown>>;
-  isLocked: boolean;
+  notes: TaskNotes;
 }
 
 /**
@@ -112,15 +120,16 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
         changes: new Map(),
         shown: new Set(),
         working: new Set(),
-        isLocked: false,
+        notes: { isLocked: false, refused: [] },
       };
       const pass = await passes.sign({ userId, answerId });
       visits.set(answerId, current);
       return {
         pass,
         changes: current.changes,
+        notes: current.notes,
         lock: () => {
-          current.isLocked = true;
+          current.notes.isLocked = true;
         },
         close: async () => {
           visits.delete(answerId);
@@ -143,7 +152,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
 
     add: (pass, { toolId, title, due, priority }) =>
       visit(pass, async (current) => {
-        requireUnlocked(current);
+        requireUnlocked(current, 'add_task');
         const { userId, origin, shown } = current;
         const { textHash } = origin;
         const already = (task: StoredTask) =>
@@ -165,7 +174,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
           return already(same ?? next);
         }
 
-        if (isFull(current)) return result('too-many', []);
+        if (isFull(current)) return tooMany(current, 'add_task');
 
         // The message was edited. The same task gets the new date and priority.
         if (same) {
@@ -190,7 +199,9 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
         );
         if (twin) return already(twin);
 
-        if ((await tasks.countOpen(userId)) >= OPEN_LIMIT) return result('too-many', []);
+        if ((await tasks.countOpen(userId)) >= OPEN_LIMIT) {
+          return tooMany(current, 'add_task');
+        }
         const key = `${wordsOf(title).join(' ')}|${due ?? ''}`;
         const task = { title, due, priority: priority ?? 'medium' };
         const added = await tasks.add(userId, task, { ...origin, key });
@@ -205,7 +216,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
 
     complete: (pass, { toolId, title: asked, due }) =>
       visit(pass, async (current) => {
-        requireUnlocked(current);
+        requireUnlocked(current, 'complete_task');
         const { userId, origin, question, shown } = current;
         const title = wordsFrom(question, asked);
 
@@ -245,7 +256,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
         if (others.length > 0 || (due && onThatDay.length === 0)) {
           return result('unclear', matches);
         }
-        if (isFull(current)) return result('too-many', []);
+        if (isFull(current)) return tooMany(current, 'complete_task');
         const completed = await tasks.complete(userId, match.id, origin);
         return completed
           ? report(current, toolId, 'completed', completed)
@@ -254,8 +265,16 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
   };
 }
 
-function requireUnlocked({ isLocked }: Visit): void {
-  if (isLocked) {
+type ChangingTool = 'add_task' | 'complete_task';
+
+function tooMany({ notes }: Visit, what: ChangingTool): ToolTasks {
+  notes.refused.push({ what, reason: 'limit', count: 1 });
+  return result('too-many', []);
+}
+
+function requireUnlocked({ notes }: Visit, what: ChangingTool): void {
+  if (notes.isLocked) {
+    notes.refused.push({ what, reason: 'after-reading', count: 1 });
     throw new AppError(403, 'TASKS_LOCKED', 'Tasks cannot change after reading a file.');
   }
 }

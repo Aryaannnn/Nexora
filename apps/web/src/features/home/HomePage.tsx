@@ -7,6 +7,9 @@ import { messageFor } from '../../shared/http';
 import { DocumentPicker, useDocumentChoice } from '../chat/DocumentPicker';
 import { MessageBox } from '../chat/MessageBox';
 import { newMessage } from '../chat/new-message';
+import { STATES } from '../receipts/states';
+import { useLatestReceipt } from '../receipts/use-latest-receipt';
+import { useSession } from '../../shared/session-store';
 import { useConversations, useCreateChat, useSendMessage } from '../chat/use-chat';
 import { describeDay, greeting } from './dates';
 
@@ -37,6 +40,8 @@ export function HomePage() {
   const [isWriting, setIsWriting] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
+  const { receipt, state } = useLastState();
+
   // "New chat" also works for someone who is already on this page.
   const location = useLocation();
   useEffect(() => {
@@ -63,6 +68,7 @@ export function HomePage() {
       <div className="relative h-full overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-4xl flex-col items-center justify-center px-4 py-6 sm:px-8">
           <Orb
+            tone={state && STATES[state].tone}
             mood={isWriting ? 'awake' : 'idle'}
             className="-mb-6 w-[min(19rem,68vw,38vh)]"
           />
@@ -70,6 +76,7 @@ export function HomePage() {
             {greeting()} <br />
             How can I help you today?
           </h1>
+          {state && <LastAnswer state={state} hasReceipt={Boolean(receipt)} />}
           <p className="mt-3 text-center text-balance text-soft">
             I run on this computer, and your messages stay here. Only when you ask for the
             weather, the name of the place goes to Open-Meteo. An answer can take a few
@@ -117,6 +124,29 @@ export function HomePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The orb has the colour of the newest answer. A new person has none yet. */
+function useLastState() {
+  const { data: receipt, error } = useLatestReceipt(
+    useSession(({ session }) => session?.user.id),
+  );
+  const { data: chats } = useConversations();
+  if (receipt) return { receipt, state: receipt.state };
+  // The very first answer may still be on its way.
+  const isOlder = receipt === null && chats?.some(({ isAnswering }) => !isAnswering);
+  return { state: isOlder || error ? ('not-known' as const) : undefined };
+}
+
+/** Says in words what the orb shows as a colour. */
+function LastAnswer(props: { state: keyof typeof STATES; hasReceipt: boolean }) {
+  const { label, icon: Icon, text } = STATES[props.state];
+  return (
+    <p className="mt-3 flex items-center gap-2 text-sm">
+      <Icon className={`size-4 ${text}`} aria-hidden="true" />
+      Last answer: {props.hasReceipt ? label : 'no receipt'}
+    </p>
   );
 }
 

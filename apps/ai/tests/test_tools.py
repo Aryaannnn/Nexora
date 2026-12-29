@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import httpx2 as httpx
 import pytest
 
+from app.core.outgoing import internet_client
 from app.tools.base import ToolContext
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
@@ -189,7 +190,7 @@ def broken(_request: httpx.Request) -> httpx.Response:
     ids=["offline", "error", "sent-elsewhere", "no-json", "wrong-shape"],
 )
 def test_a_broken_weather_service(answer: Any) -> None:
-    http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    http = internet_client(10, httpx.MockTransport(answer))
     result = use(Toolbox([Weather(http)]), "weather", place="Paris")
     assert result == ToolResult("The weather service cannot be reached now.", True)
 
@@ -200,7 +201,7 @@ def test_a_slow_tool_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("never happens")
 
     monkeypatch.setattr(Weather, "max_seconds", 0.05)
-    http = httpx.AsyncClient(transport=httpx.MockTransport(wait))
+    http = internet_client(10, httpx.MockTransport(wait))
     result = use(Toolbox([Weather(http)]), "weather", place="Paris")
     assert result == ToolResult("The tool took too long.", has_failed=True)
 

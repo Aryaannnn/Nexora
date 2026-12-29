@@ -2,7 +2,6 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx2 as httpx
 from fastapi import FastAPI
 from pymongo import AsyncMongoClient
 
@@ -16,6 +15,7 @@ from app.core.errors import register_error_handlers
 from app.core.health import Dependency
 from app.core.logging import configure_logging
 from app.core.ollama import OllamaClient
+from app.core.outgoing import internet_client, local_client
 from app.core.request_context import RequestContextMiddleware
 from app.documents.embeddings import Embedder
 from app.documents.piece_store import MongoPieces, PieceStore
@@ -82,10 +82,10 @@ def create_production_app() -> FastAPI:
     database = mongo[settings.mongodb_database]
 
     # One client for the whole service, so connections are reused.
-    ollama_http = httpx.AsyncClient(base_url=settings.ollama_url, timeout=5)
+    ollama_http = local_client(settings.ollama_url, timeout=5)
     # A separate client, so that nothing meant for Ollama can go to the internet.
-    weather_http = httpx.AsyncClient(timeout=10)
-    api_http = httpx.AsyncClient(base_url=settings.api_url, timeout=8)
+    weather_http = internet_client(timeout=10)
+    api_http = local_client(settings.api_url, timeout=8)
     tasks = TasksApi(api_http)
 
     app = create_app(

@@ -26,7 +26,7 @@ import {
 } from '../src/modules/tasks/tasks.repository.js';
 import { AppError } from '../src/shared/app-error.js';
 import { ada, createClient, eventsOf, eve, says, tokenIsUserId } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans } from './helpers.js';
+import { buildApp, noLibrary, noPlans, noRecord } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const ajv = new Ajv2020({
@@ -63,6 +63,7 @@ beforeEach(async () => {
     tools,
     noPlans,
     noLibrary,
+    noRecord,
   );
   app = buildApp({ auth: tokenIsUserId, chat, taskTools: tools });
 });

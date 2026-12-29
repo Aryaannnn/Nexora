@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // Your own devices, through "tailscale serve". The port itself stays on 127.0.0.1.
+    allowedHosts: ['.ts.net'],
     // The browser sees one address, and Vite passes /api calls to Node.js. That
     // matches production, so login cookies will work without CORS exceptions.
     proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:4000' },

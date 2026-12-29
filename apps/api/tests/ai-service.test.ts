@@ -60,6 +60,32 @@ describe('AI service check', () => {
   });
 });
 
+describe('collecting the record for a receipt', () => {
+  const record = {
+    ...{ model: 'test:4b', modelCalls: 1, tools: ['weather'], documentIds: [] },
+    sent: [{ to: 'open-meteo', what: 'place-name', result: 'sent', count: 1 }],
+    ...{ refused: [], isComplete: true },
+  };
+
+  it('asks for the record of one request, with the secret', async () => {
+    let asked: unknown;
+    const { service } = await startAiService((req, res) => {
+      asked = [req.method, req.url, req.headers.authorization];
+      res.end(JSON.stringify(record));
+    });
+    await expect(service.collectRecord('request-1')).resolves.toEqual(record);
+    expect(asked).toEqual(['GET', '/internal/records/request-1', `Bearer ${SECRET}`]);
+  });
+
+  it.each([
+    ['there is none', 404, {}],
+    ['it has the wrong shape', 200, { ...record, sent: [{ to: 'example.com' }] }],
+  ])('gives nothing if %s', async (_why, status, body) => {
+    const service = await aiServiceAnswering(status, body);
+    await expect(service.collectRecord('request-1')).resolves.toBeUndefined();
+  });
+});
+
 describe('asking the AI', () => {
   const question = [{ role: 'user' as const, content: 'Hi' }] satisfies [unknown];
   const text = (piece: string) => `${JSON.stringify({ type: 'text', text: piece })}\n`;

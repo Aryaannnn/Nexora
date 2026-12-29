@@ -3,6 +3,7 @@ import conversationSchema from '@assistant/contracts/schemas/conversation.schema
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import sourceSchema from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
+import receiptContract from '@assistant/contracts/schemas/receipt.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
 import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import type { ChatTurn } from '@assistant/contracts';
@@ -25,7 +26,7 @@ import {
   tokenIsUserId,
   type Method,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans, noTaskTools } from './helpers.js';
+import { buildApp, noLibrary, noPlans, noRecord, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const ajv = new Ajv2020({
@@ -39,6 +40,7 @@ ajv.addSchema(emailSchema, 'email-draft.schema.json');
 ajv.addSchema(planSchema, 'study-plan.schema.json');
 ajv.addSchema(toolSchema, 'tool-use.schema.json');
 ajv.addSchema(sourceSchema, 'source.schema.json');
+ajv.addSchema(receiptContract, 'receipt.schema.json');
 const isMessage = ajv.compile(messageSchema);
 
 const HELLO = 'Hello, I am Nexora.';
@@ -61,6 +63,7 @@ beforeEach(async () => {
     noTaskTools,
     noPlans,
     noLibrary,
+    noRecord,
   );
   app = buildApp({ auth: tokenIsUserId, chat });
 });

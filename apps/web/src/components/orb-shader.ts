@@ -14,6 +14,8 @@ uniform vec2 size;
 uniform float time;
 uniform float energy; // How awake the orb is, 0 to 1.
 uniform float violet; // 0 is blue and cyan, 1 leans to violet.
+uniform float amber;  // 1 when something left the computer.
+uniform float grey;   // 1 when that is not known.
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -32,6 +34,10 @@ float fbm(vec2 p) {
   return sum;
 }
 
+vec3 tint(vec3 normal, vec3 warm, vec3 dull) {
+  return mix(mix(normal, warm, amber), dull, grey);
+}
+
 void main() {
   vec2 p = (2.0 * gl_FragCoord.xy - size) / min(size.x, size.y);
   float r = length(p);
@@ -41,8 +47,11 @@ void main() {
   vec3 blue = vec3(0.16, 0.42, 1.0);
   vec3 cyan = vec3(0.36, 0.90, 1.0);
   vec3 purple = vec3(0.56, 0.36, 1.0);
+  blue = tint(blue, vec3(1.0, 0.46, 0.06), vec3(0.42, 0.46, 0.55));
+  cyan = tint(cyan, vec3(1.0, 0.80, 0.34), vec3(0.74, 0.78, 0.86));
+  purple = tint(purple, vec3(0.92, 0.32, 0.10), vec3(0.36, 0.39, 0.48));
   vec3 main1 = mix(blue, purple, violet * 0.75);
-  vec3 main2 = mix(cyan, vec3(0.70, 0.66, 1.0), violet * 0.6);
+  vec3 main2 = mix(cyan, tint(vec3(0.70, 0.66, 1.0), cyan, cyan), violet * 0.6);
 
   vec3 color = vec3(0.0);
   float alpha = 0.0;
@@ -59,7 +68,7 @@ void main() {
     // Mist: large and soft, so that it never looks like a map.
     float mist = fbm(s * 0.9 + vec2(time * 0.10, -time * 0.07));
     float mist2 = fbm(s * 0.8 - vec2(time * 0.08, 5.0));
-    color = vec3(0.010, 0.018, 0.070);
+    color = tint(vec3(0.010, 0.018, 0.070), vec3(0.060, 0.022, 0.008), vec3(0.020, 0.023, 0.034));
     color += main1 * smoothstep(0.30, 0.85, mist) * (0.55 + 0.35 * energy);
     color += purple * smoothstep(0.38, 0.90, mist2) * 0.75;
 

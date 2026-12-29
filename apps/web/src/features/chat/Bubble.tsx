@@ -1,6 +1,7 @@
 import type { Message, Source, ToolUse } from '@assistant/contracts';
 import { Pencil, RotateCcw } from 'lucide-react';
 import { IconButton } from '../../components/controls';
+import { Receipt } from '../receipts/Receipt';
 import { CopyButton } from './CopyButton';
 import { ChosenDocuments } from './DocumentPicker';
 import { Markdown } from './Markdown';
@@ -8,14 +9,16 @@ import { Sources } from './Sources';
 import { ToolCard } from './ToolCard';
 
 interface BubbleProps
-  extends Pick<Message, 'content'>, Partial<Pick<Message, 'isCutOff' | 'isStopped'>> {
+  extends
+    Pick<Message, 'content'>,
+    Partial<Pick<Message, 'isCutOff' | 'isStopped' | 'receipt'>> {
   /** Missing while it is not possible. Then there is no button. */
   onEdit?: () => void;
   documents?: string;
 }
 
 /** What the person wrote. Plain text, exactly as they typed it. */
-export function Question({ content, onEdit, documents }: BubbleProps) {
+export function Question({ content, onEdit, documents, receipt }: BubbleProps) {
   return (
     <article
       aria-label="You"
@@ -32,6 +35,12 @@ export function Question({ content, onEdit, documents }: BubbleProps) {
         )}
         <CopyButton label="Copy message" getText={() => content} />
       </div>
+      {receipt && (
+        <div className="flex flex-wrap items-center justify-end text-sm text-soft">
+          One try gave no answer.
+          <Receipt receipt={receipt} />
+        </div>
+      )}
     </article>
   );
 }
@@ -49,7 +58,7 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit' | 'documents'> {
 
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
-  const { content, tools, sources, isCutOff, isStopped, isLive } = props;
+  const { content, tools, sources, isCutOff, isStopped, isLive, receipt } = props;
   const { onRegenerate, savedAs } = props;
   const searches = tools.flatMap(({ search }) => search ?? []);
   const hasReadFiles = searches.some(({ places }) => places > 0);
@@ -96,7 +105,7 @@ export function Answer(props: AnswerProps) {
           </p>
         )}
         {!isLive && (
-          <div className="mt-1.5 -ml-2 flex">
+          <div className="mt-1.5 -ml-2 flex flex-wrap items-center">
             {content && <CopyButton label="Copy answer" getText={() => content} />}
             {onRegenerate && (
               <IconButton
@@ -105,6 +114,13 @@ export function Answer(props: AnswerProps) {
                 size="small"
                 onClick={onRegenerate}
               />
+            )}
+            {receipt ? (
+              <Receipt receipt={receipt} />
+            ) : (
+              <span className="px-2 text-sm text-soft" title="It is older than receipts.">
+                No receipt
+              </span>
             )}
           </div>
         )}

@@ -1,6 +1,7 @@
 import type {
   EmailDraft,
   Message,
+  Receipt,
   Source,
   StudyPlan,
   ToolUse,
@@ -22,6 +23,8 @@ interface MessageDocument {
   sources?: Source[];
   /** Only on questions: "auto", "all" or the ID of the chosen file. */
   documents?: string;
+  /** Missing on messages from before there were receipts. */
+  receipt?: Receipt;
   createdAt: Date;
   /** Only on answers: the message that this one answers. */
   answerTo?: string;
@@ -36,6 +39,7 @@ export interface StoredMessage {
   tools: ToolUse[];
   sources: Source[];
   documents?: string;
+  receipt?: Receipt;
   createdAt: Date;
 }
 
@@ -84,6 +88,15 @@ export interface MessagesRepository {
     conversationId: string,
     question: StoredMessage,
   ) => Promise<void>;
+  /** For a try that gave no answer. It stays with the question. */
+  setReceipt: (
+    userId: string,
+    conversationId: string,
+    questionId: string,
+    receipt: Receipt,
+  ) => Promise<void>;
+  /** The receipt of this person's newest try, in any chat. */
+  latestReceipt: (userId: string) => Promise<Receipt | undefined>;
   /** Returns false if the draft has another version now. */
   changeEmail: (
     userId: string,
@@ -131,6 +144,10 @@ export function createMessagesRepository(db: Db): MessagesRepository {
         {
           key: { userId: 1, 'sources.documentId': 1 },
           partialFilterExpression: { 'sources.documentId': { $exists: true } },
+        },
+        {
+          key: { userId: 1, 'receipt.finishedAt': -1 },
+          partialFilterExpression: { 'receipt.finishedAt': { $exists: true } },
         },
       ])
       .catch((error: unknown) => {
@@ -205,10 +222,26 @@ export function createMessagesRepository(db: Db): MessagesRepository {
         {
           updateOne: {
             filter: { ...chat, _id: id, role: 'user' },
-            update: { $set: { content } },
+            // The receipt was about the old text.
+            update: { $set: { content }, $unset: { receipt: '' } },
           },
         },
       ]);
+    },
+
+    setReceipt: async (userId, conversationId, questionId, receipt) => {
+      await messages.updateOne(
+        { ...owned(userId, conversationId), _id: questionId, role: 'user' },
+        { $set: { receipt } },
+      );
+    },
+
+    latestReceipt: async (userId) => {
+      const newest = await messages.findOne(
+        { userId: new ObjectId(userId), 'receipt.finishedAt': { $exists: true } },
+        { sort: { 'receipt.finishedAt': -1 }, projection: { receipt: 1 } },
+      );
+      return newest?.receipt;
     },
 
     // Checking and changing is one step in each of these, so of two requests at the same
@@ -283,9 +316,10 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 
 function toStored(document: MessageDocument): StoredMessage {
   const { _id, role, content, isCutOff, createdAt } = document;
-  const { isStopped = false, tools = [], sources = [], documents } = document;
+  const { isStopped = false, tools = [], sources = [], documents, receipt } = document;
   return {
     ...{ id: _id, role, content, isCutOff, isStopped, tools, sources, createdAt },
     ...(documents !== undefined && { documents }),
+    ...(receipt !== undefined && { receipt }),
   };
 }

@@ -54,6 +54,7 @@ export const noChat: ChatService = {
   rename: notAvailable,
   delete: notAvailable,
   messages: notAvailable,
+  latestReceipt: notAvailable,
   send: notAvailable,
   regenerate: notAvailable,
   edit: notAvailable,
@@ -89,6 +90,9 @@ export const noLibrary: Library = {
   missing: async () => [],
 };
 
+/** For tests that are not about receipts: the AI service wrote nothing down. */
+export const noRecord = async () => undefined;
+
 /** For tests that are not about tasks. */
 export const noTasks: TasksService = {
   list: notAvailable,
@@ -101,6 +105,7 @@ export const noTaskTools: TaskTools = {
   open: async () => ({
     pass: 'the-pass',
     changes: new Map(),
+    notes: { isLocked: false, refused: [] },
     lock: () => {},
     close: async () => {},
   }),

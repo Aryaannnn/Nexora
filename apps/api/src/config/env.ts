@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLocalAddress } from '../shared/local-address.js';
 
 const secret = z
   .string('is missing; the README shows how to create it')
@@ -17,7 +18,10 @@ const envSchema = z.object({
   MONGODB_DATABASE: z.string().min(1).default('assistant'),
   // Where the uploaded files are. Without Docker: the folder "data" in the project.
   DOCUMENTS_DIR: z.string().min(1).default('../../data/documents'),
-  AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
+  // Chats are sent here, so it must never be a server on the internet.
+  AI_SERVICE_URL: z
+    .url({ protocol: /^https?$/, abort: true })
+    .refine(isLocalAddress, 'must be on this computer'),
   // No default on purpose: a known secret would let anyone log in as anybody.
   ACCESS_TOKEN_SECRET: secret,
   // Proves to the AI service that a request comes from us.

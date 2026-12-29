@@ -18,6 +18,7 @@ import {
 import { apiGet, apiSend, apiStream } from '../../shared/api-client';
 import { ApiRequestError } from '../../shared/http';
 import { useSession } from '../../shared/session-store';
+import { latestReceiptKey } from '../receipts/use-latest-receipt';
 import { tasksKey } from '../tasks/use-tasks';
 import type { NewMessage } from './new-message';
 import { browserTimeZone } from './time-zone';
@@ -68,6 +69,7 @@ export function useKeys() {
     chat: (id: string | undefined) => ['chat', userId, id],
     live: (id: string) => ['live', userId, id],
     tasks: tasksKey(userId),
+    receipt: latestReceiptKey(userId),
   };
 }
 
@@ -176,6 +178,7 @@ export function useSendMessage() {
       void client.invalidateQueries({ queryKey: keys.list });
       // After Stop, a change may have been saved that this page never heard of.
       void client.invalidateQueries({ queryKey: keys.tasks });
+      void client.invalidateQueries({ queryKey: keys.receipt });
       await client.invalidateQueries({ queryKey: keys.chat(chatId) });
       client.removeQueries({ queryKey: keys.live(chatId) });
     },

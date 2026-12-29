@@ -37,6 +37,10 @@ class Sources:
     def __contains__(self, number: int) -> bool:
         return 1 <= number <= len(self._pieces)
 
+    def documents(self) -> list[str]:
+        """The files that these places come from."""
+        return [piece.document_id for piece in self._pieces]
+
     def show(self, places: Places, room: int) -> tuple[str, int, int]:
         """The text for the model, how many places are in it, and the room that is left.
 

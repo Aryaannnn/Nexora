@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerRecord",
+  "description": "What the AI service wrote down while it worked on one answer. Code writes it, never the model, and it holds no private text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model",
+    "modelCalls",
+    "tools",
+    "documentIds",
+    "sent",
+    "refused",
+    "isComplete"
+  ],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "modelCalls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "calculate",
+          "current_time",
+          "weather",
+          "list_tasks",
+          "add_task",
+          "complete_task",
+          "draft_email",
+          "make_study_plan",
+          "search_documents"
+        ]
+      },
+      "description": "Each tool that ran, in order."
+    },
+    "documentIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "description": "The files that the model got to read. Only the ID: the name belongs to the file."
+    },
+    "sent": {
+      "type": "array",
+      "items": {
+        "title": "SentData",
+        "description": "A kind of data that went to the internet, or tried to.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["to", "what", "result", "count"],
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": ["open-meteo", "ollama-cloud"]
+          },
+          "what": {
+            "type": "string",
+            "enum": ["place-name", "coordinates", "chat"]
+          },
+          "result": {
+            "type": "string",
+            "enum": ["sent", "no-connection"],
+            "description": "\"no-connection\" means that the data was never sent."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "refused": {
+      "type": "array",
+      "items": {
+        "title": "RefusedStep",
+        "description": "Something that our code did not allow.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "reason", "count"],
+        "properties": {
+          "what": {
+            "type": "string",
+            "enum": ["add_task", "complete_task", "weather", "request"],
+            "description": "A tool, or \"request\" for a request that the door did not let out."
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["after-reading", "limit", "address"]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "isComplete": {
+      "type": "boolean",
+      "description": "False if the work had not ended yet, so something may be missing."
+    }
+  }
+}

@@ -3,6 +3,7 @@ import type {
   Conversation,
   Document,
   Message,
+  Receipt,
   SendMessage,
   Session,
   Source,
@@ -77,6 +78,8 @@ export function createServer() {
   const cardRequests: { action: string; body: object }[] = [];
   const state = {
     isOffline: false,
+    /** Of the newest answer in any chat. */
+    latestReceipt: null as Receipt | null,
     /** Why the next request about a card is refused. */
     cardError: undefined as string | undefined,
     beforeCard: async () => {},
@@ -185,6 +188,7 @@ export function createServer() {
       return new Response(null, { status: 204 });
     }
 
+    if (id === 'latest-receipt') return Response.json(state.latestReceipt);
     if (!id && method === 'POST') {
       return Response.json(withoutMessages(addChat('New chat')), { status: 201 });
     }
@@ -266,7 +270,10 @@ export function write(text: string) {
   fireEvent.change(box(), { target: { value: text } });
   fireEvent.keyDown(box(), { key: 'Enter' });
 }
+/** The words of each message, without the line about its receipt. */
 export const bubbles = () =>
-  screen.queryAllByRole('article').map((bubble) => bubble.textContent);
+  screen
+    .queryAllByRole('article')
+    .map((bubble) => bubble.textContent.replace(/(No receipt|Receipt: [\w ]+)$/, ''));
 export const click = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));

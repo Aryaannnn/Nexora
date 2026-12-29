@@ -5,11 +5,9 @@ from typing import Annotated
 import httpx2 as httpx
 from pydantic import AfterValidator, BaseModel, Field, ValidationError
 
+from app.core.outgoing import FORECAST_URL, PLACES_URL
 from app.tools.base import Arguments, Tool, ToolContext, ToolError
 
-# Free without a key. These are the only two addresses that a tool may contact.
-PLACES_URL = "https://geocoding-api.open-meteo.com/v1/search"
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 7
 
 # Open-Meteo's own list has numbers for each kind of weather.

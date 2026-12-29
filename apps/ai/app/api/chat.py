@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.our_api import only_our_api
 from app.contracts import (
+    AnswerRecord,
     ChatDone,
     ChatFailed,
     ChatRequest,
@@ -21,9 +22,12 @@ from app.contracts import (
     ChatTool,
     ChatTurn,
 )
+from app.core import record
 from app.core.agent import answer_with_tools
 from app.core.chat_history import MessageTooLongError, recent_messages
+from app.core.logging import request_id_var
 from app.core.ollama import Ending, ModelNotDownloadedError, OllamaClient
+from app.core.record import Record, Records
 from app.documents.preparing import ChatActivity
 from app.tools.base import ToolContext
 from app.tools.toolbox import Toolbox
@@ -39,6 +43,7 @@ def chat_router(
     activity: ChatActivity,
 ) -> APIRouter:
     router = APIRouter(prefix="/internal", tags=["internal"])
+    records = Records()
 
     @router.post("/chat", dependencies=[Depends(only_our_api(secret))])
     async def chat(request: ChatRequest) -> StreamingResponse:
@@ -49,18 +54,29 @@ def chat_router(
             task_pass=request.task_pass,
             documents=request.documents,
         )
+        # From here on, everything that happens is written down for the receipt.
+        notes = records.open(request_id_var.get() or "", chat_model)
         try:
             messages = recent_messages(request.messages)
         except MessageTooLongError as error:
+            notes.ended.set()
             raise HTTPException(413, "The message is too long.") from error
         return StreamingResponse(
-            answer(messages, context, received=len(request.messages)),
+            answer(messages, context, notes, received=len(request.messages)),
             media_type="application/x-ndjson",
         )
 
+    @router.get("/records/{request_id}", dependencies=[Depends(only_our_api(secret))])
+    async def record_of(request_id: str) -> AnswerRecord:
+        """What happened during the answer to this request, for its receipt."""
+        if found := await records.collect(request_id):
+            return found
+        raise HTTPException(404, "There is no record of this request.")
+
     async def answer(
-        messages: list[ChatTurn], context: ToolContext, received: int
+        messages: list[ChatTurn], context: ToolContext, notes: Record, received: int
     ) -> AsyncGenerator[str]:
+        record.start(notes)
         started_at = time.perf_counter()
         first_text_ms: int | None = None
         tools: list[str] = []
@@ -110,6 +126,7 @@ def chat_router(
                 "durationMs": elapsed_ms(),
             }
             logger.info("chat finished", extra={"fields": fields})
+            notes.ended.set()
 
     return router
 

@@ -5,6 +5,7 @@ import answerEventSchema from '@assistant/contracts/schemas/answer-event.schema.
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import sourceSchema from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
+import receiptContract from '@assistant/contracts/schemas/receipt.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
 import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -39,7 +40,7 @@ import {
   says,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans, noTaskTools } from './helpers.js';
+import { buildApp, noLibrary, noPlans, noRecord, noTaskTools } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
@@ -47,6 +48,7 @@ const isAnswerEvent = new Ajv2020({
     'message.schema.json': messageSchema,
     'tool-use.schema.json': toolSchema,
     'source.schema.json': sourceSchema,
+    'receipt.schema.json': receiptContract,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,
   },
@@ -73,6 +75,7 @@ beforeEach(async () => {
     noTaskTools,
     noPlans,
     noLibrary,
+    noRecord,
   );
   app = buildApp({ auth: tokenIsUserId, chat: chats });
 });

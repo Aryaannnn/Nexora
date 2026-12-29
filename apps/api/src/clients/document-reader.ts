@@ -12,6 +12,7 @@ import {
   type DocumentReader,
 } from '../modules/documents/document-worker.js';
 import { AppError } from '../shared/app-error.js';
+import { openDoor } from '../shared/outgoing.js';
 
 // The AI service stops reading after 120 seconds and may have to finish a file before.
 const READ_TIMEOUT_MS = 270_000;
@@ -59,16 +60,16 @@ const foundSchema = z.object({
 
 /** Asks the AI service to read files, and for the text that it keeps. */
 export function createDocumentReader(baseUrl: string, secret: string): DocumentReader {
+  const send = openDoor(baseUrl);
+
   async function ask(path: string, init: RequestInit, userId?: string) {
     const headers = new Headers({ authorization: `Bearer ${secret}` });
     if (init.body) headers.set('content-type', 'application/json');
     if (userId) headers.set('x-user-id', userId);
-    const address = new URL(`/internal/documents${path}`, baseUrl);
-    const response = await fetch(address, { ...init, headers }).catch(
-      (error: unknown) => {
-        throw isAway(error) ? new ReaderAwayError('not there', { cause: error }) : error;
-      },
-    );
+    const address = `/internal/documents${path}`;
+    const response = await send(address, { ...init, headers }).catch((error: unknown) => {
+      throw isAway(error) ? new ReaderAwayError('not there', { cause: error }) : error;
+    });
     if (response.ok) return response;
     await response.body?.cancel(); // Free the connection.
     const problem = `the AI service answered ${response.status}`;

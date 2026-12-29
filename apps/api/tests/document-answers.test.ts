@@ -1,6 +1,7 @@
 import type { Document, Message, SearchProgress, ToolSearch } from '@assistant/contracts';
 import messageContract from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import sourceContract from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
+import receiptContract from '@assistant/contracts/schemas/receipt.schema.json' with { type: 'json' };
 import toolContract from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import emailContract from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import planContract from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
@@ -31,7 +32,7 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noPlans } from './helpers.js';
+import { buildApp, noPlans, noRecord } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isMessage = new Ajv2020({
@@ -39,6 +40,7 @@ const isMessage = new Ajv2020({
   formats: { uuid: /^[0-9a-f-]{36}$/, 'date-time': (v: string) => !!Date.parse(v) },
 })
   .addSchema(sourceContract, 'source.schema.json')
+  .addSchema(receiptContract, 'receipt.schema.json')
   .addSchema(toolContract, 'tool-use.schema.json')
   .addSchema(emailContract, 'email-draft.schema.json')
   .addSchema(planContract, 'study-plan.schema.json')
@@ -92,6 +94,7 @@ beforeEach(async () => {
       taskTools,
       noPlans,
       library,
+      noRecord,
     ),
   });
 });

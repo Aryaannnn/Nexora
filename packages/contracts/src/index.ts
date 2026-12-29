@@ -25,6 +25,14 @@ export type { PreparingDocument, SearchProgress } from './generated/search-progr
 export type { SearchResult, SearchResults } from './generated/search-results.js';
 export type { RegenerateMessage } from './generated/regenerate-message.js';
 export type { SendMessage } from './generated/send-message.js';
+export type { AnswerRecord } from './generated/answer-record.js';
+export type {
+  ChangedTasks,
+  Receipt,
+  RefusedStep,
+  SentData,
+  UsedTool,
+} from './generated/receipt.js';
 export type { Session } from './generated/session.js';
 export type { Source } from './generated/source.js';
 export type { PlanStep, StudyPlan } from './generated/study-plan.js';

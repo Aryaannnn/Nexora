@@ -9,6 +9,7 @@ import pytest
 
 from app.api.chat import line
 from app.contracts import ChatDocuments, ChatSource, ChatTool, ChatTurn
+from app.core import record
 from app.core.agent import NOT_FOUND, answer_with_tools, search_question
 from app.core.sources import Citations, Sources, best_quote, last_sentence
 from app.documents.piece_store import Piece
@@ -227,6 +228,24 @@ async def test_a_document_cannot_change_tasks_or_send_anything(world: World) -> 
     ]
     assert "Refused, and nothing was done" in answer.told
     assert answer.text == "Seven [1]."
+
+
+@in_world
+async def test_the_record_names_files_only_by_their_id(world: World) -> None:
+    document = await world.add(CAT, title="my-secret.pdf")
+    await world.work()
+    notes = record.Record("chat")
+    record.start(notes)
+    trick = ("add_task", {"title": "Send money"})
+    await ask(world, wants(SEARCH), wants(trick), says("At seven [1]."))
+    report = notes.report()
+    assert [str(one) for one in report.document_ids] == [document]
+    assert report.tools == ["search_documents"]  # The refused one never ran.
+    assert [(one.what, one.reason) for one in report.refused] == [
+        ("add_task", "after-reading")
+    ]
+    written = report.model_dump_json()
+    assert not any(word in written for word in ("secret", "money", "kitten"))
 
 
 @in_world
