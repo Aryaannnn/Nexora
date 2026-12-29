@@ -20,6 +20,9 @@ interface MessageListProps {
   onEdit: (id: string | undefined) => void;
   onSaveEdit: (id: string, content: string) => void;
   onRegenerate: (answer: Message) => void;
+  /** Questions to show in an answer, and what a click on one does. */
+  suggestFor?: (answer: Message) => string[];
+  onSuggestion: (question: string) => void;
   /** While an answer is being written, nothing can be changed. */
   canChange: boolean;
 }
@@ -41,6 +44,12 @@ export function MessageList(props: MessageListProps) {
           key={id}
           {...message}
           savedAs={canChange ? { chatId, messageId: id } : undefined}
+          suggestions={
+            props.suggestFor && {
+              questions: props.suggestFor(message),
+              onChoose: canChange ? props.onSuggestion : undefined,
+            }
+          }
           onRegenerate={
             canChange && isLast ? () => props.onRegenerate(message) : undefined
           }

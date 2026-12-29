@@ -7,7 +7,7 @@ import { DocumentPage } from '../../../web/src/features/documents/DocumentPage';
 import { DocumentsPage } from '../../../web/src/features/documents/DocumentsPage';
 import { HomePage } from '../../../web/src/features/home/HomePage';
 import { TasksPage } from '../../../web/src/features/tasks/TasksPage';
-import { PREPARED } from './prepared';
+import { PREPARED, suggestFor } from './prepared';
 import { startOver } from './store';
 
 const PROMPTS = PREPARED.flatMap(({ question, card }) =>
@@ -23,7 +23,7 @@ export const routes: RouteObject[] = [
     element: <Layout canLogOut={false} />,
     children: [
       { path: '/', element: <HomePage prompts={PROMPTS} intro={INTRO} /> },
-      { path: '/chats/:chatId', element: <ChatPage /> },
+      { path: '/chats/:chatId', element: <ChatPage suggestFor={suggestFor} /> },
       { path: '/tasks', element: <TasksPage /> },
       { path: '/documents', element: <DocumentsPage upload={<NoUpload />} /> },
       { path: '/documents/:documentId', element: <DocumentPage /> },

@@ -18,18 +18,23 @@ import {
   type Sending,
 } from './use-chat';
 
+interface ChatPageProps {
+  /** The public demo offers questions in some of its answers. */
+  suggestFor?: (answer: Message) => string[];
+}
+
 /** One saved chat. New chats begin on the home page. */
-export function ChatPage() {
+export function ChatPage({ suggestFor }: ChatPageProps) {
   const { chatId = '' } = useParams();
   // The key gives each chat a fresh start, so a draft never moves along.
   return (
     <section key={chatId} className="flex h-full flex-col">
-      <OpenChat chatId={chatId} />
+      <OpenChat chatId={chatId} suggestFor={suggestFor} />
     </section>
   );
 }
 
-function OpenChat({ chatId }: { chatId: string }) {
+function OpenChat({ chatId, suggestFor }: ChatPageProps & { chatId: string }) {
   const [text, setText] = useState('');
   const chat = useChat(chatId);
   const send = useSendMessage();
@@ -215,6 +220,10 @@ function OpenChat({ chatId }: { chatId: string }) {
         onEdit={(id) => setEditing(id ? { id, openedAt: Date.now() } : undefined)}
         onSaveEdit={saveEdit}
         onRegenerate={regenerate}
+        suggestFor={suggestFor}
+        onSuggestion={(question) =>
+          ask({ action: 'send', chatId, message: newMessage(question, 'auto') })
+        }
         canChange={!isWaiting}
       />
       {stop.error && isWaiting && (

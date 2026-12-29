@@ -1,6 +1,6 @@
 import type { Message, Receipt, Task } from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,7 +62,6 @@ describe('the prepared answers', () => {
   it('says that it cannot answer anything else', async () => {
     const { answer } = await ask('What is the weather in Paris?');
     expect(answer.content).toContain('This is a demo without an AI');
-    expect(answer.content).toContain('What is the weather in Lisbon tomorrow?');
   });
 
   it('shows an amber receipt for the weather, and says that nothing was sent', async () => {
@@ -204,6 +203,27 @@ describe('the real screens', () => {
       await screen.findByRole('button', { name: /Receipt: Nothing left your PC/ }),
     ).toBeVisible();
     expect(router.state.location.pathname).toMatch(/^\/chats\//);
+  });
+
+  it('offers its questions as buttons when it cannot answer', async () => {
+    const { chatId } = await ask('Who are you?');
+    open(`/chats/${chatId}`);
+    const list = await screen.findByRole('list', { name: 'Questions to ask' });
+    expect(within(list).getAllByRole('button')).toHaveLength(6);
+    fireEvent.click(
+      within(list).getByRole('button', { name: 'Can I bring my dog to the garden?' }),
+    );
+    expect(await screen.findByRole('region', { name: 'Sources' })).toBeVisible();
+    // The second receipt appears when the answer is saved.
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^Receipt/ })).toHaveLength(2),
+    );
+    // Only the reply without an answer has them.
+    expect(screen.getAllByRole('list', { name: 'Questions to ask' })).toHaveLength(1);
+    const messages = await apiGet<Message[]>(`/conversations/${chatId}/messages`);
+    expect(messages.map(({ role }) => role)).toEqual([
+      ...['user', 'assistant', 'user', 'assistant'],
+    ]);
   });
 
   it('opens the page of a source, and searches in the files', async () => {

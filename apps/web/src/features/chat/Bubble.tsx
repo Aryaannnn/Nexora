@@ -55,12 +55,20 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit' | 'documents'> {
   onRegenerate?: () => void;
   /** Where this answer is saved. Missing while its cards cannot be changed. */
   savedAs?: { chatId: string; messageId: string };
+  /** Questions that can be asked with a click. Only the public demo has them. */
+  suggestions?: Suggestions;
+}
+
+export interface Suggestions {
+  questions: string[];
+  /** Missing while an answer is being written. */
+  onChoose?: (question: string) => void;
 }
 
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
   const { content, tools, sources, isCutOff, isStopped, isLive, receipt } = props;
-  const { onRegenerate, savedAs } = props;
+  const { onRegenerate, savedAs, suggestions } = props;
   const searches = tools.flatMap(({ search }) => search ?? []);
   const hasReadFiles = searches.some(({ places }) => places > 0);
   // A draft or a plan is a whole answer, and a cut-off one explains itself.
@@ -85,6 +93,9 @@ export function Answer(props: AnswerProps) {
         {content && (
           // A document could make the AI write a link that gives something away.
           <Markdown text={content} sources={sources} hasLinks={!hasReadFiles} />
+        )}
+        {suggestions && suggestions.questions.length > 0 && (
+          <SuggestedQuestions {...suggestions} />
         )}
         {!content && !isLive && !isStopped && !needsNoText && (
           <p className="text-soft">
@@ -127,5 +138,27 @@ export function Answer(props: AnswerProps) {
         )}
       </div>
     </article>
+  );
+}
+
+function SuggestedQuestions({ questions, onChoose }: Suggestions) {
+  return (
+    <ul
+      aria-label="Questions to ask"
+      className="mt-3 mb-2 flex flex-col items-start gap-2"
+    >
+      {questions.map((question) => (
+        <li key={question}>
+          <button
+            type="button"
+            disabled={!onChoose}
+            onClick={() => onChoose?.(question)}
+            className="glass min-h-11 rounded-xl px-4 py-2 text-left transition-colors hover:border-electric/60 disabled:opacity-50"
+          >
+            {question}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -253,14 +253,18 @@ export const PREPARED: PreparedQuestion[] = [
 const simple = (text: string) =>
   (text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).join(' ');
 
+const CANNOT_ANSWER =
+  'This is a demo without an AI, so I cannot answer that. I know only prepared ' +
+  'questions. Click one of these:';
+
+/** The page shows these as buttons under the reply that there is no AI. */
+export const suggestFor = ({ content }: { content: string }): string[] =>
+  content === CANNOT_ANSWER
+    ? PREPARED.flatMap(({ question, card }) => (card ? question : []))
+    : [];
+
 /** Only these exact questions. A guess could give an answer to something else. */
 export function answerTo(question: string, files: SampleFile[]): PreparedAnswer {
   const known = PREPARED.find((one) => simple(one.question) === simple(question));
-  if (known) return known.answer(files);
-  const list = PREPARED.filter(({ card }) => card).map((one) => `- ${one.question}`);
-  return {
-    text:
-      'This is a demo without an AI, so I cannot answer that. I know only prepared ' +
-      `questions. Copy one of these:\n\n${list.join('\n')}`,
-  };
+  return known ? known.answer(files) : { text: CANNOT_ANSWER };
 }
