@@ -15,12 +15,15 @@ from app.contracts.generated.chat_event import (
 )
 from app.contracts.generated.chat_request import (
     ChatDocuments,
+    ChatMemory,
     ChatRequest,
     ChatTurn,
 )
 from app.contracts.generated.document_text import DocumentPage, DocumentText
+from app.contracts.generated.embed_memories import EmbedMemories
 from app.contracts.generated.found_pieces import FoundPiece, FoundPieces
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
+from app.contracts.generated.memory_embeddings import MemoryEmbeddings
 from app.contracts.generated.prepare_document import PrepareDocument
 from app.contracts.generated.read_document import ReadDocument
 from app.contracts.generated.read_result import ReadResult
@@ -29,6 +32,8 @@ from app.contracts.generated.search_progress import PreparingDocument, SearchPro
 from app.contracts.generated.tool_add_task import ToolAddTask
 from app.contracts.generated.tool_complete_task import ToolCompleteTask
 from app.contracts.generated.tool_list_tasks import ToolListTasks
+from app.contracts.generated.tool_memory_outcome import ToolMemoryOutcome
+from app.contracts.generated.tool_suggest_memory import ToolSuggestMemory
 from app.contracts.generated.tool_tasks import ToolTasks
 
 __all__ = [
@@ -38,6 +43,7 @@ __all__ = [
     "ChatDone",
     "ChatEmail",
     "ChatFailed",
+    "ChatMemory",
     "ChatPlan",
     "ChatRequest",
     "ChatSearch",
@@ -49,9 +55,11 @@ __all__ = [
     "DependencyCheck",
     "DocumentPage",
     "DocumentText",
+    "EmbedMemories",
     "FoundPiece",
     "FoundPieces",
     "HealthReport",
+    "MemoryEmbeddings",
     "PrepareDocument",
     "PreparingDocument",
     "ReadDocument",
@@ -63,5 +71,7 @@ __all__ = [
     "ToolAddTask",
     "ToolCompleteTask",
     "ToolListTasks",
+    "ToolMemoryOutcome",
+    "ToolSuggestMemory",
     "ToolTasks",
 ]

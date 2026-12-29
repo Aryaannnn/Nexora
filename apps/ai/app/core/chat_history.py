@@ -3,9 +3,10 @@ from collections.abc import Sequence
 from app.contracts import ChatTurn
 
 # The model can see 8000 tokens. The instructions and the descriptions of the tools take
-# 2240 (measured), the answer up to 600, and the results of tools, which include text
+# 2463 (measured), the answer up to 600, and the results of tools, which include text
 # from documents, up to 1500. The counts below are estimates, nearly always too high.
-HISTORY_TOKENS = 3600
+# Memories come out of this too: Node.js gives at most 410 tokens of them.
+HISTORY_TOKENS = 3360
 
 _BYTES_PER_TOKEN = 3
 _TOKENS_PER_MESSAGE = 8  # Ollama adds a few marks around each message.

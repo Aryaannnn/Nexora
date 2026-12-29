@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerMemory",
+  "description": "What the browser sends when the person presses a button on a suggested memory. The model has no way to send this.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["choice", "memoryId", "text", "type"],
+  "properties": {
+    "choice": {
+      "type": "string",
+      "enum": ["save", "decline"]
+    },
+    "memoryId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The card that the person looked at. If another one is there now, nothing happens."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "type": {
+      "type": "string",
+      "enum": ["about-me", "preference", "goal", "project"]
+    }
+  }
+}

@@ -20,6 +20,8 @@ import { createMessagesRepository } from './modules/chat/messages.repository.js'
 import { createLibrary } from './modules/chat/sources.js';
 import { createMemoriesRepository } from './modules/memories/memories.repository.js';
 import { createMemoriesService } from './modules/memories/memories.service.js';
+import { createMemoryPicker } from './modules/memories/memory-picker.js';
+import { createMemoryTools } from './modules/memories/memory-tools.js';
 import { createTaskPasses } from './modules/tasks/task-pass.js';
 import { createTaskTools } from './modules/tasks/task-tools.js';
 import { createTasksRepository } from './modules/tasks/tasks.repository.js';
@@ -38,9 +40,14 @@ const auth = createAuthService(
   createAccessTokens(env.ACCESS_TOKEN_SECRET),
 );
 const tasks = createTasksRepository(mongo.db);
-const taskTools = createTaskTools(tasks, createTaskPasses(env.ACCESS_TOKEN_SECRET));
+const passes = createTaskPasses(env.ACCESS_TOKEN_SECRET);
+const taskTools = createTaskTools(tasks, passes);
 const conversations = createConversationsRepository(mongo.db);
 const messages = createMessagesRepository(mongo.db);
+const savedMemories = createMemoriesRepository(mongo.db);
+const memories = createMemoriesService(savedMemories, messages.forgetMemory);
+const pickMemories = createMemoryPicker(savedMemories, aiService.embedMemories);
+const memoryTools = createMemoryTools(savedMemories, passes, pickMemories);
 const plans = createPlans(messages, tasks);
 const files = createFileStore(resolve(env.DOCUMENTS_DIR));
 await files.prepare();
@@ -62,6 +69,7 @@ const chat = createChatService(
   plans,
   createLibrary(documents),
   aiService.collectRecord,
+  memoryTools,
 );
 
 const app = createApp({
@@ -70,9 +78,10 @@ const app = createApp({
   aiService: aiService.dependency,
   auth,
   chat,
-  cards: createCardsService(conversations, messages, tasks, plans),
+  cards: createCardsService(conversations, messages, tasks, plans, memories),
   documents,
-  memories: createMemoriesService(createMemoriesRepository(mongo.db)),
+  memories,
+  memoryTools,
   tasks: createTasksService(tasks, plans),
   taskTools,
   secureCookies: env.NODE_ENV === 'production',

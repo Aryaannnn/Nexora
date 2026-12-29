@@ -60,6 +60,14 @@
     "receipt": {
       "$ref": "receipt.schema.json",
       "description": "On an answer: how it was made. On a question: the last try that gave no answer. Missing on messages from before there were receipts."
+    },
+    "memories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "description": "Only on answers: the memories that were given to the model. Only the IDs: the text belongs to the memory. Missing if there were none."
     }
   }
 }

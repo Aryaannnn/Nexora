@@ -21,7 +21,8 @@ export async function connectTestDatabase(
     | 'documents'
     | 'document-answers'
     | 'receipts'
-    | 'memories',
+    | 'memories'
+    | 'memory-answers',
 ) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   await client.connect().catch((cause: unknown) => {
@@ -35,7 +36,7 @@ export async function connectTestDatabase(
     clear: async () => {
       const names = [
         ...['users', 'sessions', 'conversations', 'messages', 'tasks'],
-        ...['documents', 'memories', 'memorySettings'],
+        ...['documents', 'memories', 'memorySettings', 'declinedMemories'],
       ];
       await Promise.all(names.map((name) => db.collection(name).deleteMany({})));
     },

@@ -22,6 +22,8 @@ Nexora should answer questions from a person's own files and show where each fac
 
 ## The numbers
 
+These are from milestone 5. [Note 12](0012-memories-in-answers.md) has the newer ones, with memories.
+
 The model sees 8000 tokens at once.
 
 | Part                            | Tokens                                        |

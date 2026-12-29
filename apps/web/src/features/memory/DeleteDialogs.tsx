@@ -11,7 +11,8 @@ export function DeleteDialog(props: { memory: Memory; onClose: () => void }) {
   return (
     <Dialog title="Delete this memory?" onClose={onClose}>
       <p className="[overflow-wrap:anywhere] text-soft">
-        “{memory.text}” will be gone. This cannot be undone.
+        “{memory.text}” will be gone, also from cards and links in old chats. The text of
+        old messages stays. This cannot be undone.
       </p>
       <Problem error={remove.error} />
       <div className="mt-6 flex justify-end gap-2">
@@ -47,8 +48,9 @@ export function DeleteAllDialog(props: { count: number; onClose: () => void }) {
       <form onSubmit={submit}>
         <p className="text-soft">
           {count === 1 ? 'Your only memory' : `All ${count} memories`} will be gone, also
-          paused ones and those that your search hides. This cannot be undone. If you want
-          a copy, close this window and press Download first.
+          paused ones and those that your search hides, and also from cards and links in
+          old chats. The text of old messages stays. This cannot be undone. If you want a
+          copy, close this window and press Download first.
         </p>
         <label className="mt-5 block">
           <span className="mb-1.5 block font-medium">Type “{WORD}” to confirm</span>

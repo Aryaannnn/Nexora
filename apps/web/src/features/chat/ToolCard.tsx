@@ -1,5 +1,6 @@
 import type { ToolSearch, ToolUse } from '@assistant/contracts';
 import {
+  Bookmark,
   Calculator,
   CircleCheck,
   Clock,
@@ -18,6 +19,7 @@ import { ProblemHelp } from '../documents/DocumentSearch';
 import { filterFor, toDay, writeDay } from '../tasks/days';
 import { PRIORITIES } from '../tasks/priorities';
 import { EmailCard } from './EmailCard';
+import { MemoryCard, MemoryPageLink } from './MemoryCard';
 import { PlanCard } from './PlanCard';
 import type { CardPlace } from './use-cards';
 
@@ -31,6 +33,8 @@ const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   draft_email: { title: 'Email draft', icon: Mail },
   make_study_plan: { title: 'Study plan', icon: CalendarDays },
   search_documents: { title: 'Your documents', icon: FileSearch },
+  suggest_memory: { title: 'Memory', icon: Bookmark },
+  memory_page: { title: 'Memory', icon: Bookmark },
   unfinished: { title: 'Not finished', icon: Scissors },
 };
 const STATUS: Record<ToolUse['status'], { text: string; colour: string }> = {
@@ -51,8 +55,10 @@ const READ = { text: 'Read', colour: 'text-good' }; // "Done" could mean the tas
 
 /** Shows that Nexora used a tool, what the tool was given, and how it went. */
 export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) {
-  const { name, input, status, change, email, plan, search } = tool;
+  const { name, input, status, change, email, plan, search, memory } = tool;
   if (email) return <EmailCard email={email} place={place} />;
+  if (memory) return <MemoryCard card={memory} place={place} />;
+  if (name === 'memory_page') return <MemoryPageLink />;
   if (plan) return <PlanCard plan={plan} place={place} />;
 
   const { title, icon: Icon } = TOOLS[name];

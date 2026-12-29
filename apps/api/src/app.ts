@@ -12,8 +12,9 @@ import { documentRoutes } from './modules/documents/documents.routes.js';
 import type { DocumentsService } from './modules/documents/documents.service.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
-import { memoryRoutes } from './modules/memories/memories.routes.js';
+import { memoryRoutes, memoryToolRoutes } from './modules/memories/memories.routes.js';
 import type { MemoriesService } from './modules/memories/memories.service.js';
+import type { MemoryTools } from './modules/memories/memory-tools.js';
 import type { TaskTools } from './modules/tasks/task-tools.js';
 import { taskRoutes, taskToolRoutes } from './modules/tasks/tasks.routes.js';
 import type { TasksService } from './modules/tasks/tasks.service.js';
@@ -28,6 +29,7 @@ export interface AppDependencies {
   cards: CardsService;
   documents: DocumentsService;
   memories: MemoriesService;
+  memoryTools: Pick<MemoryTools, 'suggest'>;
   tasks: TasksService;
   taskTools: TaskTools;
   /** Send cookies over HTTPS only. True in production. */
@@ -49,6 +51,7 @@ export function createApp({
   cards,
   documents,
   memories,
+  memoryTools,
   tasks,
   taskTools,
   secureCookies,
@@ -71,6 +74,7 @@ export function createApp({
   // The web server passes on only /api, so browsers do not get here. Even if one did,
   // it would need a signed pass.
   app.use('/internal/tasks', taskToolRoutes(taskTools));
+  app.use('/internal/memories', memoryToolRoutes(memoryTools));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.

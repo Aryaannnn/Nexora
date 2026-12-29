@@ -20,7 +20,10 @@ let logs = '';
 
 beforeAll(async () => {
   database = await connectTestDatabase('memories');
-  const memories = createMemoriesService(createMemoriesRepository(database.db));
+  const memories = createMemoriesService(
+    createMemoriesRepository(database.db),
+    async () => {},
+  );
   const logger = pino({ level: 'trace' }, { write: (line: string) => (logs += line) });
   app = buildApp({ auth: tokenIsUserId, memories, logger });
 });

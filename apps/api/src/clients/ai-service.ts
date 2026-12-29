@@ -2,12 +2,15 @@ import type {
   AnswerRecord,
   ChatEvent,
   ChatRequest,
+  EmbedMemories,
   HealthReport,
+  MemoryEmbeddings,
 } from '@assistant/contracts';
 import { z } from 'zod';
 import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
 import type { CollectRecord } from '../modules/chat/receipts.js';
+import type { EmbedMemories as AskForEmbeddings } from '../modules/memories/memory-picker.js';
 import { AppError } from '../shared/app-error.js';
 import { openDoor } from '../shared/outgoing.js';
 
@@ -16,6 +19,8 @@ import { openDoor } from '../shared/outgoing.js';
 const CHAT_TIMEOUT_MS = 290_000;
 // After "Stop", the AI service waits up to 3 seconds for its work to end.
 const RECORD_TIMEOUT_MS = 5000;
+// The embedding model may have to be loaded first.
+const EMBED_TIMEOUT_MS = 40_000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -55,7 +60,9 @@ const eventSchema = z.discriminatedUnion('type', [
       'draft_email',
       'make_study_plan',
       'search_documents',
+      'suggest_memory',
       'unfinished',
+      'memory_page',
     ]),
     input: z.string().max(200),
     status: z.enum(['running', 'done', 'failed']),
@@ -108,6 +115,7 @@ const recordSchema = z.object({
       'draft_email',
       'make_study_plan',
       'search_documents',
+      'suggest_memory',
     ]),
   ),
   documentIds: z.array(z.uuid()),
@@ -121,13 +129,20 @@ const recordSchema = z.object({
   ),
   refused: z.array(
     z.object({
-      what: z.enum(['add_task', 'complete_task', 'weather', 'request']),
+      what: z.enum(['add_task', 'complete_task', 'weather', 'request', 'suggest_memory']),
       reason: z.enum(['after-reading', 'limit', 'address']),
       count,
     }),
   ),
   isComplete: z.boolean(),
 }) satisfies z.ZodType<AnswerRecord>;
+
+const vector = z.array(z.number());
+const embeddingsSchema = z.object({
+  model: z.string().min(1),
+  question: vector,
+  texts: z.array(vector),
+}) satisfies z.ZodType<MemoryEmbeddings>;
 
 const STATUS_FOR_REASON = { unavailable: 503, 'too-slow': 504, broken: 502 };
 
@@ -151,9 +166,9 @@ export function createAiService(
   };
 
   const askAi: AskAi = async (messages, options) => {
-    const { requestId, timeZone, taskPass, documents, stopped } = options;
+    const { requestId, timeZone, taskPass, documents, memory, stopped } = options;
     const { onText, onTool, onSource } = options;
-    const body: ChatRequest = { messages, timeZone, taskPass, documents };
+    const body: ChatRequest = { messages, timeZone, taskPass, documents, memory };
     try {
       const response = await send('/internal/chat', {
         method: 'POST',
@@ -209,7 +224,27 @@ export function createAiService(
     }
   };
 
-  return { dependency, askAi, collectRecord };
+  const embedMemories: AskForEmbeddings = async (question, texts, stopped) => {
+    const body: EmbedMemories = { question, texts };
+    try {
+      const response = await send('/internal/memories/embed', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([stopped, AbortSignal.timeout(EMBED_TIMEOUT_MS)]),
+      });
+      if (response.ok) return embeddingsSchema.parse(await response.json());
+      await response.body?.cancel(); // Free the connection.
+      return undefined;
+    } catch {
+      return undefined; // Then the words must do.
+    }
+  };
+
+  return { dependency, askAi, collectRecord, embedMemories };
 }
 
 /** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */

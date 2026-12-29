@@ -1,21 +1,27 @@
-import type { AddMemory, ChangeMemory, MemorySettings } from '@assistant/contracts';
+import type {
+  AddMemory,
+  ChangeMemory,
+  MemorySettings,
+  ToolSuggestMemory,
+} from '@assistant/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
 import { AppError } from '../../shared/app-error.js';
 import { parse } from '../../shared/parse.js';
 import type { AuthService } from '../auth/auth.service.js';
-import type { MemoriesService } from './memories.service.js';
+import { MAX_LETTERS, type MemoriesService } from './memories.service.js';
+import type { MemoryTools } from './memory-tools.js';
 
 const NO_TEXT = 'Write what Nexora should remember.';
 const NO_TYPE = 'Choose a type: about me, preference, goal or project.';
 
-const text = z
+export const text = z
   .string(NO_TEXT)
   .trim()
   .min(1, NO_TEXT)
-  .max(300, 'Use at most 300 characters. One memory is one short fact.');
-const type = z.enum(['about-me', 'preference', 'goal', 'project'], NO_TYPE);
+  .max(MAX_LETTERS, 'Use at most 300 characters. One memory is one short fact.');
+export const type = z.enum(['about-me', 'preference', 'goal', 'project'], NO_TYPE);
 
 const addSchema = z.object({ text, type }) satisfies z.ZodType<AddMemory>;
 const changeSchema = z
@@ -71,6 +77,24 @@ export function memoryRoutes(auth: AuthService, memories: MemoriesService): Rout
   router.delete('/:id', async (req, res) => {
     await memories.delete(userId(req), req.params.id);
     res.status(204).end();
+  });
+
+  return router;
+}
+
+const suggestSchema = z.object({
+  toolId: z.number().int().min(1),
+  text: z.string().min(1).max(MAX_LETTERS),
+  type,
+}) satisfies z.ZodType<ToolSuggestMemory>;
+
+/** For the AI service: it can suggest a memory, and nothing else. */
+export function memoryToolRoutes(tools: Pick<MemoryTools, 'suggest'>): Router {
+  const router = Router();
+
+  router.post('/suggest', async (req, res) => {
+    const pass = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '';
+    res.json(await tools.suggest(pass, parse(suggestSchema, req.body)));
   });
 
   return router;

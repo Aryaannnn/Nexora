@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.tools.base import ToolContext
 from app.tools.toolbox import ToolResult, WrongCallError
 from tests.helpers import (
+    NO_MEMORIES,
     NOBODYS_FILES,
     PASS,
     SECRET,
@@ -170,6 +171,7 @@ def ask(service: FakeTasks, *answers: ChatAnswer) -> tuple[httpx.Response, Scrip
         "messages": [{"role": "user", "content": "Add milk and bread"}],
         **{"timeZone": "Asia/Kolkata", "taskPass": PASS},
         "documents": NOBODYS_FILES,
+        "memory": NO_MEMORIES,
     }
     headers = {"authorization": f"Bearer {SECRET}"}
     return TestClient(app).post("/internal/chat", json=body, headers=headers), script

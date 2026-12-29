@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.core.instructions import INSTRUCTIONS
 from app.core.ollama import OllamaClient
 from tests.helpers import (
+    NO_MEMORIES,
     NOBODYS_FILES,
     PASS,
     SECRET,
@@ -33,6 +34,7 @@ QUESTION = {
     "timeZone": "Europe/Paris",
     "taskPass": PASS,
     "documents": NOBODYS_FILES,
+    "memory": NO_MEMORIES,
 }
 
 

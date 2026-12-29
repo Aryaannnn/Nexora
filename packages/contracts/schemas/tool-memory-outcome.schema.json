@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolMemoryOutcome",
+  "description": "What Node.js answers when Nexora suggests a memory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outcome"],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "shown",
+        "not-their-words",
+        "declined",
+        "one-only",
+        "locked",
+        "secret",
+        "known",
+        "off",
+        "full",
+        "too-long"
+      ],
+      "description": "\"shown\" means that the person sees a card with buttons. \"locked\" means that a file was read."
+    }
+  }
+}

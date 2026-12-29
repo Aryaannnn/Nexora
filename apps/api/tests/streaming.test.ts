@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
+import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import type { AddressInfo } from 'node:net';
 import answerEventSchema from '@assistant/contracts/schemas/answer-event.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
@@ -40,7 +41,14 @@ import {
   says,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans, noRecord, noTaskTools } from './helpers.js';
+import {
+  buildApp,
+  noLibrary,
+  noPlans,
+  noRecord,
+  noTaskTools,
+  noMemory,
+} from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
@@ -49,6 +57,7 @@ const isAnswerEvent = new Ajv2020({
     'tool-use.schema.json': toolSchema,
     'source.schema.json': sourceSchema,
     'receipt.schema.json': receiptContract,
+    'memory-card.schema.json': memoryCardSchema,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,
   },
@@ -76,6 +85,7 @@ beforeEach(async () => {
     noPlans,
     noLibrary,
     noRecord,
+    noMemory,
   );
   app = buildApp({ auth: tokenIsUserId, chat: chats });
 });

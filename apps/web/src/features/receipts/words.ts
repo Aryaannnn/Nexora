@@ -10,6 +10,7 @@ const TOOLS: Record<UsedTool['name'], string> = {
   draft_email: 'Email draft',
   make_study_plan: 'Study plan',
   search_documents: 'Search in your documents',
+  suggest_memory: 'Suggesting a memory',
 };
 const SERVICES: Record<SentData['to'], string> = {
   'open-meteo': 'Open-Meteo',
@@ -25,6 +26,7 @@ const TRIED: Record<RefusedStep['what'], string> = {
   complete_task: 'complete a task',
   weather: 'look up the weather',
   request: 'contact an address that is not allowed',
+  suggest_memory: 'suggest a memory',
 };
 const WHEN: Record<RefusedStep['reason'], string> = {
   'after-reading': ' after reading a file',
@@ -45,6 +47,12 @@ export const describeSent = ({ to, what, result, count }: SentData) =>
     : `${DATA[what]} was not sent${times(count)}: there was no connection to ${SERVICES[to]}.`;
 
 export const describeTool = ({ name, count }: UsedTool) => TOOLS[name] + times(count);
+
+/** "Given", because nobody can see whether the model used them. */
+export const describeMemories = (count: number) =>
+  count === 0
+    ? 'No memories were given to the model.'
+    : `${count} ${count === 1 ? 'memory was' : 'memories were'} given to the model.`;
 
 export const describeChange = ({ kind, count }: Receipt['changed'][number]) =>
   `${count} ${count === 1 ? 'task' : 'tasks'} ${CHANGES[kind]}.`;
@@ -71,8 +79,9 @@ export const OUTCOMES: Record<Receipt['outcome'], string> = {
 
 export const CANNOT_PROVE = [
   'What other programs do: your browser, Windows, Docker, or Ollama itself, for example when it looks for an update.',
+  'Whether the model used the memories that it was given.',
   'What Open-Meteo does with a place name. It also sees your internet address.',
-  'What happened outside this answer, such as reading a new file, or a plan that you add to your tasks later.',
+  'What happened outside this answer, such as reading a new file, a plan that you add to your tasks, or a memory that you save later.',
   'The way to your screen. If you use Nexora on your phone, the chat travels from this PC to the phone.',
   'That the answer is right.',
 ];

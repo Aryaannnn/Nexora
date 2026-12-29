@@ -1,6 +1,7 @@
 import type { Memory } from '@assistant/contracts';
 import { Download, Info, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button, Choice, IconButton, SearchField } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
 import { messageFor } from '../../shared/http';
@@ -33,6 +34,7 @@ export function MemoryPage() {
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<OpenDialog>();
+  const [params] = useSearchParams();
   const close = () => setDialog(undefined);
 
   const isOn = settings.data?.isOn;
@@ -76,9 +78,12 @@ export function MemoryPage() {
         <Info className="mt-0.5 size-5 shrink-0 text-electric" aria-hidden="true" />
         <span>
           <strong className="font-medium text-ink">
-            Nexora does not use memories in answers yet.
+            Nexora can use these in its answers.
           </strong>{' '}
-          For now, this page only keeps them on your computer.
+          For each question it gets at most 8, never a paused one, and the answer shows
+          which. It may suggest a new one, but only you can save it. If you delete a
+          memory, it also disappears from cards and links in old chats. The text of old
+          answers stays, even if it mentions the memory.
         </span>
       </p>
 
@@ -119,6 +124,7 @@ export function MemoryPage() {
             key={memory.id}
             memory={memory}
             isOn={isOn === true}
+            isMarked={memory.id === params.get('show')}
             onEdit={() => setDialog({ kind: 'edit', memory })}
             onDelete={() => setDialog({ kind: 'delete', memory })}
           />
@@ -191,7 +197,7 @@ function MemorySwitch({ isOn }: { isOn: boolean }) {
           <p className="mt-0.5 text-sm text-soft">
             {isOn
               ? 'Turn it off to stop everything at once.'
-              : 'Nothing can be added or changed. You can still read, download and delete.'}
+              : 'Nexora gets no memories, and nothing can be added or changed. You can still read, download and delete.'}
           </p>
         </div>
         <button
@@ -228,16 +234,24 @@ function MemorySwitch({ isOn }: { isOn: boolean }) {
 function MemoryCard(props: {
   memory: Memory;
   isOn: boolean;
+  /** True if a link in a chat led here. */
+  isMarked: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { memory, isOn, onEdit, onDelete } = props;
+  const { memory, isOn, isMarked, onEdit, onDelete } = props;
   const { id, text, type, isPaused, createdAt, changedAt } = memory;
   const change = useChangeMemory();
+  const place = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (isMarked) place.current?.scrollIntoView?.({ block: 'center' });
+  }, [isMarked]);
 
   return (
     <li
-      className={`glass flex flex-col rounded-2xl p-4 ${isPaused ? 'border-dashed!' : ''}`}
+      ref={place}
+      aria-current={isMarked || undefined}
+      className={`glass flex flex-col rounded-2xl p-4 ${isPaused ? 'border-dashed!' : ''} ${isMarked ? 'border-cyan!' : ''}`}
     >
       <p
         className={`flex-1 text-[1.05rem] leading-snug [overflow-wrap:anywhere] whitespace-pre-line ${isPaused ? 'text-soft' : ''}`}

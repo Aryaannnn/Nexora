@@ -25,6 +25,7 @@ from app.contracts import (
 )
 from app.core import record
 from app.core.instructions import INSTRUCTIONS
+from app.core.memories import lasting_fact, with_memories
 from app.core.ollama import (
     BrokenAnswerError,
     Ending,
@@ -97,7 +98,11 @@ async def answer_with_tools(
     """Yields text, tools and sources as they happen, and an Ending after the last one."""
     deadline = asyncio.get_running_loop().time() + ANSWER_SECONDS
     messages: list[OllamaMessage] = [{"role": "system", "content": INSTRUCTIONS}]
-    messages.extend({"role": turn.role, "content": turn.content} for turn in chat)
+    texts = with_memories(chat, context.memory)
+    messages.extend(
+        {"role": turn.role, "content": text}
+        for turn, text in zip(chat, texts, strict=True)
+    )
     mistakes = 0
     tools_used = 0
     letters_left = ALL_RESULTS_LETTERS
@@ -107,6 +112,17 @@ async def answer_with_tools(
     sources = Sources()
     citations = Citations(sources, question)
     search_first = context.documents is not None and context.documents.must_search
+    # Without asking the model, which often misses its chance. Node.js finds the words
+    # that belong on the card, and checks them.
+    wish = lasting_fact(question)
+    if context.memory and context.memory.must_suggest:  # "Remember that …"
+        wish = {"text": question[:300], "type": "about-me"}
+    if context.memory and context.memory.is_forgetting:
+        # Only a link. There is no tool to delete a memory.
+        tools_used += 1
+        yield ChatTool(
+            type="tool", id=tools_used, name="memory_page", input="", status="done"
+        )
 
     for model_call in range(1, MAX_MODEL_CALLS + 1):
         # 1. Ask the model. Pass its text on, and collect the tools that it asks for.
@@ -115,12 +131,15 @@ async def answer_with_tools(
         ending = Ending(is_cut_off=False)
         tools = toolbox.descriptions() if may_use_tools else []
         is_our_search = search_first
+        if wish and context.memory:
+            # First, because after reading a file it would be refused.
+            requests.append(ToolRequest("suggest_memory", wish))
         if search_first:
             # The person chose their files, so the model is not asked whether to search.
             given = {"question": search_question(chat)}
             requests.append(ToolRequest("search_documents", given))
-            search_first = False
-        else:
+        wish, search_first = None, False
+        if not requests:
             async with aclosing(ollama.chat(model, messages, tools, deadline)) as parts:
                 async for part in parts:
                     match part:

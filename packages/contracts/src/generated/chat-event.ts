@@ -45,7 +45,9 @@ export interface ChatTool {
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
-    | "unfinished";
+    | "suggest_memory"
+    | "unfinished"
+    | "memory_page";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
    */

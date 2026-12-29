@@ -1,6 +1,7 @@
 import type {
   AnswerEvent,
   ChatDocuments,
+  ChatMemory,
   ChatTurn,
   Conversation,
   EditMessage,
@@ -14,11 +15,13 @@ import { AppError } from '../../shared/app-error.js';
 import {
   addressesIn,
   describeCards,
+  hasMemory,
   isCard,
   toToolUse,
   type AiTool,
 } from '../cards/cards.js';
 import type { Plans } from '../cards/plans.js';
+import type { ChatMemories } from '../memories/memory-tools.js';
 import { isRealChange, type Changes, type TaskTools } from '../tasks/task-tools.js';
 import type {
   ConversationsRepository,
@@ -38,6 +41,8 @@ export interface AskOptions {
   taskPass: string;
   /** Which files may be read. The model never sees it. */
   documents: ChatDocuments;
+  /** What Nexora may know about the person. Paused memories are never in it. */
+  memory: ChatMemory;
   /** Fires when nobody wants the answer any more. */
   stopped: AbortSignal;
   /** Receives each piece of the answer, in order. */
@@ -111,7 +116,7 @@ interface Turn extends Listener {
 type AnswerText = Pick<
   StoredMessage,
   'content' | 'isCutOff' | 'isStopped' | 'tools' | 'sources'
-> & { receipt: Receipt };
+> & { memories: string[]; receipt: Receipt };
 
 /**
  * `problem` is set if there is no usable text. The tools can matter all the same, for
@@ -130,6 +135,7 @@ export function createChatService(
   plans: Plans,
   library: Library,
   collectRecord: CollectRecord,
+  memories: ChatMemories,
 ): ChatService {
   const running = createRunningAnswers();
 
@@ -185,6 +191,8 @@ export function createChatService(
       wasPlanAdded: await plans.wasAdded(userId, question.id),
     };
     const access = await taskTools.open(userId, answerId, question);
+    const memory = memories.open(userId, answerId, question.content);
+    let given: string[] = [];
     const startedAt = Date.now();
     const tools = new Map<number, ToolUse>();
     const places = new Map<number, Source>();
@@ -204,23 +212,44 @@ export function createChatService(
         emit({ type: 'source', source });
       };
       const onTool = (fromAi: AiTool) => {
-        if (fromAi.search && fromAi.search.places > 0) access.lock();
+        if (fromAi.search && fromAi.search.places > 0) {
+          access.lock();
+          memory.lock();
+        }
+        if (fromAi.name === 'suggest_memory') {
+          // Our own card counts. Without one there is nothing that the person must see.
+          const card = memory.cards.get(fromAi.id);
+          if (!card || tools.has(fromAi.id)) return;
+          const { id, name } = fromAi;
+          const shown: ToolUse = { id, name, input: '', status: 'done', memory: card };
+          tools.set(id, shown);
+          emit({ type: 'tool', tool: shown });
+          return;
+        }
         const tool = toToolUse(fromAi, known);
         const change = access.changes.get(tool.id);
         const complete: ToolUse = change ? { ...tool, status: 'done', change } : tool;
         tools.set(tool.id, complete);
         emit({ type: 'tool', tool: complete });
       };
+      const picked = await memories.pick(userId, question.content, stopped);
+      stopped.throwIfAborted();
+      given = picked.memories.map(({ id }) => id);
+      const texts = picked.memories.map(({ text }) => text);
+      const { isComplete } = picked;
+      const { mustSuggest, isForgetting } = memory;
       const taskPass = access.pass;
       const documents = shelf.allowed;
       ({ isCutOff } = await askAi(toTurns(history), {
         ...{ requestId, timeZone, taskPass, documents, stopped },
+        memory: { given: texts, isComplete, mustSuggest, isForgetting },
         ...{ onText, onTool, onSource },
       }));
     } catch (error) {
       problem = error;
     } finally {
-      await access.close(); // From now on the pass is worth nothing.
+      // From now on the pass is worth nothing.
+      await Promise.all([access.close(), memory.close()]);
     }
 
     const isStopped = problem !== undefined && stopped.aborted;
@@ -237,7 +266,9 @@ export function createChatService(
     // A finished draft or plan is an answer, even if the sentence after it is missing.
     const isAnswer =
       content !== '' ||
-      [...tools.values()].some((tool) => isCard(tool) || tool.name === 'unfinished');
+      [...tools.values()].some(
+        (tool) => isCard(tool) || hasMemory(tool) || tool.name === 'unfinished',
+      );
     if (!isAnswer) problem ??= stoppedEarly();
     if (isStopped) problem = isAnswer ? undefined : stoppedEarly();
 
@@ -248,19 +279,23 @@ export function createChatService(
       record: await collectRecord(requestId),
       tools: allTools,
       access,
+      memories: { given: given.length, refused: memory.refused },
       outcome: isStopped ? 'stopped' : problem === undefined ? 'done' : 'failed',
       startedAt,
     });
     return {
-      answer: { content, isCutOff, isStopped, tools: allTools, sources, receipt },
+      answer: {
+        ...{ content, isCutOff, isStopped, tools: allTools, sources, receipt },
+        memories: given,
+      },
       problem,
       isWorthSaving: problem === undefined || isWorthSaving,
     };
   }
 
   /**
-   * A file can be deleted while an answer about it is being written. Then its quotes were
-   * removed before this answer was there, so it has to happen again.
+   * A file or a memory can be deleted while an answer is being written. Then its quotes or
+   * links were removed before this answer was there, so it has to happen again.
    */
   async function forgetDeleted(
     userId: string,
@@ -274,7 +309,10 @@ export function createChatService(
         ? { ...source, quote: null, isDeleted: true }
         : source,
     );
-    return { ...answer, sources };
+    const all = answer.memories ?? [];
+    const gone = await memories.missing(userId, all);
+    for (const id of gone) await messages.forgetMemory(userId, id);
+    return { ...answer, sources, memories: all.filter((id) => !gone.includes(id)) };
   }
 
   /** Answers the question at the end of the chat, and saves the answer. */
@@ -530,6 +568,7 @@ function withoutText(tools: ToolUse[]): string {
   const changes = tools.flatMap(({ change }) =>
     change ? [`${change.kind}: ${change.task.title}`] : [],
   );
+  if (changes.length === 0) return '(This answer was interrupted.)';
   return `(This answer was interrupted. Tasks: ${changes.join('; ')})`;
 }
 
@@ -546,7 +585,7 @@ function toConversation(stored: StoredConversation): Conversation {
 
 export function toMessage(stored: StoredMessage): Message {
   const { id, role, content, isCutOff, isStopped, tools, sources } = stored;
-  const { documents, receipt, createdAt } = stored;
+  const { documents, memories, receipt, createdAt } = stored;
   return {
     id,
     role,
@@ -556,6 +595,7 @@ export function toMessage(stored: StoredMessage): Message {
     tools,
     sources,
     ...(documents !== undefined && { documents }),
+    ...(memories && memories.length > 0 && { memories }),
     ...(receipt !== undefined && { receipt }),
     createdAt: createdAt.toISOString(),
   };

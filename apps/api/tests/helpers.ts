@@ -7,6 +7,7 @@ import type { Library } from '../src/modules/chat/sources.js';
 import type { DocumentsService } from '../src/modules/documents/documents.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
 import type { MemoriesService } from '../src/modules/memories/memories.service.js';
+import type { ChatMemories } from '../src/modules/memories/memory-tools.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
 import type { TasksService } from '../src/modules/tasks/tasks.service.js';
 import { createLogger } from '../src/shared/logger.js';
@@ -78,6 +79,9 @@ export const noDocuments: DocumentsService = {
 export const noMemories: MemoriesService = {
   list: notAvailable,
   add: notAvailable,
+  save: notAvailable,
+  undo: notAvailable,
+  decline: notAvailable,
   change: notAvailable,
   delete: notAvailable,
   deleteAll: notAvailable,
@@ -91,6 +95,7 @@ export const noCards: CardsService = {
   editEmail: notAvailable,
   editPlan: notAvailable,
   answerPlan: notAvailable,
+  answerMemory: notAvailable,
 };
 
 /** For tests that are not about answers from documents: there are no files. */
@@ -99,6 +104,16 @@ export const noLibrary: Library = {
     allowed: { userId, documentId: null, mustSearch: false, files: 0, unfinished: null },
     toSource: () => undefined,
   }),
+  missing: async () => [],
+};
+
+/** For tests that are not about memories in answers: there are none. */
+export const noMemory: ChatMemories = {
+  open: () => ({
+    ...{ mustSuggest: false, isForgetting: false, cards: new Map(), refused: [] },
+    ...{ lock: () => {}, close: async () => {} },
+  }),
+  pick: async () => ({ memories: [], isComplete: true }),
   missing: async () => [],
 };
 
@@ -136,6 +151,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     cards: noCards,
     documents: noDocuments,
     memories: noMemories,
+    memoryTools: { suggest: notAvailable },
     tasks: noTasks,
     taskTools: noTaskTools,
     secureCookies: false,

@@ -1,4 +1,5 @@
 import type { Document, Message, SearchProgress, ToolSearch } from '@assistant/contracts';
+import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import messageContract from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import sourceContract from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
 import receiptContract from '@assistant/contracts/schemas/receipt.schema.json' with { type: 'json' };
@@ -32,7 +33,7 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noPlans, noRecord } from './helpers.js';
+import { buildApp, noPlans, noRecord, noMemory } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isMessage = new Ajv2020({
@@ -41,6 +42,7 @@ const isMessage = new Ajv2020({
 })
   .addSchema(sourceContract, 'source.schema.json')
   .addSchema(receiptContract, 'receipt.schema.json')
+  .addSchema(memoryCardSchema, 'memory-card.schema.json')
   .addSchema(toolContract, 'tool-use.schema.json')
   .addSchema(emailContract, 'email-draft.schema.json')
   .addSchema(planContract, 'study-plan.schema.json')
@@ -95,6 +97,7 @@ beforeEach(async () => {
       noPlans,
       library,
       noRecord,
+      noMemory,
     ),
   });
 });

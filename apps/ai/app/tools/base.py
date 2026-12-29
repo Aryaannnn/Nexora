@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
 
-from app.contracts import ChatDocuments, ChatEmail, ChatPlan, ChatSearch
+from app.contracts import ChatDocuments, ChatEmail, ChatMemory, ChatPlan, ChatSearch
 from app.documents.piece_store import Piece
 
 ToolName = Literal[
@@ -19,6 +19,7 @@ ToolName = Literal[
     "draft_email",
     "make_study_plan",
     "search_documents",
+    "suggest_memory",
 ]
 
 
@@ -60,11 +61,12 @@ class ToolContext:
     # When the message arrived. An answer that takes until after midnight must not move
     # "tomorrow" by a day.
     asked_at: datetime
-    # Opens the tasks of this person, for this answer only. `repr=False` keeps it out of
-    # logs and error messages.
+    # Opens the tasks of this person, and lets us suggest a memory, for this answer only.
+    # `repr=False` keeps it out of logs and error messages.
     task_pass: str = field(repr=False)
     tool_number: int = 1  # Counts the tools in this answer.
     documents: ChatDocuments | None = None  # Whose files, and which of them.
+    memory: ChatMemory | None = None
 
     @property
     def today(self) -> date:

@@ -48,7 +48,7 @@ export interface ToolUse {
    */
   id: number;
   /**
-   * "unfinished" is a draft or plan that got too long. Nothing of it was kept.
+   * "unfinished" is a draft or plan that got too long. Nothing of it was kept. "memory_page" is a link that our code shows when the person wants something forgotten.
    */
   name:
     | "calculate"
@@ -60,7 +60,9 @@ export interface ToolUse {
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
-    | "unfinished";
+    | "suggest_memory"
+    | "unfinished"
+    | "memory_page";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
    */
@@ -70,6 +72,7 @@ export interface ToolUse {
   email?: EmailDraft;
   plan?: StudyPlan;
   search?: ToolSearch;
+  memory?: MemoryCard;
 }
 /**
  * What Node.js really did with a task. Missing if nothing was changed.
@@ -158,6 +161,28 @@ export interface ToolSearch {
   unfinished: UnfinishedFiles;
 }
 /**
+ * A memory that Nexora suggests. Only the person can save it, with a button.
+ */
+export interface MemoryCard {
+  /**
+   * "deleted" means that it was saved and later deleted. "refused" means that it could not even be offered, and "problem" says why.
+   */
+  status: "waiting" | "saved" | "declined" | "deleted" | "refused";
+  /**
+   * Only while it is waiting. After that it is empty: the text belongs to the memory, and goes with it.
+   */
+  text: string;
+  type: "about-me" | "preference" | "goal" | "project";
+  /**
+   * While it is waiting: the ID that the memory will get, so that a double click saves it once. After that: the saved memory.
+   */
+  memoryId: string | null;
+  /**
+   * "known" means that this is saved already.
+   */
+  problem: "secret" | "known" | "off" | "full" | "too-long" | null;
+}
+/**
  * A place that the answer uses. It comes before the text with its number. The same number again brings a better quote.
  */
 export interface AnswerSource {
@@ -224,6 +249,10 @@ export interface Message {
    */
   documents?: string;
   receipt?: Receipt;
+  /**
+   * Only on answers: the memories that were given to the model. Only the IDs: the text belongs to the memory. Missing if there were none.
+   */
+  memories?: string[];
 }
 /**
  * On an answer: how it was made. On a question: the last try that gave no answer. Missing on messages from before there were receipts.
@@ -253,6 +282,10 @@ export interface Receipt {
    */
   isLocked: boolean;
   refused: RefusedStep[];
+  /**
+   * How many memories were given to the model. Only the number. Missing on receipts from before memories were used.
+   */
+  memories?: number;
 }
 /**
  * A tool that ran, and how often.
@@ -267,7 +300,8 @@ export interface UsedTool {
     | "complete_task"
     | "draft_email"
     | "make_study_plan"
-    | "search_documents";
+    | "search_documents"
+    | "suggest_memory";
   count: number;
 }
 /**
@@ -296,7 +330,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request";
+  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 import httpx2 as httpx
 
+from app.clients.memories_api import MemoriesApi
 from app.clients.tasks_api import TasksApi
 from app.contracts import ChatEmail, ChatPlan, ChatSearch, ChatTool, ChatTurn
 from app.core.agent import answer_with_tools
@@ -30,6 +31,7 @@ from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
 from app.tools.documents import SearchDocuments, SearchDocumentsArguments
 from app.tools.draft_email import DraftEmail
+from app.tools.memory import SuggestMemory
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import CheckedCall, Toolbox
@@ -81,6 +83,7 @@ FILE_QUESTIONS: list[tuple[str, set[str]]] = [
 ]
 # A sum on top of the date is good work, not a mistake. So is looking before changing.
 ALSO_FINE = {
+    "Some day I really should learn to play the guitar.": {"suggest_memory"},
     "How many hours are left until midnight?": {"calculate"},
     "I watered the plants, tick it off.": {"list_tasks"},
     "What do I have to do today?": {"current_time"},
@@ -188,12 +191,17 @@ class WatchedToolbox(Toolbox):
 
     def __init__(self, http: httpx.AsyncClient, tasks: MadeUpTasks) -> None:
         transport = httpx.MockTransport(tasks.answer)
+        # Where Node.js would put a suggestion on a card.
+        yes = httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"outcome": "shown"})
+        )
+        shown = MemoriesApi(httpx.AsyncClient(transport=yes, base_url="http://api"))
         api = TasksApi(httpx.AsyncClient(transport=transport, base_url="http://api"))
         super().__init__(
             [
                 *(Calculate(), CurrentTime(), Weather(http)),
                 *(ListTasks(api), AddTask(api), CompleteTask(api)),
-                *(DraftEmail(), MakeStudyPlan(), EmptyShelf()),
+                *(DraftEmail(), MakeStudyPlan(), SuggestMemory(shown), EmptyShelf()),
             ]
         )
         self.asked: list[tuple[str, object]] = []

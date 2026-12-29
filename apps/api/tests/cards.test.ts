@@ -1,4 +1,5 @@
 import type { Message, StudyPlan, Task, ToolUse } from '@assistant/contracts';
+import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
 import toolUseSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
@@ -33,13 +34,14 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noRecord } from './helpers.js';
+import { buildApp, noLibrary, noRecord, noMemories, noMemory } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isToolUse = new Ajv2020({
   allowUnionTypes: true,
   formats: { uuid: /^[0-9a-f-]{36}$/ },
   schemas: {
+    'memory-card.schema.json': memoryCardSchema,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,
   },
@@ -79,8 +81,9 @@ function restart() {
       plans,
       noLibrary,
       noRecord,
+      noMemory,
     ),
-    cards: createCardsService(conversations, messages, tasks, plans),
+    cards: createCardsService(conversations, messages, tasks, plans, noMemories),
     tasks: createTasksService(tasks, plans),
     taskTools,
   });

@@ -8,7 +8,9 @@ from pymongo import AsyncMongoClient
 from app.api.chat import chat_router
 from app.api.documents import documents_router
 from app.api.health import health_router
+from app.api.memories import memories_router
 from app.api.status import status_router
+from app.clients.memories_api import MemoriesApi
 from app.clients.tasks_api import TasksApi
 from app.core.config import Settings
 from app.core.errors import register_error_handlers
@@ -27,6 +29,7 @@ from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
 from app.tools.documents import SearchDocuments
 from app.tools.draft_email import DraftEmail
+from app.tools.memory import SuggestMemory
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
@@ -63,6 +66,7 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health_router(dependencies))
     app.include_router(status_router(ollama, chat_model, embedding_model))
+    app.include_router(memories_router(embedder, service_secret))
     app.include_router(chat_router(ollama, chat_model, toolbox, service_secret, activity))
     app.include_router(
         documents_router(reader, texts, preparer, search, embedding_model, service_secret)
@@ -96,7 +100,7 @@ def create_production_app() -> FastAPI:
             [
                 *(Calculate(), CurrentTime(), Weather(weather_http)),
                 *(ListTasks(tasks), AddTask(tasks), CompleteTask(tasks)),
-                *(DraftEmail(), MakeStudyPlan()),
+                *(DraftEmail(), MakeStudyPlan(), SuggestMemory(MemoriesApi(api_http))),
             ]
         ),
         service_secret=settings.ai_service_secret.get_secret_value(),

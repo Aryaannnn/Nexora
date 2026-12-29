@@ -42,9 +42,10 @@ async function openMemory(...memories: Memory[]) {
 }
 
 describe('the Memory page', () => {
-  it('says that memories are not used yet, and shows both dates', async () => {
+  it('says how memories are used, and shows both dates', async () => {
     await openMemory(memory('Learn', { changedAt: '2026-12-05T12:00:00.000Z' }));
-    expect(screen.getByText(/does not use memories in answers yet/)).toBeTruthy();
+    expect(screen.getByText(/can use these in its answers/)).toBeTruthy();
+    expect(screen.getByText(/The text of old answers stays/)).toBeTruthy();
     expect(cards()[0]).toContain('GoalAdded 1 Dec 2026, changed 5 Dec 2026');
     expect(screen.getByText('1 of 200 memories')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Memory' })).toHaveLength(1);

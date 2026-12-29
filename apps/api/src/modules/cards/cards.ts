@@ -49,6 +49,12 @@ export function toToolUse(
 export const isCard = ({ email, plan }: ToolUse) =>
   email !== undefined || plan !== undefined;
 
+/**
+ * A suggested memory is only an extra. It never replaces the answer to the question, so it
+ * does not count as one, except after Stop.
+ */
+export const hasMemory = ({ memory }: ToolUse) => memory !== undefined;
+
 /** Tells the model what is on the cards of an earlier answer. */
 export function describeCards(tools: ToolUse[], isNewest: boolean): string {
   return tools

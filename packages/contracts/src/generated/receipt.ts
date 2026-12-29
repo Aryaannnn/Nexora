@@ -28,6 +28,10 @@ export interface Receipt {
    */
   isLocked: boolean;
   refused: RefusedStep[];
+  /**
+   * How many memories were given to the model. Only the number. Missing on receipts from before memories were used.
+   */
+  memories?: number;
 }
 /**
  * A tool that ran, and how often.
@@ -42,7 +46,8 @@ export interface UsedTool {
     | "complete_task"
     | "draft_email"
     | "make_study_plan"
-    | "search_documents";
+    | "search_documents"
+    | "suggest_memory";
   count: number;
 }
 /**
@@ -71,7 +76,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request";
+  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

@@ -28,10 +28,11 @@ export interface ChatRequest {
    */
   timeZone: string;
   /**
-   * A signed pass for the tasks of this person, for this answer only. The model must never see it.
+   * A signed pass for the tasks of this person, and for suggesting a memory, for this answer only. The model must never see it.
    */
   taskPass: string;
   documents: ChatDocuments;
+  memory: ChatMemory;
 }
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -55,4 +56,27 @@ export interface ChatDocuments {
    */
   files: number;
   unfinished: UnfinishedFiles;
+}
+/**
+ * What Nexora may know about the person for this answer. Node.js decides it.
+ */
+export interface ChatMemory {
+  /**
+   * Never paused ones, and none if memory is off.
+   *
+   * @maxItems 8
+   */
+  given: string[];
+  /**
+   * True if these are all that could be given. Then they are the same for the next question too.
+   */
+  isComplete: boolean;
+  /**
+   * True if the person wrote "Remember that". Then the card does not depend on the model.
+   */
+  mustSuggest: boolean;
+  /**
+   * True if the person wrote "Forget". Then they get a link to the Memory page.
+   */
+  isForgetting: boolean;
 }

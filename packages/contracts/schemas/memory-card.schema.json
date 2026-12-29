@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MemoryCard",
+  "description": "A memory that Nexora suggests. Only the person can save it, with a button.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "text", "type", "memoryId", "problem"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["waiting", "saved", "declined", "deleted", "refused"],
+      "description": "\"deleted\" means that it was saved and later deleted. \"refused\" means that it could not even be offered, and \"problem\" says why."
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Only while it is waiting. After that it is empty: the text belongs to the memory, and goes with it."
+    },
+    "type": {
+      "type": "string",
+      "enum": ["about-me", "preference", "goal", "project"]
+    },
+    "memoryId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "While it is waiting: the ID that the memory will get, so that a double click saves it once. After that: the saved memory."
+    },
+    "problem": {
+      "type": ["string", "null"],
+      "enum": ["secret", "known", "off", "full", "too-long", null],
+      "description": "\"known\" means that this is saved already."
+    }
+  }
+}

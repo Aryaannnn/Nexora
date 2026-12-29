@@ -7,6 +7,7 @@ import receiptContract from '@assistant/contracts/schemas/receipt.schema.json' w
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
 import toolSchema from '@assistant/contracts/schemas/tool-use.schema.json' with { type: 'json' };
 import type { ChatTurn } from '@assistant/contracts';
+import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -26,7 +27,14 @@ import {
   tokenIsUserId,
   type Method,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans, noRecord, noTaskTools } from './helpers.js';
+import {
+  buildApp,
+  noLibrary,
+  noPlans,
+  noRecord,
+  noTaskTools,
+  noMemory,
+} from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const ajv = new Ajv2020({
@@ -38,6 +46,7 @@ const ajv = new Ajv2020({
 const isConversation = ajv.compile(conversationSchema);
 ajv.addSchema(emailSchema, 'email-draft.schema.json');
 ajv.addSchema(planSchema, 'study-plan.schema.json');
+ajv.addSchema(memoryCardSchema, 'memory-card.schema.json');
 ajv.addSchema(toolSchema, 'tool-use.schema.json');
 ajv.addSchema(sourceSchema, 'source.schema.json');
 ajv.addSchema(receiptContract, 'receipt.schema.json');
@@ -64,6 +73,7 @@ beforeEach(async () => {
     noPlans,
     noLibrary,
     noRecord,
+    noMemory,
   );
   app = buildApp({ auth: tokenIsUserId, chat });
 });

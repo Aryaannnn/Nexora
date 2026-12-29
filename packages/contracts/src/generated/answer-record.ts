@@ -19,6 +19,7 @@ export interface AnswerRecord {
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
+    | "suggest_memory"
   )[];
   /**
    * The files that the model got to read. Only the ID: the name belongs to the file.
@@ -50,7 +51,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request";
+  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

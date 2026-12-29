@@ -13,6 +13,7 @@ from app.tools.current_time import CurrentTime
 from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
 from tests.helpers import (
+    NO_MEMORIES,
     NOBODYS_FILES,
     PARIS,
     PASS,
@@ -33,6 +34,7 @@ QUESTION = {
     "timeZone": "Asia/Kolkata",
     "taskPass": PASS,
     "documents": NOBODYS_FILES,
+    "memory": NO_MEMORIES,
 }
 GOOD_SUM = ("calculate", {"expression": "18 * 24"})
 BAD_SUM = ("calculate", {"expression": "eighteen times two"})

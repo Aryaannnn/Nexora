@@ -23,9 +23,11 @@
         "draft_email",
         "make_study_plan",
         "search_documents",
-        "unfinished"
+        "suggest_memory",
+        "unfinished",
+        "memory_page"
       ],
-      "description": "\"unfinished\" is a draft or plan that got too long. Nothing of it was kept."
+      "description": "\"unfinished\" is a draft or plan that got too long. Nothing of it was kept. \"memory_page\" is a link that our code shows when the person wants something forgotten."
     },
     "input": {
       "type": "string",
@@ -128,6 +130,9 @@
           }
         }
       }
+    },
+    "memory": {
+      "$ref": "memory-card.schema.json"
     }
   }
 }

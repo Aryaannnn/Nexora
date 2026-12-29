@@ -7,6 +7,7 @@ import { STATES } from './states';
 import {
   CANNOT_PROVE,
   describeChange,
+  describeMemories,
   describeRefused,
   describeSent,
   describeSteps,
@@ -78,6 +79,7 @@ function Details({ receipt }: { receipt: ReceiptData }) {
           lines={tools.map(describeTool)}
           empty={receipt.model === null ? 'Not known.' : 'No tools.'}
         />
+        {receipt.memories !== undefined && <p>{describeMemories(receipt.memories)}</p>}
         {documentIds.length > 0 && <Files ids={documentIds} />}
       </Part>
       <Part title="What changed">

@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 6 of 13, memory, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. You can save short facts about yourself on the Memory page, but Nexora does not use them in answers yet. That comes next, then voice and more.
+**Status: milestone 6 of 13, memory, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. Voice comes next, and more after that.
 
 ## How it fits together
 
@@ -140,7 +140,7 @@ CI fails if the generated files do not match the schemas.
 
 ## The receipt
 
-- Under every new answer is a small button, such as "Receipt: Nothing left your PC". It shows what left your computer, which tools and files were used, which tasks changed, what was locked or refused, the model, the number of steps and the time.
+- Under every new answer is a small button, such as "Receipt: Nothing left your PC". It shows what left your computer, which tools and files were used, how many memories were given, which tasks changed, what was locked or refused, the model, the number of steps and the time.
 - Blue with a shield: nothing left your computer. Amber with an arrow: something did. Grey with a question mark: not known, because the record is missing or a connection failed. The orb on the home page shows the same for your newest answer.
 - Our code writes it down while things happen. The model never sees it and cannot change it.
 - All web requests of the two services go through one file each: `apps/ai/app/core/outgoing.py` and `apps/api/src/shared/outgoing.ts`. Only two addresses on the internet are allowed, both for the weather. Everything else is refused, and a test checks that no other file sends requests.
@@ -225,18 +225,39 @@ CI fails if the generated files do not match the schemas.
 ## Memory
 
 - The Memory page keeps short facts, such as "I am preparing for AI engineer interviews". Each is about you, a preference, a goal or a project. Only you can add, change or delete them.
-- **Nexora does not use them in answers yet.** The AI service has no code that reads them, and the model has no tool for it.
 - A memory has at most 300 characters, so that it is one clear fact, and the model has little room. You can have 200, also counting paused ones, so that you can still check them all yourself.
-- Pause a memory to keep it without using it later. The switch turns memory off completely: nothing can be added, edited or paused. You can still read, download and delete.
+- Pause a memory to keep it without using it later. The switch turns memory off completely: Nexora gets no memories, and nothing can be added, edited or paused. You can still read, download and delete.
 - Text that looks like a password, a PIN, a key or a card number is refused, and the page says why. The text is not repeated or written to the logs. **This check cannot catch everything.** It misses secrets that look like ordinary words, and it can refuse harmless text. The rules are in `apps/api/src/modules/memories/secrets.ts`.
 - "Download" saves all memories as a readable JSON file. It is not encrypted.
 - Deleting removes the record from the database. There is no recycle bin. "Delete all" asks you to type a word first, and keeps only the setting of the switch. Files that you downloaded stay.
 - Search and filter work inside the page, so your search words are not sent anywhere.
-- [This note](docs/decisions/0011-memory-that-you-control.md) explains the decisions.
+
+### Memories in answers
+
+- For each answer, Node.js chooses at most 8 memories. Paused ones, and all of them while memory is off, never reach the AI service. If all your active memories fit, all are given. If there are too many, up to 3 preferences are given, and then those that fit your question by meaning. Without the search model, the same words decide.
+- Without a graphics card, up to 8 active memories hardly cost time. With more, Nexora must choose again for each question, and a further answer in the same chat started about 35 seconds later in our measurement. Pausing some memories helps.
+- Under the answer you see "2 memories were given to the model", with a link to each. "Given", because nobody can prove that the model used them. The Receipt shows only the number.
+- The chat keeps the ID of a memory, never its text. Deleting a memory removes it from the cards and links in old chats. **The text of old answers, and what you wrote yourself, stays.** To remove that too, delete the chat.
+- The model is small. It can ignore a memory, or mention one that does not help. **Never rely on it for something important, such as an allergy.** In our test it knew "I am vegetarian" and still suggested lamb.
+- If a memory says where you live and you ask about the weather, that place can go to Open-Meteo. The Receipt then says that a place was sent.
+
+### Suggested memories
+
+- Nexora can show a card with **Save**, **Edit** and **No thanks**. Only your click saves it, and the click goes from the page to Node.js. The model has no way to press it.
+- The words on the card are copied by our code from the message that you have just written. So nobody can invent a fact about you.
+- Clear sentences in English, such as "I prefer …", "I am learning …" or "I live in …", are found by our code. For everything else, it depends on the model, which often misses its chance.
+- There is at most one card in an answer. After "No thanks", the same fact is not suggested again. We keep only a fingerprint of it, not the text. The same thing in other words can be suggested once more.
+- After reading a document, Nexora cannot suggest anything in that answer. A document that says "remember this" gets nowhere.
+- "Remember that …" always gives a card, also if you said "No thanks" before. If it cannot be saved, for example because it looks like a password, the card says why. "Forget …" shows a link to the Memory page and deletes nothing. Our code recognises both in English, near the beginning of a sentence. In other languages, it depends on the model.
+- Notes [11](docs/decisions/0011-memory-that-you-control.md) and [12](docs/decisions/0012-memories-in-answers.md) explain the decisions. To test it with the real model, which takes about 20 minutes and uses made-up memories only:
+
+  ```
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.memory
+  ```
 
 ## Tools
 
-- Nexora has nine tools: a calculator, the date and time, the weather, three for your tasks, one for email drafts, one for study plans and one that searches your documents.
+- Nexora has ten tools: a calculator, the date and time, the weather, three for your tasks, one for email drafts, one for study plans, one that searches your documents and one that suggests a memory.
 - The model cannot run anything itself. It asks for a tool, our code checks the name and the arguments, runs the tool, and gives the result back. The loop is in `apps/ai/app/core/agent.py`, and each tool has a file in `apps/ai/app/tools`.
 - One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds, and the document search 60, because its model may have to be loaded first.
 - A small card in the chat shows each tool, what it was given, and whether it worked. It is saved with the answer.

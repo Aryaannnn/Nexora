@@ -4,7 +4,7 @@
   "description": "What Node.js sends to the AI service: a chat, oldest message first.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["messages", "timeZone", "taskPass", "documents"],
+  "required": ["messages", "timeZone", "taskPass", "documents", "memory"],
   "properties": {
     "messages": {
       "type": "array",
@@ -35,7 +35,7 @@
     "taskPass": {
       "type": "string",
       "minLength": 1,
-      "description": "A signed pass for the tasks of this person, for this answer only. The model must never see it."
+      "description": "A signed pass for the tasks of this person, and for suggesting a memory, for this answer only. The model must never see it."
     },
     "documents": {
       "title": "ChatDocuments",
@@ -84,6 +84,35 @@
               "description": "All pieces, or null while a file is still being read."
             }
           }
+        }
+      }
+    },
+    "memory": {
+      "title": "ChatMemory",
+      "description": "What Nexora may know about the person for this answer. Node.js decides it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["given", "isComplete", "mustSuggest", "isForgetting"],
+      "properties": {
+        "given": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          },
+          "description": "Never paused ones, and none if memory is off."
+        },
+        "isComplete": {
+          "type": "boolean",
+          "description": "True if these are all that could be given. Then they are the same for the next question too."
+        },
+        "mustSuggest": {
+          "type": "boolean",
+          "description": "True if the person wrote \"Remember that\". Then the card does not depend on the model."
+        },
+        "isForgetting": {
+          "type": "boolean",
+          "description": "True if the person wrote \"Forget\". Then they get a link to the Memory page."
         }
       }
     }

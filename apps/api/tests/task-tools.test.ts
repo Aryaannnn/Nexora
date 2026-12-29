@@ -5,6 +5,7 @@ import type {
   ToolTasks,
   ToolUse,
 } from '@assistant/contracts';
+import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import toolTasksSchema from '@assistant/contracts/schemas/tool-tasks.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
@@ -26,13 +27,14 @@ import {
 } from '../src/modules/tasks/tasks.repository.js';
 import { AppError } from '../src/shared/app-error.js';
 import { ada, createClient, eventsOf, eve, says, tokenIsUserId } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans, noRecord } from './helpers.js';
+import { buildApp, noLibrary, noPlans, noRecord, noMemory } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const ajv = new Ajv2020({
   allowUnionTypes: true,
   formats: { uuid: true },
   schemas: {
+    'memory-card.schema.json': memoryCardSchema,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,
   },
@@ -64,6 +66,7 @@ beforeEach(async () => {
     noPlans,
     noLibrary,
     noRecord,
+    noMemory,
   );
   app = buildApp({ auth: tokenIsUserId, chat, taskTools: tools });
 });

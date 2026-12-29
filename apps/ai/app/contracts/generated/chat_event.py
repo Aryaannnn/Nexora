@@ -140,7 +140,9 @@ class ChatTool(BaseModel):
         'draft_email',
         'make_study_plan',
         'search_documents',
+        'suggest_memory',
         'unfinished',
+        'memory_page',
     ]
     input: Annotated[str, Field(max_length=200)]
     """

@@ -3,12 +3,18 @@
 export type { AddTask } from './generated/add-task.js';
 export type { AddMemory } from './generated/add-memory.js';
 export type { AnswerEvent } from './generated/answer-event.js';
+export type { AnswerMemory } from './generated/answer-memory.js';
 export type { AnswerPlan } from './generated/answer-plan.js';
 export type { ApiError } from './generated/api-error.js';
 export type { ChangeMemory } from './generated/change-memory.js';
 export type { ChangeTask } from './generated/change-task.js';
 export type { ChatEvent, ChatSource, ChatTool } from './generated/chat-event.js';
-export type { ChatDocuments, ChatRequest, ChatTurn } from './generated/chat-request.js';
+export type {
+  ChatDocuments,
+  ChatMemory,
+  ChatRequest,
+  ChatTurn,
+} from './generated/chat-request.js';
 export type { Conversation } from './generated/conversation.js';
 export type { Credentials } from './generated/credentials.js';
 export type { EditMessage } from './generated/edit-message.js';
@@ -18,6 +24,9 @@ export type { Document } from './generated/document.js';
 export type { DocumentText } from './generated/document-text.js';
 export type { DependencyCheck, HealthReport } from './generated/health-report.js';
 export type { Memory } from './generated/memory.js';
+export type { EmbedMemories } from './generated/embed-memories.js';
+export type { MemoryCard } from './generated/memory-card.js';
+export type { MemoryEmbeddings } from './generated/memory-embeddings.js';
 export type { MemorySettings } from './generated/memory-settings.js';
 export type { Message } from './generated/message.js';
 export type { ReadDocument } from './generated/read-document.js';
@@ -44,6 +53,8 @@ export type { Task } from './generated/task.js';
 export type { ToolAddTask } from './generated/tool-add-task.js';
 export type { ToolCompleteTask } from './generated/tool-complete-task.js';
 export type { ToolListTasks } from './generated/tool-list-tasks.js';
+export type { ToolMemoryOutcome } from './generated/tool-memory-outcome.js';
+export type { ToolSuggestMemory } from './generated/tool-suggest-memory.js';
 export type { ToolTasks } from './generated/tool-tasks.js';
 export type { TaskChange, ToolSearch, ToolUse } from './generated/tool-use.js';
 export type { User } from './generated/user.js';

@@ -10,11 +10,14 @@ import { useSession } from '../../shared/session-store';
 import { downloadMemories } from './download';
 
 /** The user's ID keeps two people's memories apart in the cache. */
-const useKey = () => ['memories', useSession((state) => state.session?.user.id)];
+export const useMemoriesKey = () => [
+  'memories',
+  useSession((state) => state.session?.user.id),
+];
 
 export function useMemories() {
   return useQuery({
-    queryKey: [...useKey(), 'list'],
+    queryKey: [...useMemoriesKey(), 'list'],
     queryFn: ({ signal }) => apiGet<Memory[]>('/memories', signal),
     retry: false,
   });
@@ -22,7 +25,7 @@ export function useMemories() {
 
 export function useMemorySettings() {
   return useQuery({
-    queryKey: [...useKey(), 'settings'],
+    queryKey: [...useMemoriesKey(), 'settings'],
     queryFn: ({ signal }) => apiGet<MemorySettings>('/memories/settings', signal),
     retry: false,
   });
@@ -31,11 +34,15 @@ export function useMemorySettings() {
 /** Sends a change, and then loads the memories and the switch again. */
 function useChange<Input, Output>(send: (input: Input) => Promise<Output>) {
   const client = useQueryClient();
-  const queryKey = useKey();
+  const queryKey = useMemoriesKey();
   return useMutation({
     mutationFn: send,
     // Also after a failure: another tab may have deleted it, or turned memory off.
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: () => {
+      // Cards and links in old chats can be about a memory that is gone now.
+      void client.invalidateQueries({ queryKey: ['chat'] });
+      return client.invalidateQueries({ queryKey });
+    },
   });
 }
 

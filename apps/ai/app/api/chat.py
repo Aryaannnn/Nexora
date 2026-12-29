@@ -24,8 +24,9 @@ from app.contracts import (
 )
 from app.core import record
 from app.core.agent import answer_with_tools
-from app.core.chat_history import MessageTooLongError, recent_messages
+from app.core.chat_history import HISTORY_TOKENS, MessageTooLongError, recent_messages
 from app.core.logging import request_id_var
+from app.core.memories import facts_from
 from app.core.ollama import Ending, ModelNotDownloadedError, OllamaClient
 from app.core.record import Record, Records
 from app.documents.preparing import ChatActivity
@@ -53,11 +54,14 @@ def chat_router(
             asked_at=datetime.now(UTC),
             task_pass=request.task_pass,
             documents=request.documents,
+            memory=request.memory,
         )
         # From here on, everything that happens is written down for the receipt.
         notes = records.open(request_id_var.get() or "", chat_model)
         try:
-            messages = recent_messages(request.messages)
+            # Memories take their room from the oldest messages.
+            extra = len(facts_from(request.memory).encode()) // 3
+            messages = recent_messages(request.messages, HISTORY_TOKENS - extra)
         except MessageTooLongError as error:
             notes.ended.set()
             raise HTTPException(413, "The message is too long.") from error

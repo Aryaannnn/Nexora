@@ -1,5 +1,6 @@
 import type {
   EmailDraft,
+  MemoryCard,
   Message,
   Receipt,
   Source,
@@ -23,6 +24,8 @@ interface MessageDocument {
   sources?: Source[];
   /** Only on questions: "auto", "all" or the ID of the chosen file. */
   documents?: string;
+  /** Only on answers: the memories that were given to the model. */
+  memories?: string[];
   /** Missing on messages from before there were receipts. */
   receipt?: Receipt;
   createdAt: Date;
@@ -39,6 +42,7 @@ export interface StoredMessage {
   tools: ToolUse[];
   sources: Source[];
   documents?: string;
+  memories?: string[];
   receipt?: Receipt;
   createdAt: Date;
 }
@@ -111,6 +115,15 @@ export interface MessagesRepository {
     version: number,
     plan: StudyPlan,
   ) => Promise<boolean>;
+  /** Returns false if another card is there now, or it is not waiting any more. */
+  changeMemory: (
+    userId: string,
+    place: CardPlace,
+    memoryId: string,
+    card: MemoryCard,
+  ) => Promise<boolean>;
+  /** Removes a memory, or all if no ID is given, from cards and links. */
+  forgetMemory: (userId: string, memoryId?: string) => Promise<void>;
   findPlansToAdd: (userId: string) => Promise<PlanToAdd[]>;
   markPlanAdded: (userId: string, messageId: string, toolId: number) => Promise<void>;
   /** Keeps the name and page of the file, but nothing of what was in it. */
@@ -144,6 +157,14 @@ export function createMessagesRepository(db: Db): MessagesRepository {
         {
           key: { userId: 1, 'sources.documentId': 1 },
           partialFilterExpression: { 'sources.documentId': { $exists: true } },
+        },
+        {
+          key: { userId: 1, memories: 1 },
+          partialFilterExpression: { memories: { $exists: true } },
+        },
+        {
+          key: { userId: 1, 'tools.memory.memoryId': 1 },
+          partialFilterExpression: { 'tools.memory.memoryId': { $exists: true } },
         },
         {
           key: { userId: 1, 'receipt.finishedAt': -1 },
@@ -276,6 +297,45 @@ export function createMessagesRepository(db: Db): MessagesRepository {
       return matchedCount === 1;
     },
 
+    changeMemory: async (userId, place, memoryId, card) => {
+      const { matchedCount } = await messages.updateOne(
+        {
+          ...owned(userId, place.conversationId),
+          _id: place.messageId,
+          tools: {
+            $elemMatch: {
+              id: place.toolId,
+              'memory.memoryId': memoryId,
+              'memory.status': 'waiting',
+            },
+          },
+        },
+        { $set: { 'tools.$.memory': card } },
+      );
+      return matchedCount === 1;
+    },
+
+    forgetMemory: async (userId, memoryId) => {
+      const mine = { userId: new ObjectId(userId) };
+      const id = memoryId ?? { $ne: null };
+      // A waiting card only has the ID that its memory would get.
+      const card = { 'one.memory.memoryId': id, 'one.memory.status': { $ne: 'waiting' } };
+      await messages.updateMany(
+        { ...mine, memories: memoryId ?? { $exists: true } },
+        memoryId ? { $pull: { memories: memoryId } } : { $unset: { memories: '' } },
+      );
+      await messages.updateMany(
+        { ...mine, 'tools.memory.memoryId': id },
+        { $set: { 'tools.$[one].memory.status': 'deleted' } },
+        { arrayFilters: [{ ...card, 'one.memory.status': 'saved' }] },
+      );
+      await messages.updateMany(
+        { ...mine, 'tools.memory.memoryId': id },
+        { $set: { 'tools.$[one].memory.memoryId': null } },
+        { arrayFilters: [card] },
+      );
+    },
+
     findPlansToAdd: async (userId) => {
       const found = await messages
         .find({ userId: new ObjectId(userId), 'tools.plan.status': 'adding' })
@@ -316,10 +376,12 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 
 function toStored(document: MessageDocument): StoredMessage {
   const { _id, role, content, isCutOff, createdAt } = document;
-  const { isStopped = false, tools = [], sources = [], documents, receipt } = document;
+  const { isStopped = false, tools = [], sources = [] } = document;
+  const { documents, memories, receipt } = document;
   return {
     ...{ id: _id, role, content, isCutOff, isStopped, tools, sources, createdAt },
     ...(documents !== undefined && { documents }),
+    ...(memories !== undefined && { memories }),
     ...(receipt !== undefined && { receipt }),
   };
 }

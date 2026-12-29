@@ -235,7 +235,19 @@ export function createServer() {
       const message = chat.messages.find((one) => one.id === messageId)!;
       const tool = message.tools.find((one) => one.id === Number(toolId))!;
       const version = body.version + 1;
-      if (action[0] === 'email') tool.email = { ...body, version };
+      if (action[0] === 'memory') {
+        const isSaved = body.choice === 'save';
+        const { memoryId: id, text, type } = body;
+        if (isSaved) {
+          const dates = { createdAt: NOW, changedAt: null };
+          memories.unshift({ id, text, type, isPaused: false, ...dates });
+        }
+        tool.memory = {
+          ...tool.memory!,
+          ...{ status: isSaved ? 'saved' : 'declined', text: '' },
+          memoryId: isSaved ? id : null,
+        };
+      } else if (action[0] === 'email') tool.email = { ...body, version };
       else if (action[1] === 'answer') {
         tool.plan = {
           ...tool.plan!,

@@ -30,6 +30,12 @@ NOBODYS_FILES = {
 }
 
 
+NO_MEMORIES = {
+    **{"given": [], "isComplete": True},
+    **{"mustSuggest": False, "isForgetting": False},
+}
+
+
 class FakeTexts:
     """A database that lives inside the test. The real one has the same rules."""
 

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EmbedMemories",
+  "description": "Asks for the embeddings of a question and of memories. Only sent if there are too many memories for one answer, and never with paused ones.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["question", "texts"],
+  "properties": {
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "texts": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,7 +1,9 @@
 import type {
+  AnswerMemory,
   AnswerPlan,
   EditPlan,
   EmailDraft,
+  MemoryCard,
   Message,
   StudyPlan,
   ToolUse,
@@ -11,6 +13,7 @@ import { todayIn } from '../../shared/time-zone.js';
 import { toMessage } from '../chat/chat.service.js';
 import type { ConversationsRepository } from '../chat/conversations.repository.js';
 import type { MessagesRepository } from '../chat/messages.repository.js';
+import type { MemoriesService } from '../memories/memories.service.js';
 import { OPEN_LIMIT, type TasksRepository } from '../tasks/tasks.repository.js';
 import type { Plans } from './plans.js';
 
@@ -29,13 +32,23 @@ export interface CardsService {
   editEmail: (userId: string, place: CardPlace, draft: EmailDraft) => Promise<Message>;
   editPlan: (userId: string, place: CardPlace, change: EditPlan) => Promise<Message>;
   answerPlan: (userId: string, place: CardPlace, answer: AnswerPlan) => Promise<Message>;
+  /** The only way in which a suggested memory is ever saved. */
+  answerMemory: (
+    userId: string,
+    place: CardPlace,
+    answer: AnswerMemory,
+  ) => Promise<Message>;
 }
 
 export function createCardsService(
   conversations: Pick<ConversationsRepository, 'find'>,
-  messages: Pick<MessagesRepository, 'find' | 'changeEmail' | 'changePlan'>,
+  messages: Pick<
+    MessagesRepository,
+    'find' | 'changeEmail' | 'changePlan' | 'changeMemory'
+  >,
   tasks: Pick<TasksRepository, 'countOpen'>,
   plans: Plans,
+  memories: Pick<MemoriesService, 'save' | 'undo' | 'decline'>,
 ): CardsService {
   /** Finds the message and its card, but only for their owner. */
   async function find(userId: string, place: CardPlace) {
@@ -128,6 +141,44 @@ export function createCardsService(
       }
       return message;
     },
+
+    answerMemory: async (userId, place, { choice, memoryId, text, type }) => {
+      const { chat, tool } = await find(userId, place);
+      const card = tool.memory;
+      if (!card || card.status === 'refused') throw notFound();
+      const wanted = choice === 'save' ? 'saved' : 'declined';
+      if (card.status !== 'waiting') {
+        // The second click of a double click.
+        if (card.status === wanted) return show(userId, place);
+        throw choiceMade();
+      }
+      requireQuiet(chat);
+      if (card.memoryId !== memoryId) throw changedElsewhere();
+
+      const done: MemoryCard = { ...card, status: wanted, text: '', memoryId: null };
+      if (choice === 'decline') {
+        // First the fingerprint. If the computer stops in between, the card still waits.
+        await memories.decline(userId, card.text);
+        await messages.changeMemory(userId, place, memoryId, done);
+      } else {
+        // Saved first, always under the ID on the card. If the computer stops before the
+        // card is changed, another click finds this same memory.
+        const saved = await memories.save(userId, { id: memoryId, text, type });
+        const isNew = saved.id === memoryId;
+        const change = { ...done, type: saved.type, memoryId: saved.id };
+        const isFirst = await messages.changeMemory(userId, place, memoryId, change);
+        // Whoever changed the words does not want the old ones offered again.
+        if (isFirst && text !== card.text) await memories.decline(userId, card.text);
+        if (!isFirst && isNew) {
+          const now = (await find(userId, place)).tool.memory;
+          if (now?.status === 'declined') await memories.undo(userId, memoryId);
+        }
+      }
+      const message = await show(userId, place);
+      const now = message.tools.find(({ id }) => id === place.toolId)?.memory;
+      if (now?.status !== wanted) throw choiceMade();
+      return message;
+    },
   };
 }
 
@@ -145,6 +196,9 @@ const notFound = () => new AppError(404, 'CARD_NOT_FOUND', 'This card does not e
 
 const alreadyAnswered = () =>
   new AppError(409, 'PLAN_ANSWERED', 'You already made a choice about this plan.');
+
+const choiceMade = () =>
+  new AppError(409, 'MEMORY_ANSWERED', 'You already made a choice about this memory.');
 
 const changedElsewhere = () =>
   new AppError(

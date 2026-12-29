@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MemoryEmbeddings",
+  "description": "Embeddings with the length 1, so that comparing two of them is a multiplication.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["model", "question", "texts"],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "question": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "texts": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "description": "One for each text, in the same order."
+    }
+  }
+}

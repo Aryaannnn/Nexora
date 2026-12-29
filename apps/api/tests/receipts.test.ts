@@ -21,7 +21,7 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp, noLibrary, noPlans } from './helpers.js';
+import { buildApp, noLibrary, noPlans, noMemory } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isReceipt = new Ajv2020({
@@ -72,6 +72,7 @@ beforeEach(async () => {
       noPlans,
       noLibrary,
       collect,
+      noMemory,
     ),
   });
 });
@@ -93,6 +94,7 @@ it('is saved with an answer that sent nothing', async () => {
   const chat = await newChat();
   const answer = await ask(chat, 'Hi');
   expect(receiptOf(answer)).toEqual({
+    memories: 0,
     ...{ state: 'nothing-left', outcome: 'done', model: 'test:4b', modelCalls: 1 },
     ...{ finishedAt: expect.any(String), durationMs: expect.any(Number) },
     ...{ tools: [], documentIds: [], sent: [], changed: [], isLocked: false },

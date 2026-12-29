@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolSuggestMemory",
+  "description": "What the AI service sends to Node.js when Nexora suggests a memory. The user is in the signed pass, never here. Nothing is saved.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["toolId", "text", "type"],
+  "properties": {
+    "toolId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number of the tool in this answer, so that Node.js can complete its card."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "Only used to find the place in the message. The card shows the words of the person."
+    },
+    "type": {
+      "type": "string",
+      "enum": ["about-me", "preference", "goal", "project"]
+    }
+  }
+}

@@ -86,12 +86,42 @@ describe('collecting the record for a receipt', () => {
   });
 });
 
+describe('asking for embeddings of memories', () => {
+  const found = { model: 'embed', question: [1, 0], texts: [[0, 1]] };
+  const { signal } = new AbortController();
+
+  it('sends the question and the texts, with the secret', async () => {
+    let asked: unknown;
+    const { service } = await startAiService(async (req, res) => {
+      asked = [req.url, req.headers.authorization, (await req.toArray()).join('')];
+      res.end(JSON.stringify(found));
+    });
+    await expect(service.embedMemories('Hi', ['I like tea'], signal)).resolves.toEqual(
+      found,
+    );
+    const body = JSON.stringify({ question: 'Hi', texts: ['I like tea'] });
+    expect(asked).toEqual(['/internal/memories/embed', `Bearer ${SECRET}`, body]);
+  });
+
+  it.each([
+    ['the model is missing', 503, {}],
+    ['the shape is wrong', 200, { ...found, question: ['x'] }],
+  ])('gives nothing if %s', async (_why, status, body) => {
+    const service = await aiServiceAnswering(status, body);
+    await expect(service.embedMemories('Hi', [], signal)).resolves.toBeUndefined();
+  });
+});
+
 describe('asking the AI', () => {
   const question = [{ role: 'user' as const, content: 'Hi' }] satisfies [unknown];
   const text = (piece: string) => `${JSON.stringify({ type: 'text', text: piece })}\n`;
   const documents = {
     ...{ userId: 'a'.repeat(24), documentId: null, mustSearch: true, files: 2 },
     unfinished: null,
+  };
+  const memory = {
+    ...{ given: ['I like tea'], isComplete: true },
+    ...{ mustSuggest: false, isForgetting: false },
   };
   const DONE = '{"type":"done","isCutOff":false}\n';
 
@@ -105,6 +135,7 @@ describe('asking the AI', () => {
       timeZone: 'Asia/Kolkata',
       taskPass: 'the-pass',
       documents,
+      memory,
       stopped: (stop ?? new AbortController()).signal,
       onText: (piece) => pieces.push(piece),
       onTool: (tool) => tools.push(tool),
@@ -132,6 +163,7 @@ describe('asking the AI', () => {
         timeZone: 'Asia/Kolkata',
         taskPass: 'the-pass',
         documents,
+        memory,
       },
     });
   });

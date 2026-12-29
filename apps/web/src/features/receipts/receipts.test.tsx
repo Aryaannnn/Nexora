@@ -51,6 +51,14 @@ async function open(receipt: Receipt) {
 
 describe('a receipt', () => {
   it.each([
+    [2, '2 memories were given to the model.'],
+    [0, 'No memories were given to the model.'],
+  ])('says that %s memories were given', async (memories, words) => {
+    const details = await open({ ...quiet, memories });
+    expect(details.getByText(words)).toBeTruthy();
+  });
+
+  it.each([
     ['nothing-left', 'Nothing left your PC'],
     ['something-left', 'Something left your PC'],
     ['not-known', 'Not known'],

@@ -35,7 +35,8 @@
           "complete_task",
           "draft_email",
           "make_study_plan",
-          "search_documents"
+          "search_documents",
+          "suggest_memory"
         ]
       },
       "description": "Each tool that ran, in order."
@@ -88,7 +89,7 @@
         "properties": {
           "what": {
             "type": "string",
-            "enum": ["add_task", "complete_task", "weather", "request"],
+            "enum": ["add_task", "complete_task", "weather", "request", "suggest_memory"],
             "description": "A tool, or \"request\" for a request that the door did not let out."
           },
           "reason": {

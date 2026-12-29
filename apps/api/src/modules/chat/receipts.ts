@@ -19,13 +19,14 @@ interface Facts {
   /** What Node.js knows itself, also without a record. */
   tools: Iterable<ToolUse>;
   access: Pick<TaskAccess, 'changes' | 'notes'>;
+  memories: { given: number; refused: readonly RefusedStep[] };
   outcome: Receipt['outcome'];
   startedAt: number;
 }
 
 /** Puts together what both services wrote down. Counts and names only, no private text. */
 export function writeReceipt(facts: Facts): Receipt {
-  const { record, tools, access, outcome, startedAt } = facts;
+  const { record, tools, access, memories, outcome, startedAt } = facts;
   const documentIds = record?.documentIds ?? [];
   const now = Date.now();
   return {
@@ -40,12 +41,18 @@ export function writeReceipt(facts: Facts): Receipt {
       count,
     })),
     documentIds,
+    // Without a call to the model, it got nothing.
+    memories: record?.modelCalls === 0 ? 0 : memories.given,
     sent: record?.sent ?? [],
     changed: count(
       [...access.changes.values()].filter(isRealChange).map(({ kind }) => kind),
     ).map(([kind, count]) => ({ kind: kind as ChangedTasks['kind'], count })),
     isLocked: access.notes.isLocked || documentIds.length > 0,
-    refused: addUp([...(record?.refused ?? []), ...access.notes.refused]),
+    refused: addUp([
+      ...(record?.refused ?? []),
+      ...access.notes.refused,
+      ...memories.refused,
+    ]),
   };
 }
 
@@ -56,7 +63,9 @@ function stateOf(record: AnswerRecord | undefined): Receipt['state'] {
 }
 
 const namesOf = (tools: Iterable<ToolUse>): UsedTool['name'][] =>
-  [...tools].flatMap(({ name }) => (name === 'unfinished' ? [] : name));
+  [...tools].flatMap(({ name }) =>
+    name === 'unfinished' || name === 'memory_page' ? [] : name,
+  );
 
 function count<T>(all: readonly T[]): [T, number][] {
   const counts = new Map<T, number>();

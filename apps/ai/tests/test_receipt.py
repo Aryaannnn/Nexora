@@ -24,6 +24,7 @@ from app.core.record import Record, Records
 from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
 from tests.helpers import (
+    NO_MEMORIES,
     PARIS,
     SCHEMAS,
     SECRET,
@@ -47,6 +48,7 @@ QUESTION = {
     "messages": [{"role": "user", "content": "My private question"}],
     "timeZone": "Europe/Paris",
     "taskPass": "the-pass",
+    "memory": NO_MEMORIES,
     "documents": {
         **{"userId": "a" * 24, "documentId": None, "mustSearch": False},
         **{"files": 0, "unfinished": None},

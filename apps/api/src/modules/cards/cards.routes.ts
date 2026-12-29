@@ -1,4 +1,9 @@
-import type { AnswerPlan, EditPlan, EmailDraft } from '@assistant/contracts';
+import type {
+  AnswerMemory,
+  AnswerPlan,
+  EditPlan,
+  EmailDraft,
+} from '@assistant/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
@@ -6,6 +11,7 @@ import { AppError } from '../../shared/app-error.js';
 import { parse } from '../../shared/parse.js';
 import { isTimeZone } from '../../shared/time-zone.js';
 import type { AuthService } from '../auth/auth.service.js';
+import { text, type } from '../memories/memories.routes.js';
 import type { CardPlace, CardsService } from './cards.service.js';
 
 const NO_TEXT = 'Write the text of the email.';
@@ -55,7 +61,14 @@ const answerSchema = z.object({
   timeZone: z.string(NO_ZONE).max(64, NO_ZONE).refine(isTimeZone, NO_ZONE),
 }) satisfies z.ZodType<AnswerPlan>;
 
-/** What a person does with a draft or a plan. Nothing here can send an email. */
+const memorySchema = z.object({
+  choice: z.enum(['save', 'decline']),
+  memoryId: z.uuid(),
+  text,
+  type,
+}) satisfies z.ZodType<AnswerMemory>;
+
+/** What a person does with a draft, a plan or a suggested memory. Nothing here can send an email. */
 export function cardRoutes(auth: AuthService, cards: CardsService): Router {
   const router = Router();
   const card = '/:id/messages/:messageId/cards/:toolId';
@@ -78,6 +91,11 @@ export function cardRoutes(auth: AuthService, cards: CardsService): Router {
   router.post(`${card}/plan/answer`, async (req, res) => {
     const answer = parse(answerSchema, req.body);
     res.json(await cards.answerPlan(userId(req), placeOf(req.params), answer));
+  });
+
+  router.post(`${card}/memory/answer`, async (req, res) => {
+    const answer = parse(memorySchema, req.body);
+    res.json(await cards.answerMemory(userId(req), placeOf(req.params), answer));
   });
 
   return router;

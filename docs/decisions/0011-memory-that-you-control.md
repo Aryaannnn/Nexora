@@ -22,4 +22,4 @@ Nexora should later know a few facts about you. A memory lasts for a long time a
 - Deleting removes the record. Until MongoDB uses the space again, traces can remain in its files on the disk, as with every database. A copy that you made of the Docker volume keeps what was in it.
 - The setting of the switch stays after "Delete all". It contains no text.
 - Memories are stored as plain text. Whoever can use your Windows account can read them. The AI container is in the same private network as the database, so only our code keeps it away from them, not a separate database login.
-- When answers start to use memories, paused ones and the switch must be checked in Node.js, before anything is sent to Python.
+- When answers start to use memories, paused ones and the switch must be checked in Node.js, before anything is sent to Python. [Note 12](0012-memories-in-answers.md) describes how.

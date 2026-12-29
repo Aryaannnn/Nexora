@@ -5,6 +5,7 @@ import { ICON_URL } from '../../components/icon-url';
 import { Receipt } from '../receipts/Receipt';
 import { CopyButton } from './CopyButton';
 import { ChosenDocuments } from './DocumentPicker';
+import { GivenMemories } from './GivenMemories';
 import { Markdown } from './Markdown';
 import { Sources } from './Sources';
 import { ToolCard } from './ToolCard';
@@ -12,7 +13,9 @@ import { ToolCard } from './ToolCard';
 interface BubbleProps
   extends
     Pick<Message, 'content'>,
-    Partial<Pick<Message, 'isCutOff' | 'isStopped' | 'receipt'>> {
+    Partial<
+      Pick<Message, 'isCutOff' | 'isStopped' | 'receipt' | 'memories' | 'createdAt'>
+    > {
   /** Missing while it is not possible. Then there is no button. */
   onEdit?: () => void;
   documents?: string;
@@ -68,7 +71,19 @@ export interface Suggestions {
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
   const { content, tools, sources, isCutOff, isStopped, isLive, receipt } = props;
-  const { onRegenerate, savedAs, suggestions } = props;
+  const { onRegenerate, savedAs, suggestions, memories, createdAt } = props;
+  // About the person, not about the question, so they come after the answer.
+  const isExtra = ({ name }: ToolUse) =>
+    name === 'suggest_memory' || name === 'memory_page';
+  const before = tools.filter((tool) => !isExtra(tool));
+  const after = tools.filter(isExtra);
+  const show = (tool: ToolUse) => (
+    <ToolCard
+      key={tool.id}
+      tool={tool}
+      place={savedAs && { ...savedAs, toolId: tool.id }}
+    />
+  );
   const searches = tools.flatMap(({ search }) => search ?? []);
   const hasReadFiles = searches.some(({ places }) => places > 0);
   // A draft or a plan is a whole answer, and a cut-off one explains itself.
@@ -79,16 +94,8 @@ export function Answer(props: AnswerProps) {
     <article aria-label="Nexora" className="flex max-w-full gap-4">
       <img src={ICON_URL} alt="" className="hidden size-8 shrink-0 sm:block" />
       <div className="min-w-0 flex-1 sm:pt-0.5">
-        {tools.length > 0 && (
-          <div className="mb-3 flex flex-col gap-2">
-            {tools.map((tool) => (
-              <ToolCard
-                key={tool.id}
-                tool={tool}
-                place={savedAs && { ...savedAs, toolId: tool.id }}
-              />
-            ))}
-          </div>
+        {before.length > 0 && (
+          <div className="mb-3 flex flex-col gap-2">{before.map(show)}</div>
         )}
         {content && (
           // A document could make the AI write a link that gives something away.
@@ -110,6 +117,12 @@ export function Answer(props: AnswerProps) {
               This answer has no source in your documents.
             </p>
           )}
+        {after.length > 0 && (
+          <div className="mt-3 flex flex-col gap-2">{after.map(show)}</div>
+        )}
+        {memories && memories.length > 0 && createdAt && (
+          <GivenMemories ids={memories} answeredAt={createdAt} />
+        )}
         {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
         {isCutOff && (
           <p className="mt-2 text-sm text-soft">

@@ -66,6 +66,33 @@ class ChatDocuments(BaseModel):
     """
 
 
+class ChatMemory(BaseModel):
+    """
+    What Nexora may know about the person for this answer. Node.js decides it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    given: Annotated[list[str], Field(max_length=8)]
+    """
+    Never paused ones, and none if memory is off.
+    """
+    is_complete: Annotated[bool, Field(alias='isComplete')]
+    """
+    True if these are all that could be given. Then they are the same for the next question too.
+    """
+    must_suggest: Annotated[bool, Field(alias='mustSuggest')]
+    """
+    True if the person wrote "Remember that". Then the card does not depend on the model.
+    """
+    is_forgetting: Annotated[bool, Field(alias='isForgetting')]
+    """
+    True if the person wrote "Forget". Then they get a link to the Memory page.
+    """
+
+
 class ChatRequest(BaseModel):
     """
     What Node.js sends to the AI service: a chat, oldest message first.
@@ -82,9 +109,13 @@ class ChatRequest(BaseModel):
     """
     task_pass: Annotated[str, Field(alias='taskPass', min_length=1)]
     """
-    A signed pass for the tasks of this person, for this answer only. The model must never see it.
+    A signed pass for the tasks of this person, and for suggesting a memory, for this answer only. The model must never see it.
     """
     documents: Annotated[ChatDocuments, Field(title='ChatDocuments')]
     """
     What Nexora may read for this answer. Node.js decides it. The model never sees it.
+    """
+    memory: Annotated[ChatMemory, Field(title='ChatMemory')]
+    """
+    What Nexora may know about the person for this answer. Node.js decides it.
     """
