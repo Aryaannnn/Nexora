@@ -181,11 +181,12 @@ describe('a task card in a chat', () => {
     write('Add milk for tomorrow');
     await screen.findByText('Thinking…');
     await remote.useTool(add({ status: 'running' }));
+    await screen.findByText('Running…');
     expect(screen.queryByText('Open Tasks')).toBeNull();
 
     server.tasks.push(task('Buy milk', { due: '2026-12-29' }));
     await remote.useTool(add({ change }));
-    expect(article().textContent).toContain('Buy milkAdded');
+    await waitFor(() => expect(article().textContent).toContain('Buy milkAdded'));
     expect(article().textContent).toMatch(/29.*high priority/);
     fireEvent.click(screen.getByRole('link', { name: 'Open Tasks' }));
     await waitFor(() => expect(titles()).toEqual(['Buy milk']));
