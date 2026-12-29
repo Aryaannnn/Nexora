@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from collections.abc import AsyncGenerator
@@ -11,7 +12,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.api.our_api import only_our_api
-from app.contracts import ChatDone, ChatFailed, ChatRequest, ChatText, ChatTool, ChatTurn
+from app.contracts import (
+    ChatDone,
+    ChatFailed,
+    ChatRequest,
+    ChatSource,
+    ChatText,
+    ChatTool,
+    ChatTurn,
+)
 from app.core.agent import answer_with_tools
 from app.core.chat_history import MessageTooLongError, recent_messages
 from app.core.ollama import Ending, ModelNotDownloadedError, OllamaClient
@@ -38,6 +47,7 @@ def chat_router(
             time_zone=zone_called(request.time_zone),
             asked_at=datetime.now(UTC),
             task_pass=request.task_pass,
+            documents=request.documents,
         )
         try:
             messages = recent_messages(request.messages)
@@ -54,6 +64,7 @@ def chat_router(
         started_at = time.perf_counter()
         first_text_ms: int | None = None
         tools: list[str] = []
+        sources = 0
         # Stays "stopped" if Node.js hangs up. This function then ends at a `yield` or an
         # `await`, and aclosing() closes the request to Ollama.
         outcome = "stopped"
@@ -75,6 +86,9 @@ def chat_router(
                                 if part.status != "running":
                                     tools.append(f"{part.name} {part.status}")
                                 yield line(part)
+                            case ChatSource():
+                                sources += 1
+                                yield line(part)
                             case str():
                                 if first_text_ms is None:
                                     first_text_ms = elapsed_ms()
@@ -91,6 +105,7 @@ def chat_router(
                 "messagesReceived": received,
                 "messagesUsed": len(messages),
                 "tools": tools,
+                "sources": sources,
                 "firstTextMs": first_text_ms,
                 "durationMs": elapsed_ms(),
             }
@@ -106,8 +121,13 @@ def zone_called(name: str) -> ZoneInfo:
         raise HTTPException(422, "This time zone does not exist.") from error
 
 
-def line(event: ChatText | ChatTool | ChatDone | ChatFailed) -> str:
-    return event.model_dump_json(by_alias=True, exclude_none=True) + "\n"
+def line(event: ChatText | ChatTool | ChatSource | ChatDone | ChatFailed) -> str:
+    """Leaves out what an event does not have, such as the draft of another tool. Inside
+    a part, an empty value says something: "problem": null means that all went well.
+    """
+    parts = event.model_dump(mode="json", by_alias=True)
+    present = {name: value for name, value in parts.items() if value is not None}
+    return json.dumps(present, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 def reason_for(error: Exception) -> Literal["unavailable", "too-slow", "broken"]:

@@ -1,4 +1,4 @@
-import type { Message, ToolUse } from '@assistant/contracts';
+import type { Message, Source, ToolUse } from '@assistant/contracts';
 import { LINK } from '../../components/controls';
 import { Answer, Question } from './Bubble';
 import { EditMessage } from './EditMessage';
@@ -13,7 +13,7 @@ interface MessageListProps {
   /** A new value goes to the bottom, wherever you were reading. */
   jump: unknown;
   /** The answer that is being written: what there is so far, or a note without text. */
-  progress?: { text: string; tools: ToolUse[]; note?: string };
+  progress?: { text: string; tools: ToolUse[]; sources: Source[]; note?: string };
   failure?: { reason: string; retry: () => void };
   /** The message that is being changed. */
   editing?: { id: string; isBusy: boolean; error?: string };
@@ -64,6 +64,7 @@ export function MessageList(props: MessageListProps) {
       <Question
         key={id}
         content={message.content}
+        documents={message.documents}
         onEdit={canChange ? () => props.onEdit(id) : undefined}
       />
     );
@@ -73,10 +74,15 @@ export function MessageList(props: MessageListProps) {
     <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-7">
         {messages.map(show)}
-        {unsaved && <Question content={unsaved.content} />}
+        {unsaved && <Question {...unsaved} />}
 
         {progress && (progress.text || progress.tools.length > 0) && (
-          <Answer content={progress.text} tools={progress.tools} isLive />
+          <Answer
+            content={progress.text}
+            tools={progress.tools}
+            sources={progress.sources}
+            isLive
+          />
         )}
         {progress?.note && (
           <p role="status" className="flex items-center gap-3 text-soft">

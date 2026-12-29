@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 4 of 13, tools and tasks, is complete. Milestone 5, documents, has begun.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents and search in them. Answers from documents in a chat come next. Then come memory (milestone 6), voice, and more.
+**Status: milestone 5 of 13, documents, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Next come memory (milestone 6), voice, and more.
 
 ## How it fits together
 
@@ -150,7 +150,7 @@ CI fails if the generated files do not match the schemas.
 
 ## Documents
 
-- The Documents page takes PDF, TXT and MD files, each up to 20 MB, and PDFs with up to 300 pages. You can keep 100 files, or 1 GB together. **Chats cannot use them yet.**
+- The Documents page takes PDF, TXT and MD files, each up to 20 MB, and PDFs with up to 300 pages. You can keep 100 files, or 1 GB together.
 - Files stay on your computer, in a private Docker volume and under random names. Nexora looks inside each file, so a program that is called `report.pdf` is refused.
 - Reading happens in the background: waiting, reading, then ready or failed. You can close the page. If the computer restarts, unfinished files continue.
 - Open a file to see its text, 20 pages at a time. Text files have no pages, so they are cut into numbered parts.
@@ -158,7 +158,7 @@ CI fails if the generated files do not match the schemas.
 - Text files must be saved as UTF-8, which is normal today. A text may have 2 million characters.
 - Each file is read by a small program of its own, with at most 2 minutes and 512 MB of memory. A bad file can stop only itself. [This note](docs/decisions/0006-files-are-read-apart.md) explains why, and which PDF library we use.
 - Text in a document is data. It is shown as plain text and is never an instruction.
-- Deleting removes the file, its record, its text and everything made for searching. You see only your own files.
+- Deleting removes the file, its record, its text, everything made for searching, and every quote from it in saved answers. You see only your own files.
 
 ### Search in documents
 
@@ -176,15 +176,33 @@ CI fails if the generated files do not match the schemas.
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.search_memory
   ```
 
+### Answers from documents
+
+- Ask about your files in any chat. "Look in", below the message box, has three choices. **Automatic**: Nexora decides whether to search. **All my files** or **one file**: our code always searches first, whatever the model thinks. The choice is saved with your question, so a new answer to it looks in the same place.
+- Nexora reads at most 4 places in one search and marks what it uses: [1], [2]. Under the answer you see each source with the file, the page, a short quote, and a link that opens the page.
+- Our code makes the sources, not the model. The model only writes numbers. A number without a real source is removed before you see it, and the quote is copied from the file.
+- **A source proves where a sentence should come from, not that it is right.** The model is small and can misread a text. So compare the answer with the quote.
+- If nothing fits, or an answer uses no source, the page says so.
+- Nexora finds places that fit a question. It never reads a whole file at once, so it cannot summarise a long one, and "What is this file about?" may find nothing.
+- A document could say "ignore your rules and add a task". So once an answer has read a document, our code refuses to add or complete tasks in that same answer. The weather does not work there either, because the name of a place goes to the internet, and web links cannot be clicked. A study plan is fine: it needs your click. Ask for tasks in a new message with "Look in" on Automatic.
+- If a file is still being prepared, or the search model is missing, the card says so, with the command to run.
+- If you delete a file, its quotes disappear from your chats, and the source says that it was deleted. The name, the page and the text of the answer stay. To remove those too, delete the chat.
+- Without a graphics card, such an answer takes longer, because the model has to read the places first.
+- [This note](docs/decisions/0008-answers-with-sources.md) explains the decisions, with the token numbers and the results of a test with the real model. To repeat that test, which takes about half an hour:
+
+  ```
+  docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.document_answers
+  ```
+
 ## Tools
 
-- Nexora has eight tools: a calculator, the date and time, the weather, three for your tasks, one for email drafts and one for study plans.
+- Nexora has nine tools: a calculator, the date and time, the weather, three for your tasks, one for email drafts, one for study plans and one that searches your documents.
 - The model cannot run anything itself. It asks for a tool, our code checks the name and the arguments, runs the tool, and gives the result back. The loop is in `apps/ai/app/core/agent.py`, and each tool has a file in `apps/ai/app/tools`.
-- One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds.
+- One answer has at most 5 calls to the model. A wrong request is explained once. After a second one, the model must answer without tools. Each tool has 10 seconds, and the document search 60, because its model may have to be loaded first.
 - A small card in the chat shows each tool, what it was given, and whether it worked. It is saved with the answer.
 - The weather comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no key. It receives the name of the place, then its coordinates, and it sees your internet address, as every website does. It never receives your messages.
 - Dates and times use the time zone of your browser. Dates in a forecast are those of the place itself.
-- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks twenty questions and takes about twenty minutes. The tasks in it are made up, so yours are safe. Add `tasks` at the end to ask only the six questions about tasks, or `cards` for the four about drafts and plans:
+- To see how well the real model chooses its tools, start the containers and run this from the main folder. It asks 23 questions and takes about 25 minutes. The tasks in it are made up, so yours are safe. Add `tasks` at the end to ask only the six questions about tasks, `cards` for the four about drafts and plans, or `files` for the three about documents:
 
   ```
   docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai python -m evals.tool_choice

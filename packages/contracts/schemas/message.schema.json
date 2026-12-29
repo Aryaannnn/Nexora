@@ -4,7 +4,16 @@
   "description": "One message in a chat, from the person or from the assistant.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "role", "content", "createdAt", "isCutOff", "isStopped", "tools"],
+  "required": [
+    "id",
+    "role",
+    "content",
+    "createdAt",
+    "isCutOff",
+    "isStopped",
+    "tools",
+    "sources"
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -35,6 +44,18 @@
         "$ref": "tool-use.schema.json"
       },
       "description": "The tools that were used for this answer, in order."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "source.schema.json"
+      },
+      "description": "The places in files that this answer uses, by number."
+    },
+    "documents": {
+      "type": "string",
+      "pattern": "^(auto|all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      "description": "Only on questions: where the person wanted to search. Missing means \"auto\"."
     }
   }
 }

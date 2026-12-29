@@ -1,18 +1,21 @@
-import type { Message, ToolUse } from '@assistant/contracts';
+import type { Message, Source, ToolUse } from '@assistant/contracts';
 import { Pencil, RotateCcw } from 'lucide-react';
 import { IconButton } from '../../components/controls';
 import { CopyButton } from './CopyButton';
+import { ChosenDocuments } from './DocumentPicker';
 import { Markdown } from './Markdown';
+import { Sources } from './Sources';
 import { ToolCard } from './ToolCard';
 
 interface BubbleProps
   extends Pick<Message, 'content'>, Partial<Pick<Message, 'isCutOff' | 'isStopped'>> {
   /** Missing while it is not possible. Then there is no button. */
   onEdit?: () => void;
+  documents?: string;
 }
 
 /** What the person wrote. Plain text, exactly as they typed it. */
-export function Question({ content, onEdit }: BubbleProps) {
+export function Question({ content, onEdit, documents }: BubbleProps) {
   return (
     <article
       aria-label="You"
@@ -21,6 +24,7 @@ export function Question({ content, onEdit }: BubbleProps) {
       <p className="rounded-3xl rounded-br-lg border border-[#7fa8ff]/25 bg-linear-to-br from-[#2a4fb4]/75 to-[#3b3a9c]/70 px-5 py-3 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
         {content}
       </p>
+      {documents && documents !== 'auto' && <ChosenDocuments choice={documents} />}
       {/* With a mouse, the buttons wait until you point at the message. */}
       <div className="flex transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100">
         {onEdit && (
@@ -32,8 +36,9 @@ export function Question({ content, onEdit }: BubbleProps) {
   );
 }
 
-interface AnswerProps extends Omit<BubbleProps, 'onEdit'> {
+interface AnswerProps extends Omit<BubbleProps, 'onEdit' | 'documents'> {
   tools: ToolUse[];
+  sources: Source[];
   /** True while its text is still growing. */
   isLive?: boolean;
   /** Given only for the last answer, while nothing else is being written. */
@@ -44,7 +49,10 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit'> {
 
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
-  const { content, tools, isCutOff, isStopped, isLive, onRegenerate, savedAs } = props;
+  const { content, tools, sources, isCutOff, isStopped, isLive } = props;
+  const { onRegenerate, savedAs } = props;
+  const searches = tools.flatMap(({ search }) => search ?? []);
+  const hasReadFiles = searches.some(({ places }) => places > 0);
   // A draft or a plan is a whole answer, and a cut-off one explains itself.
   const needsNoText = tools.some(
     ({ name, email, plan }) => email || plan || name === 'unfinished',
@@ -64,12 +72,23 @@ export function Answer(props: AnswerProps) {
             ))}
           </div>
         )}
-        {content && <Markdown text={content} />}
+        {content && (
+          // A document could make the AI write a link that gives something away.
+          <Markdown text={content} sources={sources} hasLinks={!hasReadFiles} />
+        )}
         {!content && !isLive && !isStopped && !needsNoText && (
           <p className="text-soft">
             Nexora could not finish this answer. What the card says is saved.
           </p>
         )}
+        {sources.length > 0 && <Sources sources={sources} />}
+        {searches.length > 0 &&
+          sources.length === 0 &&
+          !(isLive || isStopped || needsNoText) && (
+            <p className="mt-3 text-sm text-warn">
+              This answer has no source in your documents.
+            </p>
+          )}
         {isStopped && <p className="mt-2 text-sm text-warn">You stopped this answer.</p>}
         {isCutOff && (
           <p className="mt-2 text-sm text-soft">

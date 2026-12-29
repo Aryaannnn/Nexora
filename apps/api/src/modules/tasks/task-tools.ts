@@ -26,6 +26,11 @@ export interface TaskAccess {
   pass: string;
   changes: Changes;
   /**
+   * From now on nothing can be changed. Called when Nexora has read a document, because
+   * its text could say "add a task". The AI service refuses that too.
+   */
+  lock: () => void;
+  /**
    * Ends the pass, and waits for a change that is being saved at this moment. After
    * that, `changes` is complete.
    */
@@ -53,6 +58,7 @@ interface Visit {
   /** The tasks that this answer already has a card for. */
   shown: Set<string>;
   working: Set<Promise<unknown>>;
+  isLocked: boolean;
 }
 
 /**
@@ -106,12 +112,16 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
         changes: new Map(),
         shown: new Set(),
         working: new Set(),
+        isLocked: false,
       };
       const pass = await passes.sign({ userId, answerId });
       visits.set(answerId, current);
       return {
         pass,
         changes: current.changes,
+        lock: () => {
+          current.isLocked = true;
+        },
         close: async () => {
           visits.delete(answerId);
           await Promise.allSettled(current.working);
@@ -133,6 +143,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
 
     add: (pass, { toolId, title, due, priority }) =>
       visit(pass, async (current) => {
+        requireUnlocked(current);
         const { userId, origin, shown } = current;
         const { textHash } = origin;
         const already = (task: StoredTask) =>
@@ -194,6 +205,7 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
 
     complete: (pass, { toolId, title: asked, due }) =>
       visit(pass, async (current) => {
+        requireUnlocked(current);
         const { userId, origin, question, shown } = current;
         const title = wordsFrom(question, asked);
 
@@ -240,6 +252,12 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
           : report(current, toolId, 'already-completed', match);
       }),
   };
+}
+
+function requireUnlocked({ isLocked }: Visit): void {
+  if (isLocked) {
+    throw new AppError(403, 'TASKS_LOCKED', 'Tasks cannot change after reading a file.');
+  }
 }
 
 /** False when Nexora only found out that there was nothing left to do. */

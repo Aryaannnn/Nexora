@@ -54,8 +54,13 @@ class PieceStore(Protocol):
     # For requests. Each needs the user's ID, so forgetting the owner is impossible.
     async def progress(self, user_id: str) -> list[PreparingDocument]: ...
     async def delete(self, user_id: str, document_id: str) -> None: ...
-    def embeddings(self, user_id: str) -> AsyncGenerator[tuple[list[str], Vectors]]: ...
-    async def with_words(self, user_id: str, words: str, limit: int) -> list[str]: ...
+    def embeddings(
+        self, user_id: str, document_id: str | None = None
+    ) -> AsyncGenerator[tuple[list[str], Vectors]]: ...
+    async def with_words(
+        self, user_id: str, words: str, limit: int, document_id: str | None = None
+    ) -> list[str]: ...
+    async def titles(self, user_id: str, ids: Iterable[str]) -> dict[str, str]: ...
     async def load(self, user_id: str, ids: Iterable[str]) -> dict[str, Piece]: ...
 
 
@@ -176,10 +181,15 @@ class MongoPieces:
         await self._documents.delete_one({"_id": document_id, "userId": user_id})
         await self._pieces.delete_many({"userId": user_id, "documentId": document_id})
 
-    async def embeddings(self, user_id: str) -> AsyncGenerator[tuple[list[str], Vectors]]:
-        """All embeddings of one person, a few at a time, so memory use stays small."""
+    async def embeddings(
+        self, user_id: str, document_id: str | None = None
+    ) -> AsyncGenerator[tuple[list[str], Vectors]]:
+        """All embeddings of one person, or of one of their files.
+
+        They come a few at a time, so memory use stays small.
+        """
         rows = self._pieces.find(
-            {"userId": user_id, "model": self._model},
+            {**_files_of(user_id, document_id), "model": self._model},
             {"embedding": True},
             batch_size=ROWS_AT_ONCE,
         )
@@ -189,11 +199,14 @@ class MongoPieces:
                 vectors = np.frombuffer(numbers, dtype=np.float32)
                 yield [row["_id"] for row in found], vectors.reshape(len(found), -1)
 
-    async def with_words(self, user_id: str, words: str, limit: int) -> list[str]:
+    async def with_words(
+        self, user_id: str, words: str, limit: int, document_id: str | None = None
+    ) -> list[str]:
         """Pieces with at least one of the words, the best ones first."""
         score = {"$meta": "textScore"}
         rows = self._pieces.find(
-            {"userId": user_id, "$text": {"$search": words}}, {"score": score}
+            {**_files_of(user_id, document_id), "$text": {"$search": words}},
+            {"score": score},
         )
         found = await rows.sort([("score", score)]).limit(limit).to_list()
         return [row["_id"] for row in found]
@@ -202,6 +215,16 @@ class MongoPieces:
         wanted = {"userId": user_id, "_id": {"$in": list(ids)}}
         found = await self._pieces.find(wanted, {"embedding": False}).to_list()
         return {row["_id"]: _to_piece(row) for row in found}
+
+    async def titles(self, user_id: str, ids: Iterable[str]) -> dict[str, str]:
+        wanted = {"userId": user_id, "_id": {"$in": list(ids)}}
+        found = await self._documents.find(wanted, {"title": True}).to_list()
+        return {row["_id"]: row["title"] for row in found}
+
+
+def _files_of(user_id: str, document_id: str | None) -> dict[str, str]:
+    """The filter for one file, or for all files. It always includes the owner."""
+    return {"userId": user_id, **({"documentId": document_id} if document_id else {})}
 
 
 def _record_of(job: Job) -> dict[str, str]:

@@ -1,10 +1,11 @@
-import type { ToolUse } from '@assistant/contracts';
+import type { ToolSearch, ToolUse } from '@assistant/contracts';
 import {
   Calculator,
   CircleCheck,
   Clock,
   CloudSun,
   CalendarDays,
+  FileSearch,
   ListPlus,
   ListTodo,
   Mail,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { LINK } from '../../components/controls';
+import { ProblemHelp } from '../documents/DocumentSearch';
 import { filterFor, toDay, writeDay } from '../tasks/days';
 import { PRIORITIES } from '../tasks/priorities';
 import { EmailCard } from './EmailCard';
@@ -28,6 +30,7 @@ const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   complete_task: { title: 'Complete a task', icon: CircleCheck },
   draft_email: { title: 'Email draft', icon: Mail },
   make_study_plan: { title: 'Study plan', icon: CalendarDays },
+  search_documents: { title: 'Your documents', icon: FileSearch },
   unfinished: { title: 'Not finished', icon: Scissors },
 };
 const STATUS: Record<ToolUse['status'], { text: string; colour: string }> = {
@@ -48,7 +51,7 @@ const READ = { text: 'Read', colour: 'text-good' }; // "Done" could mean the tas
 
 /** Shows that Nexora used a tool, what the tool was given, and how it went. */
 export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) {
-  const { name, input, status, change, email, plan } = tool;
+  const { name, input, status, change, email, plan, search } = tool;
   if (email) return <EmailCard email={email} place={place} />;
   if (plan) return <PlanCard plan={plan} place={place} />;
 
@@ -57,7 +60,9 @@ export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) 
   const noChange = isChanging ? NO_CHANGE : name === 'list_tasks' ? READ : undefined;
   const result = change
     ? CHANGES[change.kind]
-    : ((status === 'done' ? noChange : undefined) ?? STATUS[status]);
+    : search
+      ? describeSearch(search)
+      : ((status === 'done' ? noChange : undefined) ?? STATUS[status]);
 
   return (
     <div className="w-fit max-w-full rounded-2xl border border-line bg-white/4 px-4 py-2.5 text-sm">
@@ -97,6 +102,7 @@ export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) 
           Open Tasks
         </Link>
       )}
+      {search && <SearchNotes search={search} />}
       {name === 'unfinished' && (
         <p className="mt-0.5 pl-7 text-soft">
           This got too long and was cut off. Ask for a shorter one.
@@ -111,6 +117,45 @@ export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) 
         >
           Weather data by Open-Meteo
         </a>
+      )}
+    </div>
+  );
+}
+
+const describeSearch = ({ places }: ToolSearch) =>
+  places > 0
+    ? {
+        text: places === 1 ? 'Read 1 place' : `Read ${places} places`,
+        colour: 'text-good',
+      }
+    : { text: 'Nothing fits', colour: 'text-warn' };
+
+/** Why a search may have missed something, and what the person can do. */
+function SearchNotes({ search }: { search: ToolSearch }) {
+  const { files, problem, model, unfinished } = search;
+  return (
+    <div className="pl-7">
+      {files === 0 && (
+        <p className="mt-1 text-soft">
+          You have no files yet.{' '}
+          <Link to="/documents" className={`${LINK} underline`}>
+            Open Documents
+          </Link>
+        </p>
+      )}
+      {unfinished && (
+        <p className="mt-1 text-warn">
+          {unfinished.files === 1
+            ? '1 file is still being prepared'
+            : `${unfinished.files} files are still being prepared`}
+          {unfinished.total === null ? '' : `: ${unfinished.done} of ${unfinished.total}`}
+          . Something may be missing here. Ask again when it is ready.
+        </p>
+      )}
+      {problem && (
+        <p className="mt-1 text-warn">
+          Searched by words only. <ProblemHelp problem={problem} model={model} />
+        </p>
       )}
     </div>
   );

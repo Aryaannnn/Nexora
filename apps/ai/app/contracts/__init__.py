@@ -6,11 +6,17 @@ from app.contracts.generated.chat_event import (
     ChatEmail,
     ChatFailed,
     ChatPlan,
+    ChatSearch,
+    ChatSource,
     ChatStep,
     ChatText,
     ChatTool,
 )
-from app.contracts.generated.chat_request import ChatRequest, ChatTurn
+from app.contracts.generated.chat_request import (
+    ChatDocuments,
+    ChatRequest,
+    ChatTurn,
+)
 from app.contracts.generated.document_text import DocumentPage, DocumentText
 from app.contracts.generated.found_pieces import FoundPiece, FoundPieces
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
@@ -26,11 +32,14 @@ from app.contracts.generated.tool_tasks import ToolTasks
 
 __all__ = [
     "ApiError",
+    "ChatDocuments",
     "ChatDone",
     "ChatEmail",
     "ChatFailed",
     "ChatPlan",
     "ChatRequest",
+    "ChatSearch",
+    "ChatSource",
     "ChatStep",
     "ChatText",
     "ChatTool",

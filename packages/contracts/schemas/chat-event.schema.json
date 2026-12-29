@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ChatEvent",
-  "description": "What the AI service sends to Node.js, one per line. Any number of \"text\" and \"tool\", and at the end one \"done\" or \"failed\".",
+  "description": "What the AI service sends to Node.js, one per line. Any number of \"text\", \"tool\" and \"source\", and at the end one \"done\" or \"failed\".",
   "oneOf": [
     {
       "title": "ChatText",
@@ -45,6 +45,7 @@
             "complete_task",
             "draft_email",
             "make_study_plan",
+            "search_documents",
             "unfinished"
           ]
         },
@@ -116,6 +117,90 @@
               }
             }
           }
+        },
+        "search": {
+          "title": "ChatSearch",
+          "description": "How a search in the documents went.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["places", "files", "problem", "model", "unfinished"],
+          "properties": {
+            "places": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many places in the files Nexora got to read."
+            },
+            "files": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many files the person has."
+            },
+            "problem": {
+              "type": ["string", "null"],
+              "enum": ["model-missing", "ollama-down", null],
+              "description": "Why searching by meaning did not work. Word search still did."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The embedding model, for the command that downloads it."
+            },
+            "unfinished": {
+              "title": "UnfinishedFiles",
+              "description": "Files that could not be searched completely yet.",
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["files", "done", "total"],
+              "properties": {
+                "files": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "done": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Pieces that are ready."
+                },
+                "total": {
+                  "type": ["integer", "null"],
+                  "minimum": 0,
+                  "description": "All pieces, or null while a file is still being read."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "ChatSource",
+      "description": "A place that the answer uses. It comes before the text with its number. The same number again brings a better quote.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "number", "documentId", "page", "quote"],
+      "properties": {
+        "type": {
+          "const": "source"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number in the answer: 1 for [1]."
+        },
+        "documentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The page of the PDF, or the part of a text file."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Copied from the file by code. The model does not write it."
         }
       }
     },

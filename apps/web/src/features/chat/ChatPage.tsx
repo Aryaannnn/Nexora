@@ -5,6 +5,7 @@ import { Button, LINK } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
 import { ApiRequestError, messageFor } from '../../shared/http';
 import { ChatHeader } from './ChatHeader';
+import { DocumentPicker, useDocumentChoice } from './DocumentPicker';
 import { MessageBox } from './MessageBox';
 import { MessageList } from './MessageList';
 import { newMessage } from './new-message';
@@ -38,6 +39,11 @@ function OpenChat({ chatId }: { chatId: string }) {
   const [editing, setEditing] = useState<{ id: string; openedAt: number }>();
   const [jump, setJump] = useState(0);
   const [replacing, setReplacing] = useState<Message>();
+
+  // The next question looks where the last one did.
+  const { choice, setChoice } = useDocumentChoice(
+    chat.data?.messages.findLast(({ role }) => role === 'user')?.documents,
+  );
 
   const isPending = last?.status === 'pending';
   const sending = last?.sending;
@@ -130,22 +136,28 @@ function OpenChat({ chatId }: { chatId: string }) {
     if (isPending) {
       // Once the saved answer has been loaded, it takes the place of the live one.
       if (!question && !replaced) return undefined;
-      const { text = '', tools = [] } = live ?? {};
+      const { text = '', tools = [], sources = [] } = live ?? {};
       // While a tool runs, its card already says what is going on.
       const isUsingTool = tools.some(({ status }) => status === 'running');
-      return { text, tools, note: text || isUsingTool ? undefined : 'Thinking…' };
+      return {
+        text,
+        tools,
+        sources,
+        note: text || isUsingTool ? undefined : 'Thinking…',
+      };
     }
     const note = question
       ? 'Nexora is still writing. The answer appears when it is ready.'
       : 'Nexora is writing a new answer. It will replace the one above.';
-    return { text: '', tools: [], note };
+    return { text: '', tools: [], sources: [], note };
   }
 
   function failure() {
     if (isWaiting) return undefined;
     if (question) {
       if (question.id === editing?.id) return undefined; // The form shows what is wrong.
-      const { id, content } = question;
+      const { id, content, documents } = question;
+      const message = { id, content, ...(documents && { documents }) };
       const isAboutThis =
         sending && sending.action !== 'regenerate' && sending.message.id === id;
       return {
@@ -154,7 +166,7 @@ function OpenChat({ chatId }: { chatId: string }) {
             ? messageFor(last.error)
             : 'This message has no answer yet.',
         // The same ID as before, so the server does not save the message twice.
-        retry: () => ask({ action: 'send', chatId, message: { id, content } }),
+        retry: () => ask({ action: 'send', chatId, message }),
       };
     }
     // The date tells whether the old answer is still there: after a broken connection
@@ -216,12 +228,13 @@ function OpenChat({ chatId }: { chatId: string }) {
           onTextChange={setText}
           isBusy={isWaiting}
           onSend={(content) =>
-            ask({ action: 'send', chatId, message: newMessage(content) })
+            ask({ action: 'send', chatId, message: newMessage(content, choice) })
           }
           // Before the server has started, there is nothing to stop yet.
           onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
           isStopping={stop.isPending}
         />
+        <DocumentPicker choice={choice} onChoose={setChoice} />
       </div>
     </>
   );

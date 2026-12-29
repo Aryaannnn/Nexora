@@ -14,6 +14,7 @@ from app.tools.draft_email import DraftEmail
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.toolbox import Toolbox, ToolResult, WrongCallError
 from tests.helpers import (
+    NOBODYS_FILES,
     PASS,
     SECRET,
     ChatAnswer,
@@ -127,6 +128,7 @@ def ask(*answers: ChatAnswer) -> tuple[list[dict[str, Any]], Script]:
     body = {
         "messages": [{"role": "user", "content": "Draft an email"}],
         **{"timeZone": "Asia/Kolkata", "taskPass": PASS},
+        "documents": NOBODYS_FILES,
     }
     headers = {"authorization": f"Bearer {SECRET}"}
     response = TestClient(app).post("/internal/chat", json=body, headers=headers)

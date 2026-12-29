@@ -63,21 +63,28 @@ describe('AI service check', () => {
 describe('asking the AI', () => {
   const question = [{ role: 'user' as const, content: 'Hi' }] satisfies [unknown];
   const text = (piece: string) => `${JSON.stringify({ type: 'text', text: piece })}\n`;
+  const documents = {
+    ...{ userId: 'a'.repeat(24), documentId: null, mustSearch: true, files: 2 },
+    unfinished: null,
+  };
   const DONE = '{"type":"done","isCutOff":false}\n';
 
   /** Asks the question and collects the pieces. */
   function ask({ askAi }: ReturnType<typeof createAiService>, stop?: AbortController) {
     const pieces: string[] = [];
     const tools: unknown[] = [];
+    const sources: unknown[] = [];
     const answer = askAi(question, {
       requestId: 'request-1',
       timeZone: 'Asia/Kolkata',
       taskPass: 'the-pass',
+      documents,
       stopped: (stop ?? new AbortController()).signal,
       onText: (piece) => pieces.push(piece),
       onTool: (tool) => tools.push(tool),
+      onSource: (source) => sources.push(source),
     });
-    return { pieces, tools, answer };
+    return { pieces, tools, sources, answer };
   }
 
   it('sends the chat with the secret and the request ID', async () => {
@@ -94,7 +101,12 @@ describe('asking the AI', () => {
       address: 'POST /internal/chat',
       authorization: `Bearer ${SECRET}`,
       requestId: 'request-1',
-      body: { messages: question, timeZone: 'Asia/Kolkata', taskPass: 'the-pass' },
+      body: {
+        messages: question,
+        timeZone: 'Asia/Kolkata',
+        taskPass: 'the-pass',
+        documents,
+      },
     });
   });
 
@@ -126,6 +138,38 @@ describe('asking the AI', () => {
     await answer;
     expect(tools).toEqual(steps);
     expect(pieces).toEqual(['2']);
+  });
+
+  it('passes on a search and its sources', async () => {
+    const unfinished = { files: 1, done: 8, total: null };
+    const search = {
+      places: 1,
+      files: 2,
+      problem: 'model-missing',
+      model: 'embed',
+      unfinished,
+    };
+    const tool = {
+      id: 1,
+      name: 'search_documents',
+      input: 'fee',
+      status: 'done',
+      search,
+    };
+    const documentId = '5d2c1c9e-3a7e-4b43-9c55-0a7d0a1b2c3d';
+    const source = { number: 1, documentId, page: 3, quote: 'It costs 54 euros.' };
+    const lines = [
+      { type: 'tool', ...tool },
+      { type: 'source', ...source },
+    ];
+    const { service } = await startAiService((_req, res) => {
+      res.end(
+        lines.map((one) => JSON.stringify(one) + '\n').join('') + text('54') + DONE,
+      );
+    });
+    const { tools, sources, answer } = ask(service);
+    await answer;
+    expect([tools, sources]).toEqual([[tool], [source]]);
   });
 
   it.each([

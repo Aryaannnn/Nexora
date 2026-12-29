@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +16,54 @@ class ChatTurn(BaseModel):
     )
     role: Literal['user', 'assistant']
     content: Annotated[str, Field(min_length=1)]
+
+
+class UnfinishedFiles(BaseModel):
+    """
+    Files that are still being read or prepared.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    files: Annotated[int, Field(ge=1)]
+    done: Annotated[int, Field(ge=0)]
+    """
+    Pieces that are ready.
+    """
+    total: Annotated[int | None, Field(ge=0)]
+    """
+    All pieces, or null while a file is still being read.
+    """
+
+
+class ChatDocuments(BaseModel):
+    """
+    What Nexora may read for this answer. Node.js decides it. The model never sees it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    user_id: Annotated[str, Field(alias='userId', pattern='^[0-9a-f]{24}$')]
+    document_id: Annotated[UUID | None, Field(alias='documentId')]
+    """
+    The only file to search, or null for all of them.
+    """
+    must_search: Annotated[bool, Field(alias='mustSearch')]
+    """
+    True if the person chose their files. Then the search does not depend on the model.
+    """
+    files: Annotated[int, Field(ge=0)]
+    """
+    How many files the person has.
+    """
+    unfinished: Annotated[UnfinishedFiles | None, Field(title='UnfinishedFiles')]
+    """
+    Files that are still being read or prepared.
+    """
 
 
 class ChatRequest(BaseModel):
@@ -34,4 +83,8 @@ class ChatRequest(BaseModel):
     task_pass: Annotated[str, Field(alias='taskPass', min_length=1)]
     """
     A signed pass for the tasks of this person, for this answer only. The model must never see it.
+    """
+    documents: Annotated[ChatDocuments, Field(title='ChatDocuments')]
+    """
+    What Nexora may read for this answer. Node.js decides it. The model never sees it.
     """

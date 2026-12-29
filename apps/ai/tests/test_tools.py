@@ -199,7 +199,7 @@ def test_a_slow_tool_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:
         await asyncio.Event().wait()
         raise AssertionError("never happens")
 
-    monkeypatch.setattr("app.tools.toolbox.TOOL_SECONDS", 0.05)
+    monkeypatch.setattr(Weather, "max_seconds", 0.05)
     http = httpx.AsyncClient(transport=httpx.MockTransport(wait))
     result = use(Toolbox([Weather(http)]), "weather", place="Paris")
     assert result == ToolResult("The tool took too long.", has_failed=True)

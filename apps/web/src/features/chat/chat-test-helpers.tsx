@@ -1,9 +1,11 @@
 import type {
   AnswerEvent,
   Conversation,
+  Document,
   Message,
   SendMessage,
   Session,
+  Source,
   Task,
   ToolUse,
 } from '@assistant/contracts';
@@ -30,6 +32,7 @@ interface StoredChat extends Conversation {
 export type Ai = (
   write: (text: string) => void,
   useTool: (tool: ToolUse) => void,
+  cite: (source: Source) => void,
 ) => Promise<Partial<Message> | void>;
 
 export const says =
@@ -69,6 +72,7 @@ export function createServer() {
   const chats: StoredChat[] = [];
   const sent: SendMessage[] = [];
   const tasks: Task[] = [];
+  const files: Document[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
   const cardRequests: { action: string; body: object }[] = [];
   const state = {
@@ -87,7 +91,7 @@ export function createServer() {
   function addChat(title: string, ...contents: string[]): StoredChat {
     const messages = contents.map((content, index): Message => {
       const role = index % 2 === 0 ? 'user' : 'assistant';
-      const flags = { isCutOff: false, isStopped: false, tools: [] };
+      const flags = { isCutOff: false, isStopped: false, tools: [], sources: [] };
       return { id: `${title}-${index}`, role, content, ...flags, createdAt: NOW };
     });
     const id = `chat-${chats.length + 1}`;
@@ -117,6 +121,7 @@ export function createServer() {
       isCutOff: false,
       isStopped: false,
       tools: [],
+      sources: [],
       createdAt: old ? new Date().toISOString() : NOW,
     };
     const stopped = new Promise<Partial<Message>>((resolve) => {
@@ -130,6 +135,10 @@ export function createServer() {
       (tool) => {
         answer.tools = [...answer.tools.filter(({ id }) => id !== tool.id), tool];
         send({ type: 'tool', tool });
+      },
+      (source) => {
+        answer.sources.push(source);
+        send({ type: 'source', source });
       },
     );
 
@@ -161,6 +170,7 @@ export function createServer() {
       .replace('/api/v1/', '')
       .split('/');
 
+    if (address === '/api/v1/documents') return Response.json(files);
     if (address.startsWith('/api/v1/tasks')) {
       const task = tasks.find((one) => one.id === id);
       if (method === 'GET') return Response.json(tasks);
@@ -214,10 +224,17 @@ export function createServer() {
     }
     if (part && method === 'POST') {
       sent.push(body);
-      const { id: messageId, content } = body as SendMessage;
+      const { id: messageId, content, documents } = body as SendMessage;
       if (!chat.messages.some((message) => message.id === messageId)) {
-        const flags = { isCutOff: false, isStopped: false, tools: [], createdAt: NOW };
-        chat.messages.push({ id: messageId, content, role: 'user', ...flags });
+        const flags = {
+          isCutOff: false,
+          isStopped: false,
+          tools: [],
+          sources: [],
+          createdAt: NOW,
+        };
+        const choice = documents && { documents };
+        chat.messages.push({ id: messageId, content, role: 'user', ...flags, ...choice });
         if (chat.title === 'New chat') chat.title = content;
       }
       return streamAnswer(chat, messageId);
@@ -230,7 +247,7 @@ export function createServer() {
     if (method === 'PATCH') chat.title = body.title;
     return Response.json(withoutMessages(chat));
   });
-  return { state, chats, tasks, sent, changes, cardRequests, addChat, fetch };
+  return { state, chats, files, tasks, sent, changes, cardRequests, addChat, fetch };
 }
 
 export function openPage(address = '/') {

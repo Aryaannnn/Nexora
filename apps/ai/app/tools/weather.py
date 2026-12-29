@@ -104,6 +104,7 @@ class Weather(Tool[WeatherArguments]):
         "If the user names no place, do not guess: ask which place they mean."
     )
     arguments = WeatherArguments
+    works_after_reading = False
 
     def __init__(self, http: httpx.AsyncClient) -> None:
         self._http = http

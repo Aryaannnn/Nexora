@@ -1,24 +1,33 @@
+import type { Source } from '@assistant/contracts';
 import { memo, useRef, type ComponentProps } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { Link } from 'react-router';
 import { LINK } from '../../components/controls';
 import { CopyButton } from './CopyButton';
+import { placeOf } from './Sources';
 
 /**
  * Shows an answer with its formatting. The AI's text is never trusted:
  * - HTML in it stays visible text. Never add rehype-raw, which would run it.
  * - Only web and email links can be clicked, and they open in a new tab.
  * - Pictures are not loaded. Loading one would tell its server that you are reading.
+ * - Without `hasLinks`, no address can be clicked, only the numbers of real sources.
  */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown(props: {
+  text: string;
+  sources?: Source[];
+  hasLinks?: boolean;
+}) {
+  const { text, sources = [], hasLinks = true } = props;
   return (
     <div className="prose">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks]}
-        rehypePlugins={[rehypeHighlight]}
-        components={COMPONENTS}
+        rehypePlugins={[rehypeHighlight, [linkNumbers, sources]]}
+        components={hasLinks ? COMPONENTS : WITHOUT_LINKS}
       >
         {text}
       </ReactMarkdown>
@@ -45,7 +54,27 @@ const COMPONENTS: Components = {
   h5: 'h6',
 };
 
+const WITHOUT_LINKS: Components = {
+  ...COMPONENTS,
+  a: ({ href, children }) =>
+    href?.startsWith('/documents/') ? (
+      <SafeLink href={href}>{children}</SafeLink>
+    ) : (
+      <>
+        {children} ({href})
+      </>
+    ),
+};
+
 function SafeLink({ href = '', children }: ComponentProps<'a'>) {
+  // Only linkNumbers makes these. The AI's own links must begin with "https:".
+  if (href.startsWith('/documents/')) {
+    return (
+      <Link to={href} className={`${LINK} no-underline`}>
+        {children}
+      </Link>
+    );
+  }
   if (!/^(https?:\/\/|mailto:)/i.test(href)) return <>{children}</>;
   return (
     // The title shows where the link really goes, whatever its words claim.
@@ -77,4 +106,33 @@ function CodeBlock({ children }: ComponentProps<'pre'>) {
       </pre>
     </div>
   );
+}
+
+interface HtmlNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, string>;
+  children?: HtmlNode[];
+}
+
+/** Turns "[1]" into a link to the place in the file, but not in code. */
+function linkNumbers(sources: Source[]) {
+  const places = new Map(sources.map((source) => [source.number, source]));
+  function visit(node: HtmlNode): void {
+    if (node.tagName === 'code' || node.tagName === 'pre' || node.tagName === 'a') return;
+    node.children = node.children?.flatMap((child) => {
+      visit(child);
+      return child.type === 'text' ? cut(child.value ?? '') : [child];
+    });
+  }
+  const cut = (text: string): HtmlNode[] =>
+    text.split(/(\[\d+\])/).map((value): HtmlNode => {
+      const source = /^\[\d+\]$/.test(value) && places.get(Number(value.slice(1, -1)));
+      const words: HtmlNode = { type: 'text', value };
+      if (!source || source.isDeleted) return words;
+      const properties = { href: placeOf(source) };
+      return { type: 'element', tagName: 'a', properties, children: [words] };
+    });
+  return visit;
 }

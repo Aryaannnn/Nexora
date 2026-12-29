@@ -38,8 +38,13 @@ const content = z
 
 const timeZone = z.string(NO_ZONE).max(64, NO_ZONE).refine(isTimeZone, NO_ZONE);
 
+const NO_CHOICE = 'Choose your documents again.';
+const documents = z
+  .union([z.enum(['auto', 'all']), z.uuid().toLowerCase()], NO_CHOICE)
+  .exactOptional();
+
 const sendSchema = z.object(
-  { id: z.uuid(NO_ID).toLowerCase(), content, timeZone },
+  { id: z.uuid(NO_ID).toLowerCase(), content, timeZone, documents },
   NO_MESSAGE,
 ) satisfies z.ZodType<SendMessage>;
 

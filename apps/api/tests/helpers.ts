@@ -3,6 +3,7 @@ import type { AuthService } from '../src/modules/auth/auth.service.js';
 import type { CardsService } from '../src/modules/cards/cards.service.js';
 import type { Plans } from '../src/modules/cards/plans.js';
 import type { ChatService } from '../src/modules/chat/chat.service.js';
+import type { Library } from '../src/modules/chat/sources.js';
 import type { DocumentsService } from '../src/modules/documents/documents.service.js';
 import type { Dependency } from '../src/modules/health/health.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
@@ -79,6 +80,15 @@ export const noCards: CardsService = {
   answerPlan: notAvailable,
 };
 
+/** For tests that are not about answers from documents: there are no files. */
+export const noLibrary: Library = {
+  open: async (userId) => ({
+    allowed: { userId, documentId: null, mustSearch: false, files: 0, unfinished: null },
+    toSource: () => undefined,
+  }),
+  missing: async () => [],
+};
+
 /** For tests that are not about tasks. */
 export const noTasks: TasksService = {
   list: notAvailable,
@@ -88,7 +98,12 @@ export const noTasks: TasksService = {
 };
 /** An answer gets a pass, but nothing can be done with it. */
 export const noTaskTools: TaskTools = {
-  open: async () => ({ pass: 'the-pass', changes: new Map(), close: async () => {} }),
+  open: async () => ({
+    pass: 'the-pass',
+    changes: new Map(),
+    lock: () => {},
+    close: async () => {},
+  }),
   list: notAvailable,
   add: notAvailable,
   complete: notAvailable,

@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
 
-from app.contracts import ChatEmail, ChatPlan
+from app.contracts import ChatDocuments, ChatEmail, ChatPlan, ChatSearch
+from app.documents.piece_store import Piece
 
 ToolName = Literal[
     "calculate",
@@ -17,6 +18,7 @@ ToolName = Literal[
     "complete_task",
     "draft_email",
     "make_study_plan",
+    "search_documents",
 ]
 
 
@@ -30,6 +32,15 @@ class Card:
 
     content: ChatEmail | ChatPlan
     result: str  # What the model is told.
+
+
+@dataclass(frozen=True)
+class Places:
+    """Pieces of the person's files, the best one first, and how the search went."""
+
+    pieces: list[Piece]
+    titles: dict[str, str]  # The file names, by document.
+    search: ChatSearch
 
 
 class Arguments(BaseModel):
@@ -53,6 +64,7 @@ class ToolContext:
     # logs and error messages.
     task_pass: str = field(repr=False)
     tool_number: int = 1  # Counts the tools in this answer.
+    documents: ChatDocuments | None = None  # Whose files, and which of them.
 
     @property
     def today(self) -> date:
@@ -69,11 +81,17 @@ class Tool[A: Arguments](ABC):
     name: ToolName
     description: str  # The model chooses a tool by reading this.
     arguments: type[A]
+    max_seconds: float = 10
+    # A document could contain "add a task" or "look up the weather in <your secret>". So
+    # tools that change something, or send something out, stop working once it was read.
+    works_after_reading: bool = True
 
     @abstractmethod
     def describe(self, arguments: A) -> str:
         """What the tool was given, in a few words, for the card in the chat."""
 
     @abstractmethod
-    async def run(self, arguments: A, context: ToolContext) -> dict[str, object] | Card:
+    async def run(
+        self, arguments: A, context: ToolContext
+    ) -> dict[str, object] | Card | Places:
         """Does the work. Raises ToolError if it cannot."""

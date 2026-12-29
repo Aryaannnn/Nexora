@@ -17,11 +17,12 @@ export function addressesIn(history: StoredMessage[]): Set<string> {
 
 /** Gives a new card what only Node.js decides. */
 export function toToolUse(
-  { id, name, input, status, email, plan }: AiTool,
+  { id, name, input, status, email, plan, search }: AiTool,
   known: { addresses: ReadonlySet<string>; wasPlanAdded: boolean },
 ): ToolUse {
   return {
     ...{ id, name, input, status },
+    ...(search && { search }),
     ...(email && {
       email: {
         ...email,

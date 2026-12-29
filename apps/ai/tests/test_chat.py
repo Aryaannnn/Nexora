@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import socket
 import threading
@@ -16,13 +15,24 @@ from fastapi.testclient import TestClient
 
 from app.core.instructions import INSTRUCTIONS
 from app.core.ollama import OllamaClient
-from tests.helpers import PASS, SECRET, ChatAnswer, build_app, fake_ollama, piece, says
+from tests.helpers import (
+    NOBODYS_FILES,
+    PASS,
+    SECRET,
+    ChatAnswer,
+    build_app,
+    check_event,
+    fake_ollama,
+    piece,
+    says,
+)
 
 OUR_API = {"authorization": f"Bearer {SECRET}"}
 QUESTION = {
     "messages": [{"role": "user", "content": "What is your name?"}],
     "timeZone": "Europe/Paris",
     "taskPass": PASS,
+    "documents": NOBODYS_FILES,
 }
 
 
@@ -37,7 +47,7 @@ def ask(
 
 def events(response: httpx.Response) -> list[dict[str, Any]]:
     assert response.status_code == 200
-    return [json.loads(line) for line in response.text.splitlines()]
+    return [check_event(line) for line in response.text.splitlines()]
 
 
 def test_pieces_arrive_in_order_with_the_settings_we_chose() -> None:
@@ -53,6 +63,7 @@ def test_pieces_arrive_in_order_with_the_settings_we_chose() -> None:
         {"type": "text", "text": " Nexora."},
         {"type": "done", "isCutOff": False},
     ]
+    assert len(received[0].pop("tools")) == 1  # The search in documents.
     assert received == [
         {
             "model": "test-model:4b",

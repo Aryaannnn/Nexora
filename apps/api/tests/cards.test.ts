@@ -33,7 +33,7 @@ import {
   timeZone,
   tokenIsUserId,
 } from './chat-helpers.js';
-import { buildApp } from './helpers.js';
+import { buildApp, noLibrary } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
 
 const isToolUse = new Ajv2020({
@@ -71,7 +71,7 @@ function restart() {
   const taskTools = createTaskTools(tasks, createTaskPasses('x'.repeat(40)));
   app = buildApp({
     auth: tokenIsUserId,
-    chat: createChatService(conversations, messages, askAi, taskTools, plans),
+    chat: createChatService(conversations, messages, askAi, taskTools, plans, noLibrary),
     cards: createCardsService(conversations, messages, tasks, plans),
     tasks: createTasksService(tasks, plans),
     taskTools,

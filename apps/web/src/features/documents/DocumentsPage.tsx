@@ -25,7 +25,7 @@ export function DocumentsPage() {
         My documents
       </h1>
       <p className="mt-1.5 text-soft">
-        Add files, and search in them by meaning and by words. Chats cannot use them yet.
+        Add files, search in them, and ask Nexora about them in a chat.
       </p>
 
       {documents && documents.length > 0 && <DocumentSearch progress={progress} />}

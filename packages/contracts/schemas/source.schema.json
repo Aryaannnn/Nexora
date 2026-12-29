@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Source",
+  "description": "A place in a file that an answer uses. Code makes it, never the model.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["number", "documentId", "page", "name", "kind", "quote", "isDeleted"],
+  "properties": {
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number in the answer: 1 for [1]."
+    },
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The page of the PDF, or the part of a text file."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["pdf", "txt", "md"],
+      "description": "A PDF has pages. The others have parts."
+    },
+    "quote": {
+      "type": ["string", "null"],
+      "description": "Data from the file, never HTML. Null after the file was deleted."
+    },
+    "isDeleted": {
+      "type": "boolean"
+    }
+  }
+}

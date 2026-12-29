@@ -22,6 +22,7 @@ import {
   createDocumentsRepository,
   type Job,
 } from '../src/modules/documents/documents.repository.js';
+import { createMessagesRepository } from '../src/modules/chat/messages.repository.js';
 import { createDocumentsService } from '../src/modules/documents/documents.service.js';
 import { cleanName, MAX_FILE_BYTES } from '../src/modules/documents/file-content.js';
 import { createFileStore } from '../src/modules/documents/file-store.js';
@@ -64,9 +65,12 @@ afterAll(() => database?.close());
 /** Builds everything again, as after a restart. The worker starts only when asked. */
 async function build({ retryMs = 5 } = {}) {
   const records = createDocumentsRepository(database.db);
+  const { removeQuotes } = createMessagesRepository(database.db);
   const files = createFileStore(folder);
   await files.prepare();
-  worker = createDocumentWorker(records, files, reader, silentLogger, { retryMs });
+  worker = createDocumentWorker(records, files, reader, removeQuotes, silentLogger, {
+    retryMs,
+  });
   app = buildApp({
     auth: tokenIsUserId,
     documents: createDocumentsService(records, files, reader, worker, silentLogger),
@@ -386,6 +390,27 @@ describe('deleting', () => {
     expect(await stored()).toEqual([]);
     expect(await database.db.collection('documents').countDocuments()).toBe(0);
     await as(ada, 'delete', `/${id}`).expect(404);
+  });
+
+  it('removes the quotes from saved answers', async () => {
+    const messages = createMessagesRepository(database.db);
+    const { id } = await add();
+    const chat = randomUUID();
+    await messages.add(ada, chat, {
+      ...{ id: randomUUID(), role: 'assistant', content: 'It is 54 [1].' },
+      ...{ isCutOff: false, isStopped: false, tools: [], createdAt: new Date() },
+      sources: [
+        {
+          ...{ number: 1, documentId: id, page: 3, name: 'a.pdf', kind: 'pdf' },
+          ...{ quote: 'It costs 54 euros.', isDeleted: false },
+        },
+      ],
+    });
+    await as(eve, 'delete', `/${id}`).expect(404);
+    expect((await messages.list(ada, chat))[0]?.sources[0]?.isDeleted).toBe(false);
+    await as(ada, 'delete', `/${id}`).expect(204);
+    const [answer] = await messages.list(ada, chat);
+    expect(answer?.sources).toMatchObject([{ quote: null, isDeleted: true }]);
   });
 
   it('leaves nothing behind when the file is being read', async () => {

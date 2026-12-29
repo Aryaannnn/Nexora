@@ -3,15 +3,14 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 
 from pydantic import ValidationError
 
-from app.tools.base import Arguments, Card, Tool, ToolContext, ToolError
+from app.tools.base import Arguments, Card, Places, Tool, ToolContext, ToolError
 
 logger = logging.getLogger("app.tools")
 
-TOOL_SECONDS = 10
 RESULT_LETTERS = 2000
 
 
@@ -36,6 +35,7 @@ class ToolResult:
     text: str
     has_failed: bool = False
     card: Card | None = None
+    places: Places | None = None  # The agent turns them into text, with numbers.
 
 
 class Toolbox:
@@ -43,6 +43,9 @@ class Toolbox:
 
     def __init__(self, tools: Sequence[Tool[Any]]) -> None:
         self._tools: dict[str, Tool[Any]] = {tool.name: tool for tool in tools}
+
+    def with_tool(self, tool: Tool[Any]) -> Self:
+        return type(self)([*self._tools.values(), tool])
 
     def descriptions(self) -> list[dict[str, object]]:
         """What the model is told about the tools, in Ollama's format."""
@@ -76,10 +79,12 @@ class Toolbox:
     async def run(self, call: CheckedCall, context: ToolContext) -> ToolResult:
         """Always gives a result: the model should explain a failure, not disappear."""
         try:
-            async with asyncio.timeout(TOOL_SECONDS):
+            async with asyncio.timeout(call.tool.max_seconds):
                 result = await call.tool.run(call.arguments, context)
             if isinstance(result, Card):
                 return ToolResult(result.result, card=result)
+            if isinstance(result, Places):
+                return ToolResult("", places=result)
             text = json.dumps(result, ensure_ascii=False)
             return ToolResult(text[:RESULT_LETTERS])
         except ToolError as error:

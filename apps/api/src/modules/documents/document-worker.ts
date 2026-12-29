@@ -27,7 +27,7 @@ export interface DocumentWorker {
   start: () => void;
   /** Tells it that there is something to do. */
   wake: () => void;
-  /** Removes the text, the file and the record, in this order. */
+  /** Removes the quotes, the text, the file and the record, in this order. */
   clean: (job: Job) => Promise<void>;
   /** Ends the reading for now. The file goes on after the next start. */
   stop: () => Promise<void>;
@@ -43,6 +43,8 @@ export function createDocumentWorker(
   records: DocumentsRepository,
   files: FileStore,
   reader: DocumentReader,
+  /** Saved answers may quote the file. */
+  removeQuotes: (userId: string, documentId: string) => Promise<void>,
   logger: Logger,
   { retryMs = 5000, idleMs = 30_000 } = {},
 ): DocumentWorker {
@@ -85,6 +87,7 @@ export function createDocumentWorker(
   }
 
   async function clean(job: Job): Promise<void> {
+    await removeQuotes(job.userId, job.id);
     await reader.deleteText(job.userId, job.id);
     if (current?.id === job.id) {
       // The reading may have saved something just before it stopped.

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Orb } from '../../components/Orb';
 import { Particles } from '../../components/Particles';
 import { messageFor } from '../../shared/http';
+import { DocumentPicker, useDocumentChoice } from '../chat/DocumentPicker';
 import { MessageBox } from '../chat/MessageBox';
 import { newMessage } from '../chat/new-message';
 import { useConversations, useCreateChat, useSendMessage } from '../chat/use-chat';
@@ -32,6 +33,7 @@ export function HomePage() {
   const create = useCreateChat();
   const send = useSendMessage();
   const [text, setText] = useState('');
+  const { choice, setChoice } = useDocumentChoice();
   const [isWriting, setIsWriting] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
@@ -44,7 +46,7 @@ export function HomePage() {
   // The chat is created together with its first message, so no empty chats pile up.
   async function start(content: string) {
     const { id } = await create.mutateAsync();
-    send.mutate({ action: 'send', chatId: id, message: newMessage(content) });
+    send.mutate({ action: 'send', chatId: id, message: newMessage(content, choice) });
     await navigate(`/chats/${id}`);
   }
 
@@ -91,6 +93,7 @@ export function HomePage() {
               isBusy={create.isPending}
               onSend={start}
             />
+            <DocumentPicker choice={choice} onChoose={setChoice} />
           </div>
 
           <ul className="mt-4 grid w-full max-w-3xl grid-cols-2 gap-2.5 lg:grid-cols-4">

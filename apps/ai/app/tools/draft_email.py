@@ -36,8 +36,9 @@ class DraftEmailArguments(Arguments):
 class DraftEmail(Tool[DraftEmailArguments]):
     name = "draft_email"
     description = (
-        "Shows an email draft that the user can edit, copy or open in their own mail "
-        "app. Use it when they want an email written, or a draft changed. Sends nothing."
+        "The only way to give the user an email. Always use it when they want an email "
+        "drafted, written or changed, also without an address. It shows a draft that "
+        "they can edit, copy or open in their own mail app. Sends nothing."
     )
     arguments = DraftEmailArguments
 

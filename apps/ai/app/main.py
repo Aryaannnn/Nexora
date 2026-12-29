@@ -25,6 +25,7 @@ from app.documents.search import DocumentSearch
 from app.documents.texts import DocumentTexts, MongoTexts
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
+from app.tools.documents import SearchDocuments
 from app.tools.draft_email import DraftEmail
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
@@ -48,6 +49,7 @@ def create_app(
     embedder = Embedder(ollama, embedding_model)
     preparer = Preparer(pieces, texts, embedder, activity)
     search = DocumentSearch(pieces, embedder)
+    toolbox = toolbox.with_tool(SearchDocuments(search, pieces, embedding_model))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

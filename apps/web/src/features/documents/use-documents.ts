@@ -91,6 +91,8 @@ export function useDeleteDocument() {
     mutationFn: (id: string) => apiSend<void>('DELETE', `/documents/${id}`),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: [...key, 'search'] });
+      // Saved answers lose their quotes from this file.
+      void client.invalidateQueries({ queryKey: ['chat'] });
       return client.invalidateQueries({ queryKey: [...key, 'list'] });
     },
   });

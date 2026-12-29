@@ -52,7 +52,10 @@ class DocumentSearch:
         # Going through many embeddings needs memory, so one search at a time does it.
         self._turn = asyncio.Lock()
 
-    async def find(self, user_id: str, question: str) -> Found:
+    async def find(
+        self, user_id: str, question: str, document_id: str | None = None
+    ) -> Found:
+        """Searches one file, or all files of this person if none is given."""
         vector: Vectors | None = None
         problem: SearchProblem | None = None
         try:
@@ -64,9 +67,11 @@ class DocumentSearch:
 
         async with self._turn:
             by_meaning = (
-                await self.by_meaning(user_id, vector) if vector is not None else {}
+                await self.by_meaning(user_id, vector, document_id)
+                if vector is not None
+                else {}
             )
-            by_words = await self.by_words(user_id, question)
+            by_words = await self.by_words(user_id, question, document_id)
         ranking = combine(list(by_meaning), by_words)
         pieces = await self._store.load(user_id, ranking)
 
@@ -87,13 +92,15 @@ class DocumentSearch:
                 break
         return Found(good, problem)
 
-    async def by_meaning(self, user_id: str, question: Vectors) -> dict[str, float]:
+    async def by_meaning(
+        self, user_id: str, question: Vectors, document_id: str | None = None
+    ) -> dict[str, float]:
         """The pieces that are closest in meaning, the best first, with their similarity.
 
         Goes through all embeddings of this person, and always keeps only the best ones.
         """
         best: list[tuple[float, str]] = []
-        async with aclosing(self._store.embeddings(user_id)) as groups:
+        async with aclosing(self._store.embeddings(user_id, document_id)) as groups:
             async for ids, vectors in groups:
                 # All have the length 1, so this product is the cosine of the angle
                 # between the question and each piece: 1 means the same direction.
@@ -103,7 +110,9 @@ class DocumentSearch:
                 best = sorted(best, reverse=True)[:CANDIDATES]
         return {piece_id: similarity for similarity, piece_id in best}
 
-    async def by_words(self, user_id: str, question: str) -> list[str]:
+    async def by_words(
+        self, user_id: str, question: str, document_id: str | None = None
+    ) -> list[str]:
         """The pieces with the words of the question, the best first.
 
         MongoDB also finds pieces with only one of many words. Those are mostly chance,
@@ -113,7 +122,7 @@ class DocumentSearch:
         words = " ".join(_WORD.findall(question))
         if not words:
             return []
-        found = await self._store.with_words(user_id, words, CANDIDATES)
+        found = await self._store.with_words(user_id, words, CANDIDATES, document_id)
         pieces = await self._store.load(user_id, found)
         return [
             piece_id
@@ -145,13 +154,17 @@ def has_the_words(question: str, text: str, is_strict: bool) -> bool:
     wanted = important_words(question)
     if not wanted:
         return False
-    found = len(wanted & _stems(_WORD.findall(text.lower())))
+    found = len(wanted & all_words(text))
     return found == len(wanted) if is_strict else found * 2 >= len(wanted)
 
 
 def important_words(question: str) -> set[str]:
     words = [word for word in _WORD.findall(question.lower()) if word not in _SMALL_WORDS]
     return _stems(words)
+
+
+def all_words(text: str) -> set[str]:
+    return _stems(_WORD.findall(text.lower()))
 
 
 def _stems(words: Iterable[str]) -> set[str]:

@@ -60,6 +60,7 @@ function createServer() {
     // Like the real API: any token of ours works until it expires or the session ends.
     const isValid = state.accepted !== null && /^Bearer token-\d+$/.test(token ?? '');
     if (!isValid) return refuse();
+    if (input.endsWith('/documents')) return Response.json([]);
     return Response.json(input.endsWith('/conversations') ? [chat] : state.owner);
   });
   return { state, fetch, sessionNow };

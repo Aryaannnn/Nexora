@@ -13,6 +13,7 @@ from app.tools.current_time import CurrentTime
 from app.tools.toolbox import Toolbox
 from app.tools.weather import Weather
 from tests.helpers import (
+    NOBODYS_FILES,
     PARIS,
     PASS,
     SECRET,
@@ -31,6 +32,7 @@ QUESTION = {
     "messages": [{"role": "user", "content": "My private question"}],
     "timeZone": "Asia/Kolkata",
     "taskPass": PASS,
+    "documents": NOBODYS_FILES,
 }
 GOOD_SUM = ("calculate", {"expression": "18 * 24"})
 BAD_SUM = ("calculate", {"expression": "eighteen times two"})
@@ -75,7 +77,7 @@ def test_runs_the_tool_and_gives_the_result_back() -> None:
     ]
     first, second = script.requests
     names = [tool["function"]["name"] for tool in first["tools"]]
-    assert names == ["calculate", "current_time", "weather"]
+    assert names == ["calculate", "current_time", "weather", "search_documents"]
     asked, result = second["messages"][-2:]
     assert asked["tool_calls"][0]["function"]["arguments"] == {"expression": "18 * 24"}
     assert result["role"] == "tool"

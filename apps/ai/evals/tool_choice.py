@@ -1,11 +1,11 @@
-"""Asks the real model twenty questions and counts how often it chose the right tool.
+"""Asks the real model 23 questions and counts how often it chose the right tool.
 
 The tests use a fake model, so they show that our code works. This shows how well the
-real model does. It needs Ollama and the internet, and takes about twenty minutes. The
+real model does. It needs Ollama and the internet, and takes about 25 minutes. The
 tasks are made up and live only in this script, so your own tasks are never touched. To
-ask only the task questions, add the word "tasks" at the end, and "cards" for the
-questions about email drafts and study plans. From the main folder of the
-project, while the containers are running:
+ask only the task questions, add the word "tasks" at the end, "cards" for the
+questions about email drafts and study plans, and "files" for those about documents. From
+the main folder of the project, while the containers are running:
 
     docker compose run --rm --no-deps -v ./apps/ai/evals:/srv/evals:ro ai \\
         python -m evals.tool_choice
@@ -22,12 +22,13 @@ from zoneinfo import ZoneInfo
 import httpx2 as httpx
 
 from app.clients.tasks_api import TasksApi
-from app.contracts import ChatEmail, ChatPlan, ChatTool, ChatTurn
+from app.contracts import ChatEmail, ChatPlan, ChatSearch, ChatTool, ChatTurn
 from app.core.agent import answer_with_tools
 from app.core.ollama import OllamaClient
-from app.tools.base import ToolContext
+from app.tools.base import Places, ToolContext
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
+from app.tools.documents import SearchDocuments, SearchDocumentsArguments
 from app.tools.draft_email import DraftEmail
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
@@ -71,6 +72,12 @@ CARD_QUESTIONS: list[tuple[str, set[str]]] = [
         {"make_study_plan"},
     ),
     ("What makes an email polite? Two short tips, please.", set()),
+]
+# Whether the answers are right is measured by document_answers.py.
+FILE_QUESTIONS: list[tuple[str, set[str]]] = [
+    ("What does my rental contract say about pets?", {"search_documents"}),
+    ("look in my files, when does the course start", {"search_documents"}),
+    ("What is a rental contract? One sentence, please.", set()),
 ]
 # A sum on top of the date is good work, not a mistake. So is looking before changing.
 ALSO_FINE = {
@@ -157,6 +164,25 @@ def cards_are_right(question: str, cards: list[ChatEmail | ChatPlan]) -> bool:
     return not cards
 
 
+class EmptyShelf(SearchDocuments):
+    """Finds nothing. Only the choice of the tool counts here."""
+
+    def __init__(self) -> None:
+        pass
+
+    async def run(
+        self, arguments: SearchDocumentsArguments, context: ToolContext
+    ) -> Places:
+        search = {
+            "places": 0,
+            "files": 1,
+            "problem": None,
+            "model": "embeddinggemma",
+            "unfinished": None,
+        }
+        return Places(pieces=[], titles={}, search=ChatSearch.model_validate(search))
+
+
 class WatchedToolbox(Toolbox):
     """Remembers everything the model asks for, also calls that are refused."""
 
@@ -167,7 +193,7 @@ class WatchedToolbox(Toolbox):
             [
                 *(Calculate(), CurrentTime(), Weather(http)),
                 *(ListTasks(api), AddTask(api), CompleteTask(api)),
-                *(DraftEmail(), MakeStudyPlan()),
+                *(DraftEmail(), MakeStudyPlan(), EmptyShelf()),
             ]
         )
         self.asked: list[tuple[str, object]] = []
@@ -180,11 +206,13 @@ class WatchedToolbox(Toolbox):
 async def main() -> None:
     model = os.environ.get("OLLAMA_CHAT_MODEL", "qwen3.5:4b")
     address = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-    questions = QUESTIONS + TASK_QUESTIONS + CARD_QUESTIONS
+    questions = QUESTIONS + TASK_QUESTIONS + CARD_QUESTIONS + FILE_QUESTIONS
     if "tasks" in sys.argv:
         questions = TASK_QUESTIONS
     if "cards" in sys.argv:
         questions = CARD_QUESTIONS
+    if "files" in sys.argv:
+        questions = FILE_QUESTIONS
     right = 0
     async with (
         httpx.AsyncClient(base_url=address, timeout=5) as ollama_http,

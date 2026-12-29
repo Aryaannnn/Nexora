@@ -1,6 +1,21 @@
 /* Generated from schemas/tool-use.schema.json. Do not edit by hand. */
 
 /**
+ * Files that could not be searched completely yet.
+ */
+export type UnfinishedFiles = {
+  files: number;
+  /**
+   * Pieces that are ready.
+   */
+  done: number;
+  /**
+   * All pieces, or null while a file is still being read.
+   */
+  total: number | null;
+} | null;
+
+/**
  * A tool that Nexora used while answering. The chat shows it as a small card.
  */
 export interface ToolUse {
@@ -20,6 +35,7 @@ export interface ToolUse {
     | "complete_task"
     | "draft_email"
     | "make_study_plan"
+    | "search_documents"
     | "unfinished";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
@@ -29,6 +45,7 @@ export interface ToolUse {
   change?: TaskChange;
   email?: EmailDraft;
   plan?: StudyPlan;
+  search?: ToolSearch;
 }
 /**
  * What Node.js really did with a task. Missing if nothing was changed.
@@ -93,4 +110,26 @@ export interface PlanStep {
    * A day such as "2026-12-31".
    */
   due: string;
+}
+/**
+ * How a search in the documents went.
+ */
+export interface ToolSearch {
+  /**
+   * How many places in the files Nexora got to read.
+   */
+  places: number;
+  /**
+   * How many files the person has.
+   */
+  files: number;
+  /**
+   * Why searching by meaning did not work. Word search still did.
+   */
+  problem: "model-missing" | "ollama-down" | null;
+  /**
+   * The embedding model, for the command that downloads it.
+   */
+  model: string;
+  unfinished: UnfinishedFiles;
 }

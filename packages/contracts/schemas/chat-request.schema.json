@@ -4,7 +4,7 @@
   "description": "What Node.js sends to the AI service: a chat, oldest message first.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["messages", "timeZone", "taskPass"],
+  "required": ["messages", "timeZone", "taskPass", "documents"],
   "properties": {
     "messages": {
       "type": "array",
@@ -36,6 +36,56 @@
       "type": "string",
       "minLength": 1,
       "description": "A signed pass for the tasks of this person, for this answer only. The model must never see it."
+    },
+    "documents": {
+      "title": "ChatDocuments",
+      "description": "What Nexora may read for this answer. Node.js decides it. The model never sees it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "documentId", "mustSearch", "files", "unfinished"],
+      "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{24}$"
+        },
+        "documentId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "The only file to search, or null for all of them."
+        },
+        "mustSearch": {
+          "type": "boolean",
+          "description": "True if the person chose their files. Then the search does not depend on the model."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many files the person has."
+        },
+        "unfinished": {
+          "title": "UnfinishedFiles",
+          "description": "Files that are still being read or prepared.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["files", "done", "total"],
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Pieces that are ready."
+            },
+            "total": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "description": "All pieces, or null while a file is still being read."
+            }
+          }
+        }
+      }
     }
   }
 }

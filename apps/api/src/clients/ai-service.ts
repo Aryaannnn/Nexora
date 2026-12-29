@@ -23,6 +23,13 @@ const reportSchema = z.object({
   ),
 }) satisfies z.ZodType<HealthReport>;
 
+const unfinished = z
+  .object({
+    files: z.number().int().min(1),
+    done: z.number().int().min(0),
+    total: z.number().int().min(0).nullable(),
+  })
+  .nullable();
 const step = z.object({ title: z.string().min(1).max(120), due: z.iso.date() });
 const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string().min(1) }),
@@ -38,6 +45,7 @@ const eventSchema = z.discriminatedUnion('type', [
       'complete_task',
       'draft_email',
       'make_study_plan',
+      'search_documents',
       'unfinished',
     ]),
     input: z.string().max(200),
@@ -52,6 +60,22 @@ const eventSchema = z.discriminatedUnion('type', [
     plan: z
       .object({ goal: z.string().min(1).max(120), steps: z.tuple([step], step) })
       .exactOptional(),
+    search: z
+      .object({
+        places: z.number().int().min(0),
+        files: z.number().int().min(0),
+        problem: z.enum(['model-missing', 'ollama-down']).nullable(),
+        model: z.string().min(1),
+        unfinished,
+      })
+      .exactOptional(),
+  }),
+  z.object({
+    type: z.literal('source'),
+    number: z.number().int().min(1),
+    documentId: z.uuid(),
+    page: z.number().int().min(1),
+    quote: z.string().min(1).max(300),
   }),
   z.object({ type: z.literal('done'), isCutOff: z.boolean() }),
   z.object({
@@ -80,8 +104,9 @@ export function createAiService(
   };
 
   const askAi: AskAi = async (messages, options) => {
-    const { requestId, timeZone, taskPass, stopped, onText, onTool } = options;
-    const body: ChatRequest = { messages, timeZone, taskPass };
+    const { requestId, timeZone, taskPass, documents, stopped } = options;
+    const { onText, onTool, onSource } = options;
+    const body: ChatRequest = { messages, timeZone, taskPass, documents };
     try {
       const response = await fetch(new URL('/internal/chat', baseUrl), {
         method: 'POST',
@@ -103,12 +128,16 @@ export function createAiService(
         if (event.type === 'done') return { isCutOff: event.isCutOff };
         if (event.type === 'failed') throw problemFor(STATUS_FOR_REASON[event.reason]);
         if (event.type === 'tool') {
-          const { id, name, input, status, email, plan } = event;
+          const { id, name, input, status, email, plan, search } = event;
           onTool({
             ...{ id, name, input, status },
             ...(email && { email }),
             ...(plan && { plan }),
+            ...(search && { search }),
           });
+        } else if (event.type === 'source') {
+          const { number, documentId, page, quote } = event;
+          onSource({ number, documentId, page, quote });
         } else onText(event.text);
       }
       throw new Error('the AI service stopped halfway');

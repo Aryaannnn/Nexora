@@ -1,9 +1,23 @@
 /* Generated from schemas/chat-event.schema.json. Do not edit by hand. */
 
 /**
- * What the AI service sends to Node.js, one per line. Any number of "text" and "tool", and at the end one "done" or "failed".
+ * What the AI service sends to Node.js, one per line. Any number of "text", "tool" and "source", and at the end one "done" or "failed".
  */
-export type ChatEvent = ChatText | ChatTool | ChatDone | ChatFailed;
+export type ChatEvent = ChatText | ChatTool | ChatSource | ChatDone | ChatFailed;
+/**
+ * Files that could not be searched completely yet.
+ */
+export type UnfinishedFiles = {
+  files: number;
+  /**
+   * Pieces that are ready.
+   */
+  done: number;
+  /**
+   * All pieces, or null while a file is still being read.
+   */
+  total: number | null;
+} | null;
 
 /**
  * The next piece of the answer.
@@ -30,6 +44,7 @@ export interface ChatTool {
     | "complete_task"
     | "draft_email"
     | "make_study_plan"
+    | "search_documents"
     | "unfinished";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
@@ -38,6 +53,7 @@ export interface ChatTool {
   status: "running" | "done" | "failed";
   email?: ChatEmail;
   plan?: ChatPlan;
+  search?: ChatSearch;
 }
 /**
  * A finished email draft.
@@ -67,6 +83,47 @@ export interface ChatStep {
    * A day such as "2026-12-31".
    */
   due: string;
+}
+/**
+ * How a search in the documents went.
+ */
+export interface ChatSearch {
+  /**
+   * How many places in the files Nexora got to read.
+   */
+  places: number;
+  /**
+   * How many files the person has.
+   */
+  files: number;
+  /**
+   * Why searching by meaning did not work. Word search still did.
+   */
+  problem: "model-missing" | "ollama-down" | null;
+  /**
+   * The embedding model, for the command that downloads it.
+   */
+  model: string;
+  unfinished: UnfinishedFiles;
+}
+/**
+ * A place that the answer uses. It comes before the text with its number. The same number again brings a better quote.
+ */
+export interface ChatSource {
+  type: "source";
+  /**
+   * The number in the answer: 1 for [1].
+   */
+  number: number;
+  documentId: string;
+  /**
+   * The page of the PDF, or the part of a text file.
+   */
+  page: number;
+  /**
+   * Copied from the file by code. The model does not write it.
+   */
+  quote: string;
 }
 /**
  * The model has finished.

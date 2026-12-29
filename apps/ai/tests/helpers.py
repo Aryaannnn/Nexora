@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx2 as httpx
 from fastapi import FastAPI
+from jsonschema import Draft202012Validator
 from pymongo import AsyncMongoClient
 
 from app.clients.tasks_api import TasksApi
@@ -20,6 +21,12 @@ from app.tools.toolbox import Toolbox
 
 SECRET = "only-for-tests-" * 3  # noqa: S105 - not a real secret
 PASS = "a-signed-pass-for-tests"  # noqa: S105 - not a real pass
+
+
+NOBODYS_FILES = {
+    **{"userId": "a" * 24, "documentId": None, "mustSearch": False},
+    **{"files": 0, "unfinished": None},
+}
 
 
 class FakeTexts:
@@ -57,6 +64,17 @@ class NoPieces(MongoPieces):
 
 
 ChatAnswer = Callable[[dict[str, Any]], httpx.Response]
+
+
+SCHEMAS = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "schemas"
+
+
+def check_event(written: str) -> dict[str, Any]:
+    """Node.js refuses an event that does not follow the shared contract, so we do too."""
+    schema = json.loads((SCHEMAS / "chat-event.schema.json").read_text("utf-8"))
+    event: dict[str, Any] = json.loads(written)
+    Draft202012Validator(schema).validate(event)
+    return event
 
 
 def piece(text: str, **more: object) -> bytes:

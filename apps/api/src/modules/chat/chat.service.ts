@@ -1,10 +1,12 @@
 import type {
   AnswerEvent,
+  ChatDocuments,
   ChatTurn,
   Conversation,
   EditMessage,
   Message,
   SendMessage,
+  Source,
   ToolUse,
 } from '@assistant/contracts';
 import { AppError } from '../../shared/app-error.js';
@@ -23,6 +25,7 @@ import type {
 } from './conversations.repository.js';
 import type { MessagesRepository, StoredMessage } from './messages.repository.js';
 import { createRunningAnswers, SHUTTING_DOWN } from './running-answers.js';
+import { keepRealNumbers, type AiSource, type Library, type Shelf } from './sources.js';
 
 export interface AskOptions {
   /** Links the logs of both services. */
@@ -31,12 +34,16 @@ export interface AskOptions {
   timeZone: string;
   /** Opens the person's tasks for this answer only. Never show it to the model. */
   taskPass: string;
+  /** Which files may be read. The model never sees it. */
+  documents: ChatDocuments;
   /** Fires when nobody wants the answer any more. */
   stopped: AbortSignal;
   /** Receives each piece of the answer, in order. */
   onText: (text: string) => void;
   /** Hears when a tool starts, and again with the same ID when it has ended. */
   onTool: (tool: AiTool) => void;
+  /** Receives each place in a file that the answer uses, before its number. */
+  onSource: (source: AiSource) => void;
 }
 
 /** Asks the AI for the next message. Fails if it cannot finish, or is stopped. */
@@ -53,7 +60,7 @@ export interface Listener {
   emit: (event: AnswerEvent) => void;
 }
 
-type Question = Pick<SendMessage, 'id' | 'content'>;
+type Question = Pick<SendMessage, 'id' | 'content' | 'documents'>;
 
 export interface ChatService {
   create: (userId: string) => Promise<Conversation>;
@@ -97,7 +104,10 @@ interface Turn extends Listener {
   stopped: AbortSignal;
 }
 
-type AnswerText = Pick<StoredMessage, 'content' | 'isCutOff' | 'isStopped' | 'tools'>;
+type AnswerText = Pick<
+  StoredMessage,
+  'content' | 'isCutOff' | 'isStopped' | 'tools' | 'sources'
+>;
 
 /** `problem` is set if there is no usable text. The tools can matter all the same. */
 type Written = AnswerText & { problem?: unknown };
@@ -111,6 +121,7 @@ export function createChatService(
   askAi: AskAi,
   taskTools: Pick<TaskTools, 'open'>,
   plans: Plans,
+  library: Library,
 ): ChatService {
   const running = createRunningAnswers();
 
@@ -124,7 +135,7 @@ export function createChatService(
   async function saveQuestion(
     userId: string,
     conversationId: string,
-    { id, content }: Question,
+    { id, content, documents }: Question,
   ): Promise<StoredMessage[]> {
     const history = await messages.list(userId, conversationId);
     if (history.at(-1)?.id === id) return history; // Saved by an earlier try.
@@ -136,6 +147,8 @@ export function createChatService(
       isCutOff: false,
       isStopped: false,
       tools: [],
+      sources: [],
+      ...(documents !== undefined && { documents }),
       createdAt: timeAfter(history.at(-1)),
     };
     const isNew = await messages.add(userId, conversationId, question);
@@ -155,6 +168,7 @@ export function createChatService(
   async function write(
     userId: string,
     history: StoredMessage[],
+    shelf: Shelf,
     { answerId, requestId, timeZone, stopped, emit }: Turn,
   ): Promise<Written> {
     const question = history.at(-1);
@@ -165,6 +179,7 @@ export function createChatService(
     };
     const access = await taskTools.open(userId, answerId, question);
     const tools = new Map<number, ToolUse>();
+    const places = new Map<number, Source>();
     let content = '';
     let isCutOff = false;
     let problem: unknown;
@@ -174,7 +189,14 @@ export function createChatService(
         content += text;
         emit({ type: 'text', text });
       };
+      const onSource = (fromAi: AiSource) => {
+        const source = shelf.toSource(fromAi);
+        if (!source) return;
+        places.set(source.number, source);
+        emit({ type: 'source', source });
+      };
       const onTool = (fromAi: AiTool) => {
+        if (fromAi.search && fromAi.search.places > 0) access.lock();
         const tool = toToolUse(fromAi, known);
         const change = access.changes.get(tool.id);
         const complete: ToolUse = change ? { ...tool, status: 'done', change } : tool;
@@ -182,8 +204,11 @@ export function createChatService(
         emit({ type: 'tool', tool: complete });
       };
       const taskPass = access.pass;
-      const options = { requestId, timeZone, taskPass, stopped, onText, onTool };
-      ({ isCutOff } = await askAi(toTurns(history), options));
+      const documents = shelf.allowed;
+      ({ isCutOff } = await askAi(toTurns(history), {
+        ...{ requestId, timeZone, taskPass, documents, stopped },
+        ...{ onText, onTool, onSource },
+      }));
     } catch (error) {
       problem = error;
     } finally {
@@ -193,6 +218,14 @@ export function createChatService(
     const isStopped = problem !== undefined && stopped.aborted;
     // After a real failure the unfinished text is lost.
     content = problem === undefined || isStopped ? content.trimEnd() : '';
+    const hasCard = [...tools.values()].some(isCard);
+    const wasSearched = [...tools.values()].some(({ search }) => search !== undefined);
+    if (wasSearched) content = keepRealNumbers(content, [...places.values()]);
+    // After Stop, a source can be there although its number never came. A plan or draft
+    // has no numbers at all, so there every place that was read counts.
+    const sources = [...places.values()]
+      .filter(({ number }) => hasCard || content.includes(`[${number}]`))
+      .sort((a, b) => a.number - b.number);
     // A finished draft or plan is an answer, even if the sentence after it is missing.
     const isAnswer =
       content !== '' ||
@@ -208,8 +241,28 @@ export function createChatService(
       isCutOff,
       isStopped,
       tools: finalTools(tools, access.changes),
+      sources,
       problem,
     };
+  }
+
+  /**
+   * A file can be deleted while an answer about it is being written. Then its quotes were
+   * removed before this answer was there, so it has to happen again.
+   */
+  async function forgetDeleted(
+    userId: string,
+    answer: StoredMessage,
+  ): Promise<StoredMessage> {
+    const ids = [...new Set(answer.sources.map(({ documentId }) => documentId))];
+    const missing = await library.missing(userId, ids);
+    for (const id of missing) await messages.removeQuotes(userId, id);
+    const sources = answer.sources.map((source) =>
+      missing.includes(source.documentId)
+        ? { ...source, quote: null, isDeleted: true }
+        : source,
+    );
+    return { ...answer, sources };
   }
 
   /** Answers the question at the end of the chat, and saves the answer. */
@@ -217,11 +270,12 @@ export function createChatService(
     userId: string,
     conversationId: string,
     history: StoredMessage[],
+    shelf: Shelf,
     turn: Turn,
   ): Promise<StoredMessage> {
     const question = history.at(-1);
     if (!question) throw new Error('there is no question to answer');
-    const { problem, ...text } = await write(userId, history, turn);
+    const { problem, ...text } = await write(userId, history, shelf, turn);
     const finished: StoredMessage = {
       id: turn.answerId,
       role: 'assistant',
@@ -232,8 +286,9 @@ export function createChatService(
     if (await messages.add(userId, conversationId, { ...finished, answerTo })) {
       // Someone who pressed Stop knows why there is no text. After a failure, the
       // person must hear about it, although the card of the changed task is saved.
+      const saved = await forgetDeleted(userId, finished);
       if (problem !== undefined && !text.isStopped) throw problem;
-      return finished;
+      return saved;
     }
     // Another try can have been faster if this one took longer than the limit.
     return (await messages.findAnswer(userId, conversationId, answerTo)) ?? finished;
@@ -311,7 +366,13 @@ export function createChatService(
         // The answer may exist already, if only the connection to the browser broke.
         const existing = await messages.findAnswer(userId, id, message.id);
         if (existing) return existing;
-        return answer(userId, id, await saveQuestion(userId, id, message), turn);
+        // Another try searches where the first one did. If the chosen file is gone, the
+        // person hears it before anything is saved.
+        const earlier = await messages.find(userId, id, message.id);
+        const choice = earlier ? earlier.documents : message.documents;
+        const shelf = await library.open(userId, choice);
+        const history = await saveQuestion(userId, id, message);
+        return answer(userId, id, history, shelf, turn);
       }),
 
     regenerate: (userId, id, answerId, listener) =>
@@ -326,7 +387,8 @@ export function createChatService(
             'Only the last answer can be written again. Reload the page to see it.',
           );
         }
-        const { problem: failure, ...text } = await write(userId, history, turn);
+        const shelf = await library.open(userId, history.at(-1)?.documents);
+        const { problem: failure, ...text } = await write(userId, history, shelf, turn);
         // A draft that got too long must not push out a good one.
         const isUnfinished = text.tools.some(({ name }) => name === 'unfinished');
         const problem = failure ?? (isUnfinished ? tooLong() : undefined);
@@ -341,12 +403,13 @@ export function createChatService(
             const added = changes.map((tool, index) => ({ ...tool, id: first + index }));
             const tools = [...current.tools, ...added];
             await messages.replaceAnswer(userId, id, { ...current, tools });
+            await forgetDeleted(userId, current);
           }
           throw problem ?? stoppedEarly();
         }
         const renewed = { ...old, ...text, createdAt: timeAfter(old) };
         await messages.replaceAnswer(userId, id, renewed);
-        return renewed;
+        return forgetDeleted(userId, renewed);
       }),
 
     edit: (userId, id, messageId, { content }, listener) =>
@@ -355,8 +418,9 @@ export function createChatService(
         if (question?.role !== 'user') {
           throw new AppError(404, 'MESSAGE_NOT_FOUND', 'This message does not exist.');
         }
+        const shelf = await library.open(userId, question.documents);
         await messages.replaceQuestion(userId, id, { ...question, content });
-        return answer(userId, id, await messages.list(userId, id), turn);
+        return answer(userId, id, await messages.list(userId, id), shelf, turn);
       }),
 
     stop: async (userId, id) => {
@@ -415,7 +479,11 @@ function titleFrom(content: string): string {
 function toTurns(history: StoredMessage[]): [ChatTurn, ...ChatTurn[]] {
   const newestCard = history.findLast(({ tools }) => tools.some(isCard));
   const [first, ...rest] = history.map((message) => {
-    const { role, content, tools } = message;
+    const { role, tools } = message;
+    // The numbers of an earlier answer mean nothing in the next one.
+    const content = tools.some(({ search }) => search)
+      ? keepRealNumbers(message.content, [])
+      : message.content;
     // With the person's own edits, so that "make it shorter" is about the right text.
     const cards = describeCards(tools, message === newestCard);
     const text = [content, cards].filter(Boolean).join('\n\n');
@@ -448,7 +516,8 @@ function toConversation(stored: StoredConversation): Conversation {
 }
 
 export function toMessage(stored: StoredMessage): Message {
-  const { id, role, content, isCutOff, isStopped, tools, createdAt } = stored;
+  const { id, role, content, isCutOff, isStopped, tools, sources, documents, createdAt } =
+    stored;
   return {
     id,
     role,
@@ -456,6 +525,8 @@ export function toMessage(stored: StoredMessage): Message {
     isCutOff,
     isStopped,
     tools,
+    sources,
+    ...(documents !== undefined && { documents }),
     createdAt: createdAt.toISOString(),
   };
 }

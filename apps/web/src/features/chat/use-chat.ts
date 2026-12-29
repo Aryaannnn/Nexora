@@ -5,6 +5,7 @@ import type {
   Message,
   RegenerateMessage,
   SendMessage,
+  Source,
   ToolUse,
 } from '@assistant/contracts';
 import {
@@ -56,6 +57,7 @@ export interface LiveAnswer {
   hasStarted: boolean;
   text: string;
   tools: ToolUse[];
+  sources: Source[];
 }
 
 /** Names of the cached answers. The user's ID keeps two people's chats apart. */
@@ -116,13 +118,14 @@ export function useSendMessage() {
       const [path, body] = requestFor(sending);
       let text = '';
       let tools: ToolUse[] = [];
+      let sources: Source[] = [];
       try {
         for await (const event of apiStream<AnswerEvent>(path, body, reading.signal)) {
           // A piece may have been on its way when the person logged out.
           reading.signal.throwIfAborted();
           switch (event.type) {
             case 'started':
-              setLive({ hasStarted: true, text, tools });
+              setLive({ hasStarted: true, text, tools, sources });
               if (sending.action === 'edit') {
                 // Show at once what the server has just done.
                 client.setQueryData<Chat>(
@@ -137,12 +140,20 @@ export function useSendMessage() {
               break;
             case 'text':
               text += event.text;
-              setLive({ hasStarted: true, text, tools });
+              setLive({ hasStarted: true, text, tools, sources });
+              break;
+            case 'source':
+              // The same number again brings a better quote.
+              sources = [
+                ...sources.filter(({ number }) => number !== event.source.number),
+                event.source,
+              ].sort((a, b) => a.number - b.number);
+              setLive({ hasStarted: true, text, tools, sources });
               break;
             case 'tool':
               // The same ID again means that a tool has ended.
               tools = [...tools.filter(({ id }) => id !== event.tool.id), event.tool];
-              setLive({ hasStarted: true, text, tools });
+              setLive({ hasStarted: true, text, tools, sources });
               // The Tasks page loads the list again, so nobody has to.
               if (event.tool.change) {
                 void client.invalidateQueries({ queryKey: keys.tasks });

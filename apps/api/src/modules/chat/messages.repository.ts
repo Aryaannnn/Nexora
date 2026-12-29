@@ -1,4 +1,10 @@
-import type { EmailDraft, Message, StudyPlan, ToolUse } from '@assistant/contracts';
+import type {
+  EmailDraft,
+  Message,
+  Source,
+  StudyPlan,
+  ToolUse,
+} from '@assistant/contracts';
 import { MongoServerError, ObjectId, type Db } from 'mongodb';
 
 interface MessageDocument {
@@ -12,6 +18,10 @@ interface MessageDocument {
   isStopped?: boolean;
   /** Missing on messages from before there were tools. */
   tools?: ToolUse[];
+  /** Missing on messages from before answers could use documents. */
+  sources?: Source[];
+  /** Only on questions: "auto", "all" or the ID of the chosen file. */
+  documents?: string;
   createdAt: Date;
   /** Only on answers: the message that this one answers. */
   answerTo?: string;
@@ -24,6 +34,8 @@ export interface StoredMessage {
   isCutOff: boolean;
   isStopped: boolean;
   tools: ToolUse[];
+  sources: Source[];
+  documents?: string;
   createdAt: Date;
 }
 
@@ -88,6 +100,8 @@ export interface MessagesRepository {
   ) => Promise<boolean>;
   findPlansToAdd: (userId: string) => Promise<PlanToAdd[]>;
   markPlanAdded: (userId: string, messageId: string, toolId: number) => Promise<void>;
+  /** Keeps the name and page of the file, but nothing of what was in it. */
+  removeQuotes: (userId: string, documentId: string) => Promise<void>;
   deleteAll: (userId: string, conversationId: string) => Promise<void>;
 }
 
@@ -113,6 +127,10 @@ export function createMessagesRepository(db: Db): MessagesRepository {
           // Nearly always empty, so looking for unfinished plans costs almost nothing.
           key: { userId: 1, 'tools.plan.status': 1 },
           partialFilterExpression: { 'tools.plan.status': 'adding' },
+        },
+        {
+          key: { userId: 1, 'sources.documentId': 1 },
+          partialFilterExpression: { 'sources.documentId': { $exists: true } },
         },
       ])
       .catch((error: unknown) => {
@@ -249,6 +267,14 @@ export function createMessagesRepository(db: Db): MessagesRepository {
       );
     },
 
+    removeQuotes: async (userId, documentId) => {
+      await messages.updateMany(
+        { userId: new ObjectId(userId), 'sources.documentId': documentId },
+        { $set: { 'sources.$[one].quote': null, 'sources.$[one].isDeleted': true } },
+        { arrayFilters: [{ 'one.documentId': documentId }] },
+      );
+    },
+
     deleteAll: async (userId, conversationId) => {
       await messages.deleteMany(owned(userId, conversationId));
     },
@@ -257,6 +283,9 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 
 function toStored(document: MessageDocument): StoredMessage {
   const { _id, role, content, isCutOff, createdAt } = document;
-  const { isStopped = false, tools = [] } = document;
-  return { id: _id, role, content, isCutOff, isStopped, tools, createdAt };
+  const { isStopped = false, tools = [], sources = [], documents } = document;
+  return {
+    ...{ id: _id, role, content, isCutOff, isStopped, tools, sources, createdAt },
+    ...(documents !== undefined && { documents }),
+  };
 }

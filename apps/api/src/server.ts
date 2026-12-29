@@ -17,6 +17,7 @@ import { createFileStore } from './modules/documents/file-store.js';
 import { createChatService } from './modules/chat/chat.service.js';
 import { createConversationsRepository } from './modules/chat/conversations.repository.js';
 import { createMessagesRepository } from './modules/chat/messages.repository.js';
+import { createLibrary } from './modules/chat/sources.js';
 import { createTaskPasses } from './modules/tasks/task-pass.js';
 import { createTaskTools } from './modules/tasks/task-tools.js';
 import { createTasksRepository } from './modules/tasks/tasks.repository.js';
@@ -39,19 +40,26 @@ const taskTools = createTaskTools(tasks, createTaskPasses(env.ACCESS_TOKEN_SECRE
 const conversations = createConversationsRepository(mongo.db);
 const messages = createMessagesRepository(mongo.db);
 const plans = createPlans(messages, tasks);
+const files = createFileStore(resolve(env.DOCUMENTS_DIR));
+await files.prepare();
+const records = createDocumentsRepository(mongo.db);
+const reader = createDocumentReader(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
+const worker = createDocumentWorker(
+  records,
+  files,
+  reader,
+  messages.removeQuotes,
+  logger,
+);
+const documents = createDocumentsService(records, files, reader, worker, logger);
 const chat = createChatService(
   conversations,
   messages,
   aiService.askAi,
   taskTools,
   plans,
+  createLibrary(documents),
 );
-
-const files = createFileStore(resolve(env.DOCUMENTS_DIR));
-await files.prepare();
-const documents = createDocumentsRepository(mongo.db);
-const reader = createDocumentReader(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
-const worker = createDocumentWorker(documents, files, reader, logger);
 
 const app = createApp({
   logger,
@@ -60,7 +68,7 @@ const app = createApp({
   auth,
   chat,
   cards: createCardsService(conversations, messages, tasks, plans),
-  documents: createDocumentsService(documents, files, reader, worker, logger),
+  documents,
   tasks: createTasksService(tasks, plans),
   taskTools,
   secureCookies: env.NODE_ENV === 'production',

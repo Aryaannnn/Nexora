@@ -22,6 +22,7 @@
         "complete_task",
         "draft_email",
         "make_study_plan",
+        "search_documents",
         "unfinished"
       ],
       "description": "\"unfinished\" is a draft or plan that got too long. Nothing of it was kept."
@@ -75,6 +76,58 @@
     },
     "plan": {
       "$ref": "study-plan.schema.json"
+    },
+    "search": {
+      "title": "ToolSearch",
+      "description": "How a search in the documents went.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["places", "files", "problem", "model", "unfinished"],
+      "properties": {
+        "places": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many places in the files Nexora got to read."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many files the person has."
+        },
+        "problem": {
+          "type": ["string", "null"],
+          "enum": ["model-missing", "ollama-down", null],
+          "description": "Why searching by meaning did not work. Word search still did."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The embedding model, for the command that downloads it."
+        },
+        "unfinished": {
+          "title": "UnfinishedFiles",
+          "description": "Files that could not be searched completely yet.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["files", "done", "total"],
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Pieces that are ready."
+            },
+            "total": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "description": "All pieces, or null while a file is still being read."
+            }
+          }
+        }
+      }
     }
   }
 }

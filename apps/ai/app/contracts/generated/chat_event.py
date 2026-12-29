@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
@@ -64,6 +65,57 @@ class ChatPlan(BaseModel):
     steps: Annotated[list[ChatStep], Field(max_length=10, min_length=1)]
 
 
+class UnfinishedFiles(BaseModel):
+    """
+    Files that could not be searched completely yet.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    files: Annotated[int, Field(ge=1)]
+    done: Annotated[int, Field(ge=0)]
+    """
+    Pieces that are ready.
+    """
+    total: Annotated[int | None, Field(ge=0)]
+    """
+    All pieces, or null while a file is still being read.
+    """
+
+
+class ChatSearch(BaseModel):
+    """
+    How a search in the documents went.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    places: Annotated[int, Field(ge=0)]
+    """
+    How many places in the files Nexora got to read.
+    """
+    files: Annotated[int, Field(ge=0)]
+    """
+    How many files the person has.
+    """
+    problem: Literal['model-missing', 'ollama-down'] | None
+    """
+    Why searching by meaning did not work. Word search still did.
+    """
+    model: Annotated[str, Field(min_length=1)]
+    """
+    The embedding model, for the command that downloads it.
+    """
+    unfinished: Annotated[UnfinishedFiles | None, Field(title='UnfinishedFiles')]
+    """
+    Files that could not be searched completely yet.
+    """
+
+
 class ChatTool(BaseModel):
     """
     A tool starts, or has ended.
@@ -87,6 +139,7 @@ class ChatTool(BaseModel):
         'complete_task',
         'draft_email',
         'make_study_plan',
+        'search_documents',
         'unfinished',
     ]
     input: Annotated[str, Field(max_length=200)]
@@ -101,6 +154,35 @@ class ChatTool(BaseModel):
     plan: Annotated[ChatPlan | None, Field(title='ChatPlan')] = None
     """
     A finished study plan.
+    """
+    search: Annotated[ChatSearch | None, Field(title='ChatSearch')] = None
+    """
+    How a search in the documents went.
+    """
+
+
+class ChatSource(BaseModel):
+    """
+    A place that the answer uses. It comes before the text with its number. The same number again brings a better quote.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    type: Literal['source']
+    number: Annotated[int, Field(ge=1)]
+    """
+    The number in the answer: 1 for [1].
+    """
+    document_id: Annotated[UUID, Field(alias='documentId')]
+    page: Annotated[int, Field(ge=1)]
+    """
+    The page of the PDF, or the part of a text file.
+    """
+    quote: Annotated[str, Field(max_length=300, min_length=1)]
+    """
+    Copied from the file by code. The model does not write it.
     """
 
 
@@ -133,8 +215,10 @@ class ChatFailed(BaseModel):
     reason: Literal['unavailable', 'too-slow', 'broken']
 
 
-class ChatEvent(RootModel[ChatText | ChatTool | ChatDone | ChatFailed]):
-    root: Annotated[ChatText | ChatTool | ChatDone | ChatFailed, Field(title='ChatEvent')]
+class ChatEvent(RootModel[ChatText | ChatTool | ChatSource | ChatDone | ChatFailed]):
+    root: Annotated[
+        ChatText | ChatTool | ChatSource | ChatDone | ChatFailed, Field(title='ChatEvent')
+    ]
     """
-    What the AI service sends to Node.js, one per line. Any number of "text" and "tool", and at the end one "done" or "failed".
+    What the AI service sends to Node.js, one per line. Any number of "text", "tool" and "source", and at the end one "done" or "failed".
     """

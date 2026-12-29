@@ -124,6 +124,7 @@ class AddTask(Tool[AddTaskArguments]):
         "remember something. Never use it for your own ideas."
     )
     arguments = AddTaskArguments
+    works_after_reading = False
 
     def __init__(self, api: TasksApi) -> None:
         self._api = api
@@ -155,6 +156,7 @@ class CompleteTask(Tool[CompleteTaskArguments]):
         "finished it, or asks you to tick it off. It finds the task by its title."
     )
     arguments = CompleteTaskArguments
+    works_after_reading = False
 
     def __init__(self, api: TasksApi) -> None:
         self._api = api

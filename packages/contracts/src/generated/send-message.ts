@@ -13,4 +13,8 @@ export interface SendMessage {
    * The browser's time zone, such as "Europe/Paris".
    */
   timeZone: string;
+  /**
+   * "auto": Nexora decides whether to search. "all": it always searches all files. An ID: it always searches this file. Missing means "auto".
+   */
+  documents?: string;
 }

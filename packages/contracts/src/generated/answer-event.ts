@@ -1,9 +1,23 @@
 /* Generated from schemas/answer-event.schema.json. Do not edit by hand. */
 
 /**
- * What the browser receives while an answer is being written. First "started", then any number of "text" and "tool", and at the end one "done" or "failed". A question that was answered before gets only "done".
+ * What the browser receives while an answer is being written. First "started", then any number of "text", "tool" and "source", and at the end one "done" or "failed". A question that was answered before gets only "done".
  */
-export type AnswerEvent = AnswerStarted | AnswerText | AnswerTool | AnswerDone | AnswerFailed;
+export type AnswerEvent = AnswerStarted | AnswerText | AnswerTool | AnswerSource | AnswerDone | AnswerFailed;
+/**
+ * Files that could not be searched completely yet.
+ */
+export type UnfinishedFiles = {
+  files: number;
+  /**
+   * Pieces that are ready.
+   */
+  done: number;
+  /**
+   * All pieces, or null while a file is still being read.
+   */
+  total: number | null;
+} | null;
 
 /**
  * The question is saved and the AI is working on it.
@@ -45,6 +59,7 @@ export interface ToolUse {
     | "complete_task"
     | "draft_email"
     | "make_study_plan"
+    | "search_documents"
     | "unfinished";
   /**
    * What the tool was given, for people to read. Empty if it needs nothing.
@@ -54,6 +69,7 @@ export interface ToolUse {
   change?: TaskChange;
   email?: EmailDraft;
   plan?: StudyPlan;
+  search?: ToolSearch;
 }
 /**
  * What Node.js really did with a task. Missing if nothing was changed.
@@ -120,6 +136,59 @@ export interface PlanStep {
   due: string;
 }
 /**
+ * How a search in the documents went.
+ */
+export interface ToolSearch {
+  /**
+   * How many places in the files Nexora got to read.
+   */
+  places: number;
+  /**
+   * How many files the person has.
+   */
+  files: number;
+  /**
+   * Why searching by meaning did not work. Word search still did.
+   */
+  problem: "model-missing" | "ollama-down" | null;
+  /**
+   * The embedding model, for the command that downloads it.
+   */
+  model: string;
+  unfinished: UnfinishedFiles;
+}
+/**
+ * A place that the answer uses. It comes before the text with its number. The same number again brings a better quote.
+ */
+export interface AnswerSource {
+  type: "source";
+  source: Source;
+}
+/**
+ * A place in a file that an answer uses. Code makes it, never the model.
+ */
+export interface Source {
+  /**
+   * The number in the answer: 1 for [1].
+   */
+  number: number;
+  documentId: string;
+  /**
+   * The page of the PDF, or the part of a text file.
+   */
+  page: number;
+  name: string;
+  /**
+   * A PDF has pages. The others have parts.
+   */
+  kind: "pdf" | "txt" | "md";
+  /**
+   * Data from the file, never HTML. Null after the file was deleted.
+   */
+  quote: string | null;
+  isDeleted: boolean;
+}
+/**
  * The answer is saved. This is all of it.
  */
 export interface AnswerDone {
@@ -146,6 +215,14 @@ export interface Message {
    * The tools that were used for this answer, in order.
    */
   tools: ToolUse[];
+  /**
+   * The places in files that this answer uses, by number.
+   */
+  sources: Source[];
+  /**
+   * Only on questions: where the person wanted to search. Missing means "auto".
+   */
+  documents?: string;
 }
 /**
  * There is no new answer. What was saved before stays: the question, or the old answer.

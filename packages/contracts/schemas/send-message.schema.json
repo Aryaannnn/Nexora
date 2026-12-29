@@ -21,6 +21,11 @@
       "minLength": 1,
       "maxLength": 64,
       "description": "The browser's time zone, such as \"Europe/Paris\"."
+    },
+    "documents": {
+      "type": "string",
+      "pattern": "^(auto|all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      "description": "\"auto\": Nexora decides whether to search. \"all\": it always searches all files. An ID: it always searches this file. Missing means \"auto\"."
     }
   }
 }
