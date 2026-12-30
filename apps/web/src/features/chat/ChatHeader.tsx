@@ -5,10 +5,12 @@ import { useNavigate } from 'react-router';
 import { Button, IconButton } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
 import { messageFor } from '../../shared/http';
+import { VoiceModeButton } from '../voice/VoiceModeButton';
 import { useDeleteChat, useRenameChat } from './use-chat';
 
 /** The bar above a chat: its title, and the buttons to rename and delete it. */
-export function ChatHeader({ conversation }: { conversation: Conversation }) {
+export function ChatHeader(props: { conversation: Conversation; canSpeak?: boolean }) {
+  const { conversation, canSpeak = true } = props;
   const [mode, setMode] = useState<'show' | 'rename' | 'delete'>('show');
   const navigate = useNavigate();
   const rename = useRenameChat(conversation.id);
@@ -58,6 +60,7 @@ export function ChatHeader({ conversation }: { conversation: Conversation }) {
       ) : (
         <>
           <h1 className="min-w-0 flex-1 truncate font-semibold">{conversation.title}</h1>
+          {canSpeak && <VoiceModeButton chatId={conversation.id} isSmall />}
           <IconButton
             icon={Pencil}
             label="Rename chat"

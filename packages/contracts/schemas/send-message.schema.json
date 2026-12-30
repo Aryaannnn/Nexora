@@ -26,6 +26,10 @@
       "type": "string",
       "pattern": "^(auto|all|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
       "description": "\"auto\": Nexora decides whether to search. \"all\": it always searches all files. An ID: it always searches this file. Missing means \"auto\"."
+    },
+    "isSpoken": {
+      "type": "boolean",
+      "description": "True in voice mode. The answer is then short. It gives the message no other rights."
     }
   }
 }

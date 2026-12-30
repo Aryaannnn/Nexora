@@ -22,6 +22,10 @@
           "content": {
             "type": "string",
             "minLength": 1
+          },
+          "isSpoken": {
+            "type": "boolean",
+            "description": "True if the person said this in voice mode. Then they hear the answer, so it should be short."
           }
         }
       }

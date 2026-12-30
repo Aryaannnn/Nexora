@@ -18,7 +18,11 @@ import { voiceLevel } from './voice-level';
 
 vi.mock('./microphone', async (original) => ({
   ...(await original<object>()),
-  openMicrophone: vi.fn(async () => ({ finish: vi.fn(), cancel: vi.fn() })),
+  openMicrophone: vi.fn(async () => ({
+    finish: vi.fn(),
+    forgetAllBut: vi.fn(),
+    cancel: vi.fn(),
+  })),
 }));
 
 // As in main.tsx: React then mounts everything twice, which once stopped the speech.
@@ -262,7 +266,7 @@ describe('says what is wrong when', () => {
   it('the browser blocks the sound', async () => {
     await openChat();
     await act(() => speaker?.suspend());
-    isAllowed = false;
+    isAllowed = false; // Here the browser refuses at once. Some never answer.
     fireEvent.click(inAnswer(0).getByRole('button', { name: 'Listen' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/browser blocked/);
     expect(asked).toHaveLength(0);

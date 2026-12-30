@@ -11,7 +11,18 @@ export type Listen = (
   options: { requestId: string; stopped: AbortSignal },
 ) => Promise<HeardSpeech>;
 
+/**
+ * "new-chat": voice mode was opened, and the first question will begin a chat. This one
+ * takes until the chat model is ready, up to a few minutes.
+ * "listening": the person can speak now. "closed": nobody needs the voice any more.
+ */
+export type VoiceStep = 'new-chat' | 'listening' | 'closed';
+
+/** Lets the AI service load its models before they are needed. Never fails. */
+export type PrepareVoice = (step: VoiceStep) => Promise<void>;
+
 export interface SpeechService {
+  prepare: PrepareVoice;
   /**
    * Turns one recording into text. The recording is only in memory, and nothing about it
    * is saved. `receive` is called after the check that this person has no other one.
@@ -49,10 +60,15 @@ const PROBLEMS: Record<NonNullable<HeardSpeech['problem']>, () => AppError> = {
     ),
 };
 
-export function createSpeechService(listen: Listen): SpeechService {
+export function createSpeechService(
+  listen: Listen,
+  prepare: PrepareVoice,
+): SpeechService {
   const busy = new Set<string>();
 
   return {
+    prepare,
+
     transcribe: async (userId, receive, language, options) => {
       // One recording can fill a processor for many seconds.
       if (busy.has(userId)) {

@@ -12,6 +12,7 @@ import { STATES } from '../receipts/states';
 import { useLatestReceipt } from '../receipts/use-latest-receipt';
 import { useSession } from '../../shared/session-store';
 import { useConversations, useCreateChat, useSendMessage } from '../chat/use-chat';
+import { VoiceModeButton } from '../voice/VoiceModeButton';
 import { describeDay, greeting } from './dates';
 
 interface Prompt {
@@ -49,7 +50,7 @@ interface HomePageProps {
 
 /** The start page, where every new chat begins. The public demo has its own words. */
 export function HomePage(props: HomePageProps) {
-  const { prompts = PROMPTS, intro = INTRO, canSpeak } = props;
+  const { prompts = PROMPTS, intro = INTRO, canSpeak = true } = props;
   const navigate = useNavigate();
   const create = useCreateChat();
   const send = useSendMessage();
@@ -97,6 +98,7 @@ export function HomePage(props: HomePageProps) {
           </h1>
           {state && <LastAnswer state={state} hasReceipt={Boolean(receipt)} />}
           <p className="mt-3 text-center text-balance text-soft">{intro}</p>
+          {canSpeak && <VoiceModeButton />}
 
           <div
             className="mt-7 w-full max-w-3xl"

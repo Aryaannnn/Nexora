@@ -120,7 +120,7 @@ export function drawWave(
     }
   }
 
-  return startDrawing(canvas, { draw, isStill: false, maxSharpness: 2 });
+  return startDrawing(canvas, { draw, isStill: false, maxSharpness: 2, perSecond: 60 });
 }
 
 function fadingAtTheEnds(

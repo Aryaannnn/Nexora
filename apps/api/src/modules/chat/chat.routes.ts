@@ -44,7 +44,10 @@ const documents = z
   .exactOptional();
 
 const sendSchema = z.object(
-  { id: z.uuid(NO_ID).toLowerCase(), content, timeZone, documents },
+  {
+    ...{ id: z.uuid(NO_ID).toLowerCase(), content, timeZone, documents },
+    isSpoken: z.boolean().exactOptional(),
+  },
   NO_MESSAGE,
 ) satisfies z.ZodType<SendMessage>;
 

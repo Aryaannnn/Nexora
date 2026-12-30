@@ -37,6 +37,10 @@ export interface ChatRequest {
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+  /**
+   * True if the person said this in voice mode. Then they hear the answer, so it should be short.
+   */
+  isSpoken?: boolean;
 }
 /**
  * What Nexora may read for this answer. Node.js decides it. The model never sees it.

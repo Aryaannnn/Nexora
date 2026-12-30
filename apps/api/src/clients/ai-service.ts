@@ -13,7 +13,7 @@ import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
 import type { CollectRecord } from '../modules/chat/receipts.js';
 import type { EmbedMemories as AskForEmbeddings } from '../modules/memories/memory-picker.js';
-import type { Listen } from '../modules/speech/speech.service.js';
+import type { Listen, PrepareVoice } from '../modules/speech/speech.service.js';
 import type { Say } from '../modules/speech/voice.service.js';
 import { AppError } from '../shared/app-error.js';
 import { openDoor } from '../shared/outgoing.js';
@@ -29,6 +29,9 @@ const EMBED_TIMEOUT_MS = 40_000;
 const SPEECH_TIMEOUT_MS = 290_000;
 // A long answer takes many minutes to read. The AI service gives up after 15.
 const VOICE_TIMEOUT_MS = 910_000;
+const READY_TIMEOUT_MS = 5000;
+/** The chat model is loaded, and reads its instructions. */
+const READING_LIMIT_MS = 4 * 60_000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -329,7 +332,27 @@ export function createAiService(
     }
   };
 
-  return { dependency, askAi, collectRecord, embedMemories, listen, say };
+  /** It only makes the next steps faster, so a failure is no reason to tell anybody. */
+  const prepareVoice: PrepareVoice = async (step) => {
+    const call = async (method: string, path: string, limit = READY_TIMEOUT_MS) => {
+      try {
+        const response = await send(path, {
+          method,
+          headers: { authorization: `Bearer ${secret}` },
+          signal: AbortSignal.timeout(limit),
+        });
+        await response.body?.cancel(); // Free the connection.
+      } catch {
+        // Then the models are loaded when they are needed.
+      }
+    };
+    // Not together: each of them needs the whole processor, and both would be very slow.
+    if (step === 'new-chat')
+      return call('POST', '/internal/chat/ready', READING_LIMIT_MS);
+    return call(step === 'closed' ? 'DELETE' : 'PUT', '/internal/speech/ready');
+  };
+
+  return { dependency, askAi, collectRecord, embedMemories, listen, say, prepareVoice };
 }
 
 /** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */

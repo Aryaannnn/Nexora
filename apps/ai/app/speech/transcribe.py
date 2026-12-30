@@ -1,9 +1,9 @@
 """Writes down what is said in one recording. Runs as a program of its own.
 
-The recording comes in through stdin and stays in memory. This program cannot write
-files, gets no secrets, and opens no connections. The system stops it when it uses too
-much memory or time. Everything that it had in memory is gone when it ends. It is started
-by listening.py, and answers with one line of JSON.
+The language and the recording come in through stdin and stay in memory. This program
+cannot write files, gets no secrets, and opens no connections. The system stops it when it
+uses too much memory or time. Everything that it had in memory is gone when it ends. It is
+started by listening.py, and answers with one line of JSON.
 
 From `app` it uses only the limits. It is started without that folder, so it adds it.
 """
@@ -58,13 +58,15 @@ def samples_of(recording: bytes) -> Any:
     return samples
 
 
-def write_down(samples: Any, folder: Path, language: str, threads: int) -> dict[str, str]:
+def load(folder: Path, threads: int) -> Any:
     if not all((folder / name).is_file() for name in FILES):
-        raise ProblemError("model-missing")
+        return None
     # Here and not above, so that the limits are set before these are loaded.
     from faster_whisper import WhisperModel
+    from faster_whisper.vad import get_vad_model
 
-    model = WhisperModel(
+    get_vad_model()  # It is kept for later.
+    return WhisperModel(
         str(folder),
         device="cpu",
         compute_type="int8",
@@ -72,6 +74,8 @@ def write_down(samples: Any, folder: Path, language: str, threads: int) -> dict[
         local_files_only=True,
     )
 
+
+def write_down(model: Any, samples: Any, language: str) -> dict[str, str]:
     def listen(chosen: str | None) -> Any:
         return model.transcribe(
             samples,
@@ -105,12 +109,17 @@ def say(line: dict[str, str]) -> None:
 
 
 def main() -> None:
-    folder, language, megabytes, seconds, threads = sys.argv[1:]
+    folder, megabytes, seconds, threads = sys.argv[1:]
     limit(int(megabytes), int(seconds), int(threads))
     stay_offline()
     try:
-        recording = sys.stdin.buffer.read(MAX_BYTES + 1)
-        say(write_down(samples_of(recording), Path(folder), language, int(threads)))
+        # In this order: the program may be started while the person still speaks.
+        model = load(Path(folder), int(threads))
+        language = sys.stdin.buffer.readline(10).decode().strip()
+        samples = samples_of(sys.stdin.buffer.read(MAX_BYTES + 1))
+        if model is None:
+            raise ProblemError("model-missing")
+        say(write_down(model, samples, language))
     except ProblemError as problem:
         say({"problem": str(problem)})
     except MemoryError:

@@ -278,3 +278,25 @@ describe('asking the AI', () => {
     await hasHungUp;
   });
 });
+
+describe('getting the voice ready', () => {
+  it.each([
+    ['new-chat', ['POST /internal/chat/ready']],
+    ['listening', ['PUT /internal/speech/ready']],
+    ['closed', ['DELETE /internal/speech/ready']],
+  ] as const)('asks for the right models when %s', async (step, expected) => {
+    const asked: string[] = [];
+    const { service } = await startAiService((req, res) => {
+      expect(req.headers.authorization).toBe(`Bearer ${SECRET}`);
+      asked.push(`${req.method} ${req.url}`);
+      res.writeHead(204).end();
+    });
+    await service.prepareVoice(step);
+    expect(asked.sort()).toEqual(expected);
+  });
+
+  it('never fails, because it only saves time', async () => {
+    const service = await aiServiceAnswering(500, {});
+    await expect(service.prepareVoice('new-chat')).resolves.toBeUndefined();
+  });
+});

@@ -32,7 +32,7 @@ beforeEach(() => {
   answer = says('Hello Nexora');
   vi.mocked(openMicrophone).mockImplementation(async (given) => {
     listeners = given;
-    return { finish, cancel };
+    return { finish, forgetAllBut: vi.fn(), cancel };
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -164,7 +164,10 @@ describe('the wave', () => {
 it('keeps the keyboard on the button, and starts only once', async () => {
   let allow = () => {};
   vi.mocked(openMicrophone).mockImplementation(
-    () => new Promise((resolve) => (allow = () => resolve({ finish, cancel }))),
+    () =>
+      new Promise(
+        (resolve) => (allow = () => resolve({ finish, forgetAllBut: vi.fn(), cancel })),
+      ),
   );
   render(<Page />);
   button('Speak').focus();
@@ -222,7 +225,10 @@ describe('Cancel', () => {
   it('while the browser asks for permission closes the microphone later', async () => {
     let allow = () => {};
     vi.mocked(openMicrophone).mockImplementation(
-      () => new Promise((resolve) => (allow = () => resolve({ finish, cancel }))),
+      () =>
+        new Promise(
+          (resolve) => (allow = () => resolve({ finish, forgetAllBut: vi.fn(), cancel })),
+        ),
     );
     render(<Page />);
     fireEvent.click(button('Speak'));

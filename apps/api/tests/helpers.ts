@@ -92,7 +92,10 @@ export const noMemories: MemoriesService = {
 };
 
 /** For tests that are not about speaking. */
-export const noSpeech: SpeechService = { transcribe: notAvailable };
+export const noSpeech: SpeechService = {
+  transcribe: notAvailable,
+  prepare: notAvailable,
+};
 
 export const noVoice: VoiceService = { read: notAvailable };
 

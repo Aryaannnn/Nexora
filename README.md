@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 7 of 13, voice.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing, and Nexora can read its answers aloud. A voice mode does not exist yet.
+**Status: milestone 7 of 13 is complete, voice.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing, and Nexora can read its answers aloud. In voice mode you talk with it without your hands.
 
 ## How it fits together
 
@@ -185,6 +185,22 @@ Press **Listen** under an answer, and Nexora reads it aloud. You can pause, cont
 - If two people use Nexora, only one of them can listen at the same moment.
 - Without Docker, install [espeak-ng](https://github.com/espeak-ng/espeak-ng) and set `VOICE_MODEL_DIR` to a folder with the voice.
 - [This note](docs/decisions/0014-nexora-speaks.md) has the measurements and the licence of every part.
+
+## Voice mode
+
+Press **Voice mode** on the home page, or the button with the sound lines at the top of a chat. The screen shows a large orb and says what happens: listening, writing your words, thinking, speaking.
+
+1. Speak. When you pause, your words appear.
+2. After 2 seconds they are sent, unless you press **Edit** or **Cancel**.
+3. Nexora answers aloud and in small text. Then it listens again.
+
+- You need both downloads from above, the speech model and the voice.
+- **Tap the orb** to interrupt Nexora, or to say that you have finished in a loud place. **Mute** turns your microphone off, **Stop** ends what is happening, and **Close** leads to the chat. With the keyboard: Space is a tap on the orb, M is mute, Escape closes.
+- **The page always says "Microphone on" or "Microphone off".** It is off while Nexora works and speaks. It is also switched off by closing voice mode, a hidden page or tab, logging out, and half a minute without speech. Nothing that you say is recorded in a file.
+- **Your voice cannot approve anything.** Saving a memory or adding a plan needs your click on the card. A normal task is added without a click, as in the chat.
+- It is a normal chat, with sources, receipts and memories. Answers are short, unless you ask for more.
+- **It is not as fast as a phone call.** On our laptop without a graphics card, the first spoken word came about 23 seconds after a short question when the laptop was cool, and after 60 to 80 seconds when it was hot and busy. After a break, the chat model first needs one to three minutes to get ready. If you always speak one language, choose it at the top, that saves some seconds.
+- [This note](docs/decisions/0015-voice-mode.md) says what we measured, and what makes it faster.
 
 ## The receipt
 

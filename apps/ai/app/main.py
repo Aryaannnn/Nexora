@@ -65,6 +65,7 @@ def create_app(
         yield  # The app runs here. What follows happens at shutdown.
         work.cancel()
         await asyncio.wait([work])
+        await listener.spare.release()
 
     app = FastAPI(title="AI service", docs_url="/docs", redoc_url=None, lifespan=lifespan)
     app.add_middleware(RequestContextMiddleware)

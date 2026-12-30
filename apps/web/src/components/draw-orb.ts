@@ -2,9 +2,16 @@ import { startDrawing } from './draw-loop';
 import { FRAGMENT, VERTEX } from './orb-shader';
 
 // speed: how fast the light flows. energy: how bright the orb is.
+// force: how much a voice moves it.
 export const MOODS = {
-  idle: { speed: 0.7, energy: 0.35, violet: 0.15 },
-  awake: { speed: 1.1, energy: 0.65, violet: 0 },
+  idle: { speed: 0.7, energy: 0.35, violet: 0.15, force: 1 },
+  awake: { speed: 1.1, energy: 0.65, violet: 0, force: 1 },
+  // Voice mode. Each state must look different from the others.
+  listening: { speed: 0.5, energy: 0.6, violet: 0, force: 2 },
+  writing: { speed: 1.5, energy: 0.45, violet: 0.4, force: 0 },
+  thinking: { speed: 2.4, energy: 0.55, violet: 1, force: 0 },
+  speaking: { speed: 1, energy: 0.95, violet: 0.3, force: 1.6 },
+  off: { speed: 0.15, energy: 0.1, violet: 0, force: 0 },
 };
 
 /** Blue is also the colour of an orb that says nothing. CSS for screens without WebGL. */
@@ -61,10 +68,12 @@ export function drawOrb(
     last = at;
     // Move a part of the way each frame, so the moods melt into each other.
     const step = 1 - Math.exp(-seconds * 3.5);
-    for (const key of ['speed', 'energy', 'violet', 'amber', 'grey'] as const) {
+    for (const key of ['speed', 'energy', 'violet', 'amber', 'grey', 'force'] as const) {
       now[key] += (goal()[key] - now[key]) * step;
     }
-    now.voice += (voice() - now.voice) * step;
+    // Faster than a mood, because a voice changes with each word.
+    const follow = 1 - Math.exp(-seconds * (now.force > 1 ? 12 : 3.5));
+    now.voice += (voice() * now.force - now.voice) * follow;
     now.time += seconds * (now.speed + now.voice * 0.8);
 
     gl!.viewport(0, 0, canvas.width, canvas.height);
@@ -78,7 +87,10 @@ export function drawOrb(
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 
-  const stop = startDrawing(canvas, { draw, isStill, maxSharpness: 1.5 });
+  const stop = startDrawing(canvas, {
+    ...{ draw, isStill, maxSharpness: 1.5 },
+    perSecond: 30, // Its light flows slowly.
+  });
   return () => {
     stop();
     gl.deleteProgram(program);

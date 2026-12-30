@@ -34,6 +34,7 @@ from app.core.ollama import (
     ToolRequest,
 )
 from app.core.sources import Citations, Sources
+from app.core.spoken import OPENING, opening_of, with_hints
 from app.documents.search import important_words
 from app.tools.base import Places, ToolContext
 from app.tools.toolbox import CheckedCall, Toolbox, WrongCallError
@@ -98,7 +99,8 @@ async def answer_with_tools(
     """Yields text, tools and sources as they happen, and an Ending after the last one."""
     deadline = asyncio.get_running_loop().time() + ANSWER_SECONDS
     messages: list[OllamaMessage] = [{"role": "system", "content": INSTRUCTIONS}]
-    texts = with_memories(chat, context.memory)
+    messages.extend(opening_of(chat))
+    texts = with_memories(with_hints(chat), context.memory)
     messages.extend(
         {"role": turn.role, "content": text}
         for turn, text in zip(chat, texts, strict=True)
@@ -250,6 +252,19 @@ async def answer_with_tools(
         may_use_tools = mistakes < MAX_MISTAKES and model_call + 1 < MAX_MODEL_CALLS
         if not may_use_tools:
             messages[-1]["content"] = f"{messages[-1]['content']}{NO_MORE_TOOLS}"
+
+
+async def read_opening(ollama: OllamaClient, model: str, toolbox: Toolbox) -> None:
+    """Reads what every new spoken chat begins with, so that its first answer is fast."""
+    deadline = asyncio.get_running_loop().time() + ANSWER_SECONDS
+    messages: list[OllamaMessage] = [
+        {"role": "system", "content": INSTRUCTIONS},
+        OPENING[0],
+    ]
+    parts = ollama.chat(model, messages, toolbox.descriptions(), deadline, max_tokens=1)
+    async with aclosing(parts):
+        async for _ in parts:
+            pass
 
 
 def tool_message(name: str, result: str) -> OllamaMessage:

@@ -10,12 +10,14 @@ export class MicrophoneError extends Error {}
 export interface Microphone {
   /** Ends the recording and gives it as a WAV file. */
   finish: () => Promise<ArrayBuffer>;
+  /** Forgets everything but the newest seconds, while nobody has spoken yet. */
+  forgetAllBut: (seconds: number) => void;
   /** Ends it and throws everything away. */
   cancel: () => void;
 }
 
 interface Listeners {
-  /** How long it is, and how loud it is now, from 0 to 1. */
+  /** How long it has been open, and how loud it is now, from 0 to 1. */
   onSound: (seconds: number, level: number) => void;
   /** The microphone was unplugged, or taken away by the phone. */
   onEnd: () => void;
@@ -48,9 +50,12 @@ export async function openMicrophone({ onSound, onEnd }: Listeners): Promise<Mic
     void audio.close();
     throw new MicrophoneError(wordsFor(error), { cause: error });
   }
+  // Without a click, Safari allows it only now, while the microphone is on.
+  audio.resume().catch(() => {});
 
   const pieces: Float32Array[] = [];
   let length = 0;
+  let heard = 0; // Also what was forgotten.
   function close() {
     // Also turns off the red sign that the browser shows.
     for (const track of stream.getTracks()) track.stop();
@@ -75,7 +80,8 @@ export async function openMicrophone({ onSound, onEnd }: Listeners): Promise<Mic
     const piece = data.subarray(0, most - length);
     pieces.push(piece);
     length += piece.length;
-    onSound(length / audio.sampleRate, levelOf(piece));
+    heard += piece.length;
+    onSound(heard / audio.sampleRate, levelOf(piece));
   };
   for (const track of stream.getTracks()) track.addEventListener('ended', onEnd);
   // Some browsers run only what leads to the speaker. The recorder itself gives silence.
@@ -93,6 +99,11 @@ export async function openMicrophone({ onSound, onEnd }: Listeners): Promise<Mic
       }
       pieces.length = 0;
       return toWav(await changeRate(all, rate));
+    },
+    forgetAllBut: (seconds) => {
+      while (pieces[0] && length - pieces[0].length >= seconds * audio.sampleRate) {
+        length -= pieces.shift()!.length;
+      }
     },
     cancel: () => {
       pieces.length = 0;

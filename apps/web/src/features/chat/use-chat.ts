@@ -82,18 +82,20 @@ export function useConversations() {
   });
 }
 
+export async function loadChat(id: string, signal?: AbortSignal): Promise<Chat> {
+  const path = `/conversations/${id}`;
+  // In this order: once the chat is no longer "answering", the answer is saved,
+  // so messages loaded after that always include it.
+  const conversation = await apiGet<Conversation>(path, signal);
+  const messages = await apiGet<Message[]>(`${path}/messages`, signal);
+  return { conversation, messages };
+}
+
 /** One chat with its messages. */
 export function useChat(id: string | undefined) {
   return useQuery({
     queryKey: useKeys().chat(id),
-    queryFn: async ({ signal }): Promise<Chat> => {
-      const path = `/conversations/${id}`;
-      // In this order: once the chat is no longer "answering", the answer is saved,
-      // so messages loaded after that always include it.
-      const conversation = await apiGet<Conversation>(path, signal);
-      const messages = await apiGet<Message[]>(`${path}/messages`, signal);
-      return { conversation, messages };
-    },
+    queryFn: ({ signal }) => loadChat(id!, signal),
     enabled: id !== undefined,
     retry: false,
     // An answer may be on its way that this page did not ask for: it was reloaded, or

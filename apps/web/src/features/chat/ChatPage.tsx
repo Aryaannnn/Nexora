@@ -202,7 +202,7 @@ function OpenChat(props: ChatPageProps & { chatId: string }) {
 
   return (
     <>
-      <ChatHeader conversation={conversation} />
+      <ChatHeader conversation={conversation} canSpeak={canSpeak} />
       {replacing && (
         <Dialog title="Replace your edited card?" onClose={() => setReplacing(undefined)}>
           <p className="text-soft">

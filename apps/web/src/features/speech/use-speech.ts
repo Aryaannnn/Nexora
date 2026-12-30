@@ -133,16 +133,20 @@ export function useSpeech(onText: (text: string) => void) {
     ...{ start, finish: () => void finish(), cancel },
     setLanguage: (next: SpokenLanguage) => {
       setLanguage(next);
-      try {
-        localStorage.setItem(KEY, next);
-      } catch {
-        // Some private windows save nothing. The choice still counts for now.
-      }
+      saveLanguage(next);
     },
   };
 }
 
-function savedLanguage(): SpokenLanguage {
+export function saveLanguage(language: SpokenLanguage): void {
+  try {
+    localStorage.setItem(KEY, language);
+  } catch {
+    // Some private windows save nothing. The choice still counts for now.
+  }
+}
+
+export function savedLanguage(): SpokenLanguage {
   try {
     const saved = localStorage.getItem(KEY);
     return saved === 'en' || saved === 'hi' ? saved : 'auto';

@@ -37,7 +37,7 @@ export function Particles() {
       }
     }
 
-    return startDrawing(canvas, { draw, isStill, maxSharpness: 1 });
+    return startDrawing(canvas, { draw, isStill, maxSharpness: 1, perSecond: 30 });
   }, [isStill]);
 
   return (

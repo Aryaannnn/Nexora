@@ -4,7 +4,8 @@ import { levelOf } from './voice-level';
 const RATE = 24_000;
 // A sentence that begins at this very moment would lose its first sound.
 const START_SECONDS = 0.05;
-const BLOCKED_MS = 1500;
+// A blocked speaker never answers. A busy computer needs a moment to wake it.
+const BLOCKED_MS = 8000;
 
 export interface Player {
   /** One more sentence. It follows the ones before without a gap. */

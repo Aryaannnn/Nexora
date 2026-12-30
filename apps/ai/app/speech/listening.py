@@ -5,9 +5,11 @@ import json
 import os
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, get_args
+
+from app.speech.spare import Spare, end
 
 Language = Literal["auto", "en", "hi"]
 Problem = Literal["silence", "damaged", "too-long", "model-missing", "too-hard"]
@@ -47,28 +49,30 @@ class Listener:
     threads: int = 2  # More are hardly faster, and much slower during an answer.
     # Tests put other programs here, for example one that never ends.
     program: Sequence[str] = (sys.executable, "-I", str(TRANSCRIBE))
+    spare: Spare = field(default_factory=Spare)
 
     async def listen(self, recording: bytes, language: Language) -> Heard:
         """The recording goes from our memory into the memory of the program."""
-        limits = (self.megabytes, max(1, round(self.seconds)), self.threads)
-        process = await asyncio.create_subprocess_exec(
-            *(*self.program, str(self.folder), language, *map(str, limits)),
-            env=ENVIRONMENT,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,  # It could contain what was said.
-        )
+        process = await self.spare.take(self._command(), ENVIRONMENT)
         try:
             async with asyncio.timeout(self.seconds):
-                output, _ = await process.communicate(recording)
+                output, _ = await process.communicate(
+                    f"{language}\n".encode() + recording
+                )
         except TimeoutError:
             return Heard(problem="too-hard")
         finally:
             # Also when the person presses Cancel, or this service stops.
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
+            await end(process)
         return understand(output)
+
+    def _command(self) -> tuple[str, ...]:
+        limits = (self.megabytes, max(1, round(self.seconds)), self.threads)
+        return (*self.program, str(self.folder), *map(str, limits))
+
+    async def prepare(self) -> None:
+        """Somebody is speaking, so a recording will come soon."""
+        await self.spare.prepare(self._command(), ENVIRONMENT)
 
 
 def understand(output: bytes) -> Heard:

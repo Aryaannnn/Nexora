@@ -16,6 +16,10 @@ class ChatTurn(BaseModel):
     )
     role: Literal['user', 'assistant']
     content: Annotated[str, Field(min_length=1)]
+    is_spoken: Annotated[bool | None, Field(alias='isSpoken')] = None
+    """
+    True if the person said this in voice mode. Then they hear the answer, so it should be short.
+    """
 
 
 class UnfinishedFiles(BaseModel):

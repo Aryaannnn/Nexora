@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.speech import safety
 from app.speech.listening import Heard, Language, Listener, understand
+from app.speech.spare import Spare
 from app.speech.transcribe import FILES, MAX_BYTES
 from tests.helpers import SECRET, build_app
 
@@ -68,8 +69,9 @@ def test_the_program_gets_the_recording_and_no_secrets(
 ) -> None:
     monkeypatch.setenv("AI_SERVICE_SECRET", SECRET)
     code = (
-        "import json,os,sys; sound=sys.stdin.buffer.read();"
-        "print(json.dumps({'text': f'{len(sound)} {sys.argv[2]} {sorted(os.environ)}',"
+        "import json,os,sys; language=sys.stdin.buffer.readline().decode().strip();"
+        "sound=sys.stdin.buffer.read();"
+        "print(json.dumps({'text': f'{len(sound)} {language} {sorted(os.environ)}',"
         "'language': 'hi'}))"
     )
     heard = listen(Listener(tmp_path, program=program(code)), wav(), "hi")
@@ -171,3 +173,67 @@ def test_the_address_refuses_everything_else(tmp_path: Path) -> None:
     assert client.post(path, content=too_much, headers=HEADERS).status_code == 413
     other = "/internal/speech?language=fr"
     assert client.post(other, content=wav(), headers=HEADERS).status_code == 422
+
+
+def test_a_program_that_was_started_early_is_used_once(tmp_path: Path) -> None:
+    code = (
+        "import json,os,sys; given=sys.stdin.buffer.read();"
+        "print(json.dumps({'text': f'{os.getpid()} {len(given)}', 'language': 'en'}))"
+    )
+
+    async def twice() -> list[str]:
+        listener = Listener(tmp_path, program=program(code))
+        await listener.prepare()
+        await listener.prepare()  # One is enough.
+        waiting = listener.spare._waiting
+        assert waiting
+        first = await listener.listen(wav(), "en")
+        assert first.text.split()[0] == str(waiting.pid)
+        second = await listener.listen(wav(), "en")
+        return [first.text.split()[0], second.text.split()[0]]
+
+    first, second = asyncio.run(twice())
+    assert first != second  # No program ever hears two recordings.
+
+
+def test_an_early_program_ends_when_nobody_needs_it(tmp_path: Path) -> None:
+    async def wait() -> None:
+        code = "import sys; sys.stdin.read()"
+        spare = Spare(keep_seconds=0.2)
+        listener = Listener(tmp_path, program=program(code), spare=spare)
+        await listener.prepare()
+        waiting = spare._waiting
+        assert waiting
+        assert waiting.returncode is None
+        await asyncio.sleep(1)
+        assert waiting.returncode is not None
+
+        await listener.prepare()
+        waiting = spare._waiting
+        assert waiting
+        await spare.release()  # Voice mode was closed.
+        assert waiting.returncode is not None
+
+        await listener.prepare()  # And one that crashed is not used.
+        assert spare._waiting
+        spare._waiting.kill()
+        await spare._waiting.wait()
+        fresh = await spare.take(program(code), {})
+        assert fresh.returncode is None
+        fresh.kill()
+        await fresh.wait()
+
+    asyncio.run(wait())
+
+
+def test_only_our_api_can_start_programs_early(tmp_path: Path) -> None:
+    listener = Listener(tmp_path, program=program("import sys; sys.stdin.read()"))
+    with TestClient(build_app(listener=listener)) as client:
+        path = "/internal/speech/ready"
+        assert client.put(path).status_code == 401
+        assert client.delete(path).status_code == 401
+        assert listener.spare._waiting is None
+        assert client.put(path, headers=HEADERS).status_code == 204
+        assert listener.spare._waiting
+        assert client.delete(path, headers=HEADERS).status_code == 204
+        assert listener.spare._waiting is None

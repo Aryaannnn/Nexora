@@ -71,6 +71,16 @@ def speech_router(listener: Listener, speaker: Speaker, secret: str) -> APIRoute
             text=heard.text, language=heard.language, problem=heard.problem
         )
 
+    @router.put("/ready", status_code=204)
+    async def get_ready() -> None:
+        """Voice mode listens now. The program loads its model while the person speaks."""
+        await listener.prepare()
+
+    @router.delete("/ready", status_code=204)
+    async def rest() -> None:
+        """Voice mode was closed, so the memory is free again."""
+        await listener.spare.release()
+
     @router.post("/aloud")
     async def read_aloud(answer: ReadAloud) -> StreamingResponse:
         """Says an answer: one VoiceEvent per line, and one line for each sentence."""

@@ -17,4 +17,8 @@ export interface SendMessage {
    * "auto": Nexora decides whether to search. "all": it always searches all files. An ID: it always searches this file. Missing means "auto".
    */
   documents?: string;
+  /**
+   * True in voice mode. The answer is then short. It gives the message no other rights.
+   */
+  isSpoken?: boolean;
 }

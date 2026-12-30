@@ -24,6 +24,8 @@ interface MessageDocument {
   sources?: Source[];
   /** Only on questions: "auto", "all" or the ID of the chosen file. */
   documents?: string;
+  /** Only on questions, and only if they were said in voice mode. */
+  isSpoken?: boolean;
   /** Only on answers: the memories that were given to the model. */
   memories?: string[];
   /** Missing on messages from before there were receipts. */
@@ -42,6 +44,7 @@ export interface StoredMessage {
   tools: ToolUse[];
   sources: Source[];
   documents?: string;
+  isSpoken?: boolean;
   memories?: string[];
   receipt?: Receipt;
   createdAt: Date;
@@ -243,8 +246,8 @@ export function createMessagesRepository(db: Db): MessagesRepository {
         {
           updateOne: {
             filter: { ...chat, _id: id, role: 'user' },
-            // The receipt was about the old text.
-            update: { $set: { content }, $unset: { receipt: '' } },
+            // The receipt was about the old text. The new one was typed.
+            update: { $set: { content }, $unset: { receipt: '', isSpoken: '' } },
           },
         },
       ]);
@@ -377,10 +380,11 @@ export function createMessagesRepository(db: Db): MessagesRepository {
 function toStored(document: MessageDocument): StoredMessage {
   const { _id, role, content, isCutOff, createdAt } = document;
   const { isStopped = false, tools = [], sources = [] } = document;
-  const { documents, memories, receipt } = document;
+  const { documents, isSpoken, memories, receipt } = document;
   return {
     ...{ id: _id, role, content, isCutOff, isStopped, tools, sources, createdAt },
     ...(documents !== undefined && { documents }),
+    ...(isSpoken && { isSpoken }),
     ...(memories !== undefined && { memories }),
     ...(receipt !== undefined && { receipt }),
   };

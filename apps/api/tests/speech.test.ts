@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSpeechService,
   type Listen,
+  type PrepareVoice,
 } from '../src/modules/speech/speech.service.js';
 import { MAX_BYTES } from '../src/modules/speech/recording.js';
 import { ada, eve, tokenIsUserId } from './chat-helpers.js';
@@ -18,10 +19,12 @@ const isTranscript = new Ajv2020().compile(schema);
 const heard: HeardSpeech = { text: 'Hello Nexora', language: 'en', problem: null };
 
 let listen: ReturnType<typeof vi.fn<Listen>>;
+let prepare: ReturnType<typeof vi.fn<PrepareVoice>>;
 let app: ReturnType<typeof buildApp>;
 beforeEach(() => {
   listen = vi.fn<Listen>(async () => heard);
-  app = buildApp({ auth: tokenIsUserId, speech: createSpeechService(listen) });
+  prepare = vi.fn<PrepareVoice>(async () => {});
+  app = buildApp({ auth: tokenIsUserId, speech: createSpeechService(listen, prepare) });
 });
 
 /** What our page sends: WAV with 16 kHz, one channel and 16 bit. */
@@ -180,10 +183,34 @@ it('writes nothing of it to the log', async () => {
     { level: 'trace' },
     { write: (line: string) => void lines.push(line) },
   );
-  app = buildApp({ logger, auth: tokenIsUserId, speech: createSpeechService(listen) });
+  app = buildApp({
+    logger,
+    auth: tokenIsUserId,
+    speech: createSpeechService(listen, prepare),
+  });
   await speak(wav());
   listen.mockResolvedValue({ text: '', language: 'en', problem: 'too-hard' });
   await speak(wav());
   expect(lines.join()).toContain('/api/v1/speech');
   expect(lines.join()).not.toMatch(/Hello|language|RIFF/);
+});
+
+describe('voice mode', () => {
+  const ready = (step: string, user?: string) =>
+    request(app)
+      .put(`/api/v1/speech/ready?step=${step}`)
+      .set(user ? { authorization: `Bearer ${user}` } : {});
+
+  it('gets the models ready, and lets them go again', async () => {
+    for (const step of ['new-chat', 'listening', 'closed']) {
+      await ready(step, ada).expect(204);
+      expect(prepare).toHaveBeenLastCalledWith(step);
+    }
+  });
+
+  it('does it only for people who are logged in, and only in these steps', async () => {
+    await ready('listening').expect(401);
+    await ready('everything', ada).expect(400);
+    expect(prepare).not.toHaveBeenCalled();
+  });
 });

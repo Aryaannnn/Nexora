@@ -84,7 +84,7 @@ const app = createApp({
   documents,
   memories,
   memoryTools,
-  speech: createSpeechService(aiService.listen),
+  speech: createSpeechService(aiService.listen, aiService.prepareVoice),
   tasks: createTasksService(tasks, plans),
   taskTools,
   voice: createVoiceService(messages, aiService.say),

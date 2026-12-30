@@ -6,13 +6,15 @@ let resize: () => void;
 let showOnScreen: (isIntersecting: boolean) => void;
 let isTabHidden: boolean;
 const draw = vi.fn();
+let now = 0;
 
 /** Lets the browser paint once, and says how many pictures were drawn. */
-function paint(): number {
+function paint(passed = 34): number {
   draw.mockClear();
   const waiting = [...frames.values()];
   frames.clear();
-  waiting.forEach((callback) => callback(16));
+  now += passed;
+  waiting.forEach((callback) => callback(now));
   return draw.mock.calls.length;
 }
 function hideTab(isHidden: boolean) {
@@ -57,7 +59,9 @@ afterEach(() => {
 });
 
 const start = (isStill: boolean) =>
-  startDrawing(document.createElement('canvas'), { draw, isStill, maxSharpness: 1 });
+  startDrawing(document.createElement('canvas'), {
+    ...{ draw, isStill, maxSharpness: 1, perSecond: 30 },
+  });
 
 describe('drawing on a canvas', () => {
   it('goes on for as long as the canvas is there', () => {
@@ -65,6 +69,13 @@ describe('drawing on a canvas', () => {
     expect([paint(), paint()]).toEqual([1, 1]);
     stop();
     expect(paint()).toBe(0);
+  });
+
+  it('does not draw more pictures than needed on a fast screen', () => {
+    const stop = start(false);
+    const pictures = Array.from({ length: 120 }, () => paint(1000 / 120));
+    expect(pictures.filter(Boolean)).toHaveLength(30);
+    stop();
   });
 
   it('pauses while the canvas is scrolled away', () => {

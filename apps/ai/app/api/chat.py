@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -23,7 +24,7 @@ from app.contracts import (
     ChatTurn,
 )
 from app.core import record
-from app.core.agent import answer_with_tools
+from app.core.agent import answer_with_tools, read_opening
 from app.core.chat_history import HISTORY_TOKENS, MessageTooLongError, recent_messages
 from app.core.logging import request_id_var
 from app.core.memories import facts_from
@@ -45,6 +46,7 @@ def chat_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/internal", tags=["internal"])
     records = Records()
+    opening: asyncio.Task[None] | None = None
 
     @router.post("/chat", dependencies=[Depends(only_our_api(secret))])
     async def chat(request: ChatRequest) -> StreamingResponse:
@@ -69,6 +71,32 @@ def chat_router(
             answer(messages, context, notes, received=len(request.messages)),
             media_type="application/x-ndjson",
         )
+
+    @router.post(
+        "/chat/ready", status_code=204, dependencies=[Depends(only_our_api(secret))]
+    )
+    async def get_ready() -> None:
+        """Voice mode was opened. Loads the model and lets it read its instructions."""
+        nonlocal opening
+        if opening is None or opening.done():
+            # An answer goes first, and what the model has read for it must not be lost.
+            if activity.is_answering:
+                return
+            opening = asyncio.create_task(read_ahead())
+        # It goes on if the person does not wait, because the next one will need it.
+        await asyncio.shield(opening)
+
+    async def read_ahead() -> None:
+        record.start(Record(chat_model))  # Nobody asks for this one.
+        started_at = time.perf_counter()
+        try:
+            with activity.answer():
+                await read_opening(ollama, chat_model, toolbox)
+        except Exception as error:  # The first answer is slower then. That is all.
+            logger.warning("getting ready failed", exc_info=error)
+            return
+        fields = {"durationMs": round((time.perf_counter() - started_at) * 1000)}
+        logger.info("ready for a spoken chat", extra={"fields": fields})
 
     @router.get("/records/{request_id}", dependencies=[Depends(only_our_api(secret))])
     async def record_of(request_id: str) -> AnswerRecord:

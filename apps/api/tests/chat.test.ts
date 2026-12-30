@@ -179,6 +179,29 @@ describe("another person's chat", () => {
 });
 
 describe('sending a message', () => {
+  it('remembers which questions were spoken, until they are edited', async () => {
+    const chat = await newChat();
+    const id = randomUUID();
+    const spoken = { id, content: 'Why?', timeZone, isSpoken: true };
+    await as(ada, 'post', `/${chat}/messages`).send(spoken).expect(200);
+    await ask(chat, 'In detail, please.');
+    const question = { role: 'user', content: 'Why?', isSpoken: true };
+    const turns = () => askAi.mock.lastCall?.[0];
+    expect(turns()).toEqual([
+      question,
+      { role: 'assistant', content: HELLO },
+      { role: 'user', content: 'In detail, please.' },
+    ]);
+    // The browser does not need to know it.
+    expect((await messagesIn(chat))[0]).not.toHaveProperty('isSpoken');
+
+    const edit = { content: 'Why not?', timeZone };
+    await as(ada, 'post', `/${chat}/messages/${id}/edit`).send(edit).expect(200);
+    expect(turns()).toEqual([{ role: 'user', content: 'Why not?' }]);
+    const wrong = { ...spoken, id: randomUUID(), isSpoken: 'yes' };
+    await as(ada, 'post', `/${chat}/messages`).send(wrong).expect(400);
+  });
+
   it('saves the question and the answer, and names the chat', async () => {
     const chat = await newChat();
     const answer = await ask(chat, 'What is\n  your name?');

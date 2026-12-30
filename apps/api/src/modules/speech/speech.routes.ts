@@ -15,6 +15,8 @@ const query = z.object({
   language: z.enum(['auto', 'en', 'hi'], 'Choose English, Hindi or automatic.'),
 });
 
+const readyQuery = z.object({ step: z.enum(['new-chat', 'listening', 'closed']) });
+
 /** /api/v1/speech: speech in, text out. Nothing in between is saved or logged. */
 export function speechRoutes(auth: AuthService, speech: SpeechService): Router {
   const router = Router();
@@ -39,6 +41,13 @@ export function speechRoutes(auth: AuthService, speech: SpeechService): Router {
       await letRunOut(req);
       throw error;
     }
+  });
+
+  // Only says that models should be loaded or may go. It carries nothing about anybody.
+  router.put('/ready', requireUser(auth), async (req, res) => {
+    const { step } = parse(readyQuery, req.query);
+    await speech.prepare(step);
+    res.status(204).end();
   });
 
   return router;

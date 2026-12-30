@@ -74,12 +74,20 @@ describe('what search engines and other pages see', () => {
   });
 });
 
-it('marks everything that is not finished as planned', () => {
-  const planned = [...landing.querySelectorAll('.planned li')];
-  expect(planned.map((one) => one.querySelector('b')?.textContent)).toEqual([
-    'A voice mode for hands-free talking',
-  ]);
-  expect(planned.every((one) => one.textContent?.includes('Planned'))).toBe(true);
+it('shows voice mode as finished, with the times from the note', () => {
+  const mode = landing.querySelector('#voice-mode');
+  const text = mode?.textContent?.replace(/\s+/g, ' ');
+  expect(text).toContain('The demo does not show this part');
+  expect(text).toContain('Your voice cannot approve anything');
+  const row = read('../../docs/decisions/0015-voice-mode.md')
+    .split('\n')
+    .find((line) => line.startsWith('| **Together**'));
+  const [, , cool, hot] = row!.split('|').map((cell) => cell.match(/\d+/g)?.at(-1));
+  const shown = (when: string) =>
+    mode?.querySelector(`[data-voice-mode=${when}]`)?.textContent;
+  expect([shown('cool'), shown('hot')]).toEqual([cool, hot]);
+  // Nothing that is planned is left. A new plan needs its own list here again.
+  expect(landing.documentElement.textContent).not.toMatch(/planned/i);
 });
 
 it('shows memory as finished, and says that the demo does not have it', () => {

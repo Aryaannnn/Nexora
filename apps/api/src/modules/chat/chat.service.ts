@@ -67,7 +67,7 @@ export interface Listener {
   emit: (event: AnswerEvent) => void;
 }
 
-type Question = Pick<SendMessage, 'id' | 'content' | 'documents'>;
+type Question = Pick<SendMessage, 'id' | 'content' | 'documents' | 'isSpoken'>;
 
 export interface ChatService {
   create: (userId: string) => Promise<Conversation>;
@@ -149,7 +149,7 @@ export function createChatService(
   async function saveQuestion(
     userId: string,
     conversationId: string,
-    { id, content, documents }: Question,
+    { id, content, documents, isSpoken }: Question,
   ): Promise<StoredMessage[]> {
     const history = await messages.list(userId, conversationId);
     if (history.at(-1)?.id === id) return history; // Saved by an earlier try.
@@ -163,6 +163,7 @@ export function createChatService(
       tools: [],
       sources: [],
       ...(documents !== undefined && { documents }),
+      ...(isSpoken && { isSpoken }),
       createdAt: timeAfter(history.at(-1)),
     };
     const isNew = await messages.add(userId, conversationId, question);
@@ -546,7 +547,7 @@ function titleFrom(content: string): string {
 function toTurns(history: StoredMessage[]): [ChatTurn, ...ChatTurn[]] {
   const newestCard = history.findLast(({ tools }) => tools.some(isCard));
   const [first, ...rest] = history.map((message) => {
-    const { role, tools } = message;
+    const { role, tools, isSpoken } = message;
     // The numbers of an earlier answer mean nothing in the next one.
     const content = tools.some(({ search }) => search)
       ? keepRealNumbers(message.content, [])
@@ -554,7 +555,10 @@ function toTurns(history: StoredMessage[]): [ChatTurn, ...ChatTurn[]] {
     // With the person's own edits, so that "make it shorter" is about the right text.
     const cards = describeCards(tools, message === newestCard);
     const text = [content, cards].filter(Boolean).join('\n\n');
-    return { role, content: text || withoutText(tools) };
+    const turn = { role, content: text || withoutText(tools) };
+    // For ever, also in later questions. If a word before the newest message changes,
+    // the model reads everything again, which takes most of a minute.
+    return isSpoken ? { ...turn, isSpoken } : turn;
   });
   if (!first) throw new Error('a chat without messages cannot be answered');
   return [first, ...rest];

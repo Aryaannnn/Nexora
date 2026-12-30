@@ -5,6 +5,11 @@ interface DrawOptions {
   isStill: boolean;
   /** Sharper than this costs a lot and shows nothing: our pictures are soft. */
   maxSharpness: number;
+  /**
+   * How many pictures a second are enough. Fast screens ask for 120, and drawing so many
+   * makes the AI on the same computer a fifth slower.
+   */
+  perSecond: number;
 }
 
 /**
@@ -12,12 +17,18 @@ interface DrawOptions {
  * tab, and not when the canvas is scrolled away. Returns a function that ends it.
  */
 export function startDrawing(canvas: HTMLCanvasElement, options: DrawOptions) {
-  const { draw, isStill, maxSharpness } = options;
+  const { draw, isStill, maxSharpness, perSecond } = options;
+  // The clock of a screen is not exact, so a picture may come a little early.
+  const pause = 1000 / perSecond - 3;
+  let last = -Infinity;
   let frame = 0;
   let isOnScreen = true;
 
   function loop(at: number) {
-    draw(at);
+    if (at - last >= pause) {
+      last = at;
+      draw(at);
+    }
     frame = requestAnimationFrame(loop);
   }
 
