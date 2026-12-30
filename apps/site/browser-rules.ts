@@ -8,6 +8,7 @@ export const RULES = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self'",
+  "media-src 'self'",
   "connect-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",

@@ -9,14 +9,10 @@ import { ThemeChoice } from './ThemeChoice';
 
 /**
  * The frame around every page. <Outlet /> is where the current page appears.
- * The public demo has no accounts, so nobody can log out there, and no memory and no voice.
+ * The public demo has no accounts, so nobody can log out there, and no voice in a chat.
  */
-export function Layout(props: {
-  canLogOut?: boolean;
-  hasMemory?: boolean;
-  canSpeak?: boolean;
-}) {
-  const { canLogOut = true, hasMemory = true, canSpeak = true } = props;
+export function Layout(props: { canLogOut?: boolean; canSpeak?: boolean }) {
+  const { canLogOut = true, canSpeak = true } = props;
   const isLoggedIn = useSession((state) => state.session !== null);
   // Until we know, show neither frame. Otherwise the wrong one flashes by.
   const isVisitor = useSession(
@@ -27,7 +23,7 @@ export function Layout(props: {
 
   return (
     <div className="ambient flex h-dvh overflow-hidden">
-      {isLoggedIn && <Sidebar hasMemory={hasMemory} onOpenAccount={openAccount} />}
+      {isLoggedIn && <Sidebar onOpenAccount={openAccount} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {isVisitor && <VisitorBar />}
         {/* This part scrolls, not the page, so the message box can stay in view. */}
@@ -39,7 +35,6 @@ export function Layout(props: {
       {isLoggedIn && isAccountOpen && (
         <AccountDialog
           canLogOut={canLogOut}
-          hasMemory={hasMemory}
           canSpeak={canSpeak}
           onClose={() => setIsAccountOpen(false)}
         />

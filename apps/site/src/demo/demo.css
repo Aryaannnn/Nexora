@@ -7,7 +7,11 @@
   height: 100dvh;
   flex-direction: column;
 }
-.demo-frame > .ambient {
+/* Voice mode covers the whole screen in the app. Here the bar stays visible. */
+.demo-frame > main {
+  position: relative;
+}
+.demo-frame > :is(.ambient, main) {
   height: auto;
   min-height: 0;
   flex: 1;

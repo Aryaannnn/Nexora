@@ -1,4 +1,4 @@
-import type { Conversation, Message, Task } from '@assistant/contracts';
+import type { Conversation, Memory, Message, Task } from '@assistant/contracts';
 import { FILES, type SampleFile } from './files';
 import { answerTo, inDays } from './prepared';
 import { finishedAnswer } from './writer';
@@ -11,6 +11,8 @@ export interface DemoData {
   chats: DemoChat[];
   tasks: Task[];
   deletedFiles: string[];
+  memories: Memory[];
+  isMemoryOn: boolean;
 }
 
 const KEY = 'nexora-demo';
@@ -20,7 +22,8 @@ export function load(): DemoData {
   try {
     const saved = sessionStorage.getItem(KEY);
     if (saved) {
-      const data = JSON.parse(saved) as DemoData;
+      // A tab from before may not have everything.
+      const data = { ...firstData(), ...(JSON.parse(saved) as DemoData) };
       // Whatever was being written ended with the old page.
       data.chats.forEach((chat) => (chat.isAnswering = false));
       return data;
@@ -52,7 +55,7 @@ export function startOver(): void {
 export const filesOf = ({ deletedFiles }: DemoData): SampleFile[] =>
   FILES.filter(({ document }) => !deletedFiles.includes(document.id));
 
-/** What a visitor finds: one chat from yesterday, and a few tasks. */
+/** What a visitor finds: one chat from yesterday, a few tasks and a few memories. */
 function firstData(): DemoData {
   const question = 'When is the best time to water my plants?';
   const moment = new Date();
@@ -66,6 +69,10 @@ function firstData(): DemoData {
   ): Task => ({
     ...{ id, title, due: inDays(days), priority: 'medium', isDone: false },
     ...rest,
+  });
+  const memory = (text: string, type: Memory['type']): Memory => ({
+    ...{ id: crypto.randomUUID(), text, type, createdAt },
+    ...{ isPaused: false, changedAt: null },
   });
   return {
     chats: [
@@ -89,5 +96,12 @@ function firstData(): DemoData {
       task('task-5', 'Pay the garden fee', -1, { isDone: true }),
     ],
     deletedFiles: [],
+    memories: [
+      memory('I prefer short answers', 'preference'),
+      memory('I am vegetarian', 'about-me'),
+      memory('My garden plot is number 14', 'project'),
+      memory('I study biology in the evening', 'about-me'),
+    ],
+    isMemoryOn: true,
   };
 }

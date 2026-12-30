@@ -1,6 +1,6 @@
 import type { Memory } from '@assistant/contracts';
 import { Download, Info, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, Choice, IconButton, SearchField } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
@@ -27,7 +27,8 @@ const DOTS: Record<Memory['type'], string> = {
 type OpenDialog =
   { kind: 'add' | 'delete-all' } | { kind: 'edit' | 'delete'; memory: Memory };
 
-export function MemoryPage() {
+/** The public demo has a note of its own. */
+export function MemoryPage({ note }: { note?: ReactNode }) {
   const memories = useMemories();
   const settings = useMemorySettings();
   const download = useDownloadMemories();
@@ -87,6 +88,7 @@ export function MemoryPage() {
         </span>
       </p>
 
+      {note}
       {isOn !== undefined && <MemorySwitch isOn={isOn} />}
 
       {error && (

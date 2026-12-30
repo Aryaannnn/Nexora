@@ -6,11 +6,10 @@ import { Particles } from '../../components/Particles';
 import { VoiceWave } from '../../components/VoiceWave';
 import { useReducedMotion } from '../../shared/use-reduced-motion';
 import { useSession } from '../../shared/session-store';
-import { useListen } from '../speech/use-listen';
 import { LANGUAGES, type SpokenLanguage } from '../speech/use-speech';
 import { voiceLevel } from '../speech/voice-level';
 import { useScreenOn } from './use-screen-on';
-import { useVoiceMode, type Step } from './use-voice-mode';
+import { useVoiceMode, type Step, type VoiceMode } from './use-voice-mode';
 import { VoiceControls } from './VoiceControls';
 import { VoiceWords } from './VoiceWords';
 
@@ -32,11 +31,21 @@ const STEPS: Record<Step, { title: string; mood: Mood; tap?: string }> = {
   muted: { title: 'You are muted', mood: 'off', tap: 'Unmute and speak' },
 };
 
+/** A prepared conversation, for the public demo. It has no microphone. */
+export interface VoiceExample {
+  use: () => VoiceMode;
+  hint: string;
+}
+
 /** The full screen for talking with Nexora: /voice, or /voice/<chat> for a saved chat. */
-export function VoicePage() {
+export function VoicePage({ example }: { example?: VoiceExample }) {
   // Somebody else who logs in from another tab gets a fresh start.
   const userId = useSession(({ session }) => session?.user.id);
-  return <Conversation key={userId} />;
+  return example ? <Example {...example} /> : <Conversation key={userId} />;
+}
+
+function Example({ use: useExample, hint }: VoiceExample) {
+  return <Screen voice={useExample()} exampleHint={hint} />;
 }
 
 function Conversation() {
@@ -46,19 +55,31 @@ function Conversation() {
     chatId,
     (id) => void navigate(`/voice/${id}`, { replace: true }),
   );
+  return <Screen voice={voice} chatId={chatId} />;
+}
+
+function Screen(props: {
+  voice: VoiceMode;
+  chatId?: string | undefined;
+  exampleHint?: string;
+}) {
+  const { voice, chatId, exampleHint } = props;
+  const isExample = exampleHint !== undefined;
+  const navigate = useNavigate();
   useScreenOn();
   const isStill = useReducedMotion();
 
-  const { step, language, setLanguage } = voice;
-  const speech = useListen((state) => state.step);
+  const { step, speech, language, setLanguage } = voice;
   const isWaitingForVoice = step === 'speaking' && speech === 'loading';
   const isHeld = step === 'speaking' && speech === 'paused'; // By a phone call.
-  const { title, mood, tap } =
+  const { title, mood, ...looks } =
     STEPS[isWaitingForVoice ? 'thinking' : isHeld ? 'paused' : step];
+  const exampleTap = step === 'ready' ? 'Play the example' : undefined;
+  const tap = isExample ? exampleTap : looks.tap;
   // The buttons of a card must be in view, also on a phone.
   const needsRoom = step === 'choosing' || step === 'editing';
-  const isMicrophoneOn = step === 'listening';
-  const hasSound = isMicrophoneOn || (step === 'speaking' && speech === 'speaking');
+  const isMicrophoneOn = step === 'listening' && !isExample;
+  const hasSound = step === 'listening' || (step === 'speaking' && speech === 'speaking');
 
   const close = () => void navigate(chatId ? `/chats/${chatId}` : '/', { replace: true });
 
@@ -109,22 +130,24 @@ function Conversation() {
           ) : (
             <>
               <MicOff className="size-4" aria-hidden="true" />
-              Microphone off
+              {isExample ? 'Example: no microphone' : 'Microphone off'}
             </>
           )}
         </p>
-        <select
-          aria-label="Language that you speak"
-          value={language}
-          onChange={({ target }) => setLanguage(target.value as SpokenLanguage)}
-          className="min-h-9 rounded-lg border border-line bg-side px-2 text-sm"
-        >
-          {Object.entries(LANGUAGES).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        {!isExample && (
+          <select
+            aria-label="Language that you speak"
+            value={language}
+            onChange={({ target }) => setLanguage(target.value as SpokenLanguage)}
+            className="min-h-9 rounded-lg border border-line bg-side px-2 text-sm"
+          >
+            {Object.entries(LANGUAGES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
       </header>
 
       <div className="relative flex min-h-0 w-full flex-1 flex-col items-center">
@@ -165,11 +188,12 @@ function Conversation() {
             voice={voice}
             chatId={chatId}
             isWaitingForVoice={isWaitingForVoice}
+            exampleHint={exampleHint}
           />
         </div>
       </div>
 
-      <VoiceControls voice={voice} onClose={close} />
+      <VoiceControls voice={voice} canMute={!isExample} onClose={close} />
     </main>
   );
 }

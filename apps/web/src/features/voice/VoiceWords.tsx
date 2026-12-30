@@ -7,7 +7,7 @@ import { Sources } from '../chat/Sources';
 import { ToolCard } from '../chat/ToolCard';
 import { useLiveAnswer } from '../chat/use-chat';
 import { Receipt } from '../receipts/Receipt';
-import { needsClick, type Step, type useVoiceMode } from './use-voice-mode';
+import { needsClick, type Step, type VoiceMode } from './use-voice-mode';
 
 const SLOW_AFTER_MS = 15_000;
 
@@ -25,17 +25,20 @@ const HINTS: Partial<Record<Step, string>> = {
 
 /** Under the orb: what the person said, the answer, and what there is to click. */
 export function VoiceWords(props: {
-  voice: ReturnType<typeof useVoiceMode>;
+  voice: VoiceMode;
   chatId: string | undefined;
   isWaitingForVoice: boolean;
+  /** Takes the place of the hints. */
+  exampleHint: string | undefined;
 }) {
-  const { voice, chatId, isWaitingForVoice } = props;
+  const { voice, chatId, isWaitingForVoice, exampleHint } = props;
   const { step, words, note, answer, chatError } = voice;
   const live = useLiveAnswer(chatId ?? '');
   if (step === 'editing') return <EditWords voice={voice} />;
 
   const isThinking = step === 'thinking' && !answer;
-  const hint = isWaitingForVoice ? 'Getting the voice ready…' : HINTS[step];
+  const hint =
+    exampleHint ?? (isWaitingForVoice ? 'Getting the voice ready…' : HINTS[step]);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-3 overflow-y-auto pb-2">
       {chatError && <Note text={messageFor(chatError)} isProblem />}
@@ -53,29 +56,32 @@ export function VoiceWords(props: {
           <Button onClick={voice.cancel}>Cancel</Button>
         </div>
       )}
-      {answer && chatId && <Answer chatId={chatId} answer={answer} />}
+      {answer && <Answer chatId={chatId} answer={answer} />}
       {isThinking && live && (
         <article aria-label="Nexora" className="w-full max-w-xl text-sm sm:text-base">
           <Cards tools={live.tools} />
           <Markdown text={live.text} sources={live.sources} hasLinks={false} />
         </article>
       )}
-      {hint && <p className="max-w-md text-center text-sm text-soft">{hint}</p>}
+      {hint && (
+        <p className="max-w-md text-center text-sm text-balance text-soft">{hint}</p>
+      )}
       {isThinking && !live?.text && <SlowNote />}
     </div>
   );
 }
 
 /** The saved answer. The chat shows it too, with everything that can be done with it. */
-function Answer({ chatId, answer }: { chatId: string; answer: Message }) {
+function Answer({ chatId, answer }: { chatId: string | undefined; answer: Message }) {
   const { id, content, tools, sources, receipt } = answer;
+  const place = chatId === undefined ? undefined : { chatId, messageId: id };
   const hasReadFiles = tools.some(({ search }) => search && search.places > 0);
   return (
     <article aria-label="Nexora" className="w-full max-w-xl text-sm sm:text-base">
       {/* What waits for a click comes first, so nobody has to look for it. */}
-      {needsClick(answer) && <Cards tools={tools} place={{ chatId, messageId: id }} />}
+      {needsClick(answer) && <Cards tools={tools} place={place} />}
       <Markdown text={content} sources={sources} hasLinks={!hasReadFiles} />
-      {!needsClick(answer) && <Cards tools={tools} place={{ chatId, messageId: id }} />}
+      {!needsClick(answer) && <Cards tools={tools} place={place} />}
       {sources.length > 0 && <Sources sources={sources} />}
       {receipt && (
         <div className="mt-1 -ml-2">
@@ -88,7 +94,7 @@ function Answer({ chatId, answer }: { chatId: string; answer: Message }) {
 
 function Cards(props: {
   tools: Message['tools'];
-  place?: { chatId: string; messageId: string };
+  place?: { chatId: string; messageId: string } | undefined;
 }) {
   const { tools, place } = props;
   if (tools.length === 0) return null;
@@ -132,7 +138,7 @@ function SlowNote() {
   );
 }
 
-function EditWords({ voice }: { voice: ReturnType<typeof useVoiceMode> }) {
+function EditWords({ voice }: { voice: VoiceMode }) {
   const [text, setText] = useState(voice.words);
   function submit(event: FormEvent) {
     event.preventDefault();

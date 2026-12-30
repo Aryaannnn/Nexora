@@ -6,9 +6,12 @@ import { ChatPage } from '../../../web/src/features/chat/ChatPage';
 import { DocumentPage } from '../../../web/src/features/documents/DocumentPage';
 import { DocumentsPage } from '../../../web/src/features/documents/DocumentsPage';
 import { HomePage } from '../../../web/src/features/home/HomePage';
+import { MemoryPage } from '../../../web/src/features/memory/MemoryPage';
+import { VoicePage } from '../../../web/src/features/voice/VoicePage';
 import { TasksPage } from '../../../web/src/features/tasks/TasksPage';
 import { PREPARED, suggestFor } from './prepared';
 import { startOver } from './store';
+import { EXAMPLE_HINT, useVoiceExample } from './voice-example';
 
 const PROMPTS = PREPARED.flatMap(({ question, card }) =>
   card ? { ...card, start: question } : [],
@@ -20,22 +23,29 @@ const INTRO =
 /** The real screens of apps/web. Login is missing, because the demo has no accounts. */
 export const routes: RouteObject[] = [
   {
-    element: <Layout canLogOut={false} hasMemory={false} canSpeak={false} />,
+    element: <Layout canLogOut={false} canSpeak={false} />,
     children: [
       {
         path: '/',
-        element: <HomePage prompts={PROMPTS} intro={INTRO} canSpeak={false} />,
+        element: (
+          <HomePage prompts={PROMPTS} intro={INTRO} canSpeak={false} hasVoiceMode />
+        ),
       },
       {
         path: '/chats/:chatId',
         element: <ChatPage suggestFor={suggestFor} canSpeak={false} />,
       },
       { path: '/tasks', element: <TasksPage /> },
+      { path: '/memory', element: <MemoryPage note={<MadeUp />} /> },
       { path: '/documents', element: <DocumentsPage upload={<NoUpload />} /> },
       { path: '/documents/:documentId', element: <DocumentPage /> },
       { path: '/status', element: <DemoStatus /> },
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    path: '/voice',
+    element: <VoicePage example={{ use: useVoiceExample, hint: EXAMPLE_HINT }} />,
   },
 ];
 
@@ -78,6 +88,16 @@ function NoUpload() {
       <Info className="mt-0.5 size-5 shrink-0 text-electric" aria-hidden="true" />
       Adding files is switched off in this demo. The two files below are made up. The real
       Nexora reads your own PDF, TXT and MD files, on your computer.
+    </p>
+  );
+}
+
+function MadeUp() {
+  return (
+    <p className="mt-4 flex items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-soft">
+      <Info className="mt-0.5 size-5 shrink-0 text-electric" aria-hidden="true" />
+      The memories in this demo are made up, and its prepared answers do not use them.
+      What you change stays in this browser tab.
     </p>
   );
 }

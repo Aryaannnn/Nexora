@@ -13,6 +13,9 @@ People should be able to see Nexora without installing it. Nexora itself runs on
 - The demo is built from the real screens in `apps/web`, not from a copy. `apps/site/src/demo/fake-api.ts` takes the place of `fetch` inside the page and follows the same contracts.
 - The answers of the demo are prepared, and a bar on every screen says so. Another question gets the reply that there is no AI.
 - The browser gets the rule `connect-src 'none'`. So the scripts of the page cannot send or load data, even if a mistake in our code tried to.
+- Voice mode in the demo is the real screen with one prepared conversation. `voice-example.ts` takes the place of the part that opens the microphone. The sign says "Example: no microphone". The level while "listening" is made up, and the level while "speaking" comes from the sound.
+- The only sound is `public/hello.mp3`, 3 seconds and 22 KB. Nexora's own voice said it, with one stress mark added, because the "I" in "I run" was too quiet. The browser rule `media-src 'self'` allows sound from our own site. The page loads it only after a click.
+- The Memory page has made-up memories. It refuses secrets with the same code as our API.
 - Adding files is switched off, so that nobody puts a private file there. Changes stay in the tab, in `sessionStorage`. Only the theme is kept longer.
 - Addresses in the demo look like `/demo/#/tasks`. GitHub sees only `/demo/`, so a refresh never gives a 404.
 - The test scores on the page are compared with [note 8](0008-answers-with-sources.md) and [note 9](0009-the-receipt.md) by a test.

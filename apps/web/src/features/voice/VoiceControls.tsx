@@ -1,21 +1,27 @@
 import { Mic, MicOff, Square, X, type LucideIcon } from 'lucide-react';
-import type { useVoiceMode } from './use-voice-mode';
+import type { VoiceMode } from './use-voice-mode';
 
 /** The three round buttons. They stay in their places, so nobody has to look for them. */
 export function VoiceControls(props: {
-  voice: ReturnType<typeof useVoiceMode>;
+  voice: VoiceMode;
+  /** An example has no microphone, so there is nothing to mute. */
+  canMute: boolean;
   onClose: () => void;
 }) {
   const { step, isMuted, toggleMute, stop } = props.voice;
   const isBusy = !['ready', 'choosing', 'paused', 'muted'].includes(step);
   return (
     <footer className="relative flex items-start gap-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:gap-7 sm:pb-8">
-      <Control
-        icon={isMuted ? MicOff : Mic}
-        label={isMuted ? 'Unmute' : 'Mute'}
-        look={isMuted ? 'bg-white text-void' : 'glass text-ink hover:border-line-bright'}
-        onClick={toggleMute}
-      />
+      {props.canMute && (
+        <Control
+          icon={isMuted ? MicOff : Mic}
+          label={isMuted ? 'Unmute' : 'Mute'}
+          look={
+            isMuted ? 'bg-white text-void' : 'glass text-ink hover:border-line-bright'
+          }
+          onClick={toggleMute}
+        />
+      )}
       <Control
         icon={Square}
         label="Stop"

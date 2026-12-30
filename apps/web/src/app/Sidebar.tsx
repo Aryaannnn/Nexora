@@ -17,8 +17,7 @@ import { ConversationList } from '../features/chat/ConversationList';
 import { useSession } from '../shared/session-store';
 
 /** The navigation on tablets and larger screens. Phones use MobileNav. */
-export function Sidebar(props: { hasMemory: boolean; onOpenAccount: () => void }) {
-  const { hasMemory, onOpenAccount } = props;
+export function Sidebar({ onOpenAccount }: { onOpenAccount: () => void }) {
   const email = useSession((state) => state.session?.user.email) ?? '';
   const [isOpen, setIsOpen] = useState(() => window.innerWidth >= 1024);
 
@@ -62,7 +61,7 @@ export function Sidebar(props: { hasMemory: boolean; onOpenAccount: () => void }
         <Place to="/" label="Home" icon={House} isOpen={isOpen} />
         <Place to="/tasks" label="Tasks" icon={ListTodo} isOpen={isOpen} />
         <Place to="/documents" label="Documents" icon={Files} isOpen={isOpen} />
-        {hasMemory && <Place to="/memory" label="Memory" icon={Brain} isOpen={isOpen} />}
+        <Place to="/memory" label="Memory" icon={Brain} isOpen={isOpen} />
         <Place to="/status" label="Status" icon={Activity} isOpen={isOpen} />
       </nav>
 

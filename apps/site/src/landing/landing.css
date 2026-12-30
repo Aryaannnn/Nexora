@@ -22,7 +22,7 @@ body {
   margin-inline: auto;
 }
 main > section {
-  padding-block: clamp(3rem, 7vw, 5.5rem);
+  padding-block: clamp(2rem, 5vw, 4rem);
   scroll-margin-top: 1rem;
 }
 h1 {
@@ -52,7 +52,7 @@ h2 ~ p,
 h2 ~ .plain {
   margin-top: 1rem;
 }
-:is(.intro, .features p, .facts dd, .steps p, .small, footer) {
+:is(.intro, .features p, .facts dd, .small, footer) {
   color: var(--soft);
 }
 main p a,
@@ -260,7 +260,7 @@ main .button.primary:hover {
   border-top: 1px solid var(--line-bright);
   padding-top: 1rem;
 }
-:is(.features p, .facts dd, .steps p) {
+:is(.features p, .facts dd) {
   margin-top: 0.25rem;
 }
 
@@ -300,27 +300,62 @@ main .button.primary:hover {
   color: var(--ink);
 }
 
-.steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1.75rem 2.5rem;
-  margin-block: 2.5rem;
-  counter-reset: step;
+/* "8 %" stays on one line. */
+[data-voice] {
+  white-space: nowrap;
 }
-.steps li {
-  counter-increment: step;
-}
-.steps li::before {
+.sample {
   display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  margin-bottom: 0.8rem;
-  place-items: center;
-  border-radius: 50%;
-  background: rgb(91 149 255 / 0.18);
-  color: var(--cyan);
-  content: counter(step);
-  font-weight: 620;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-block: 1.5rem;
+}
+.sample .small {
+  margin: 0;
+}
+.sample .button {
+  gap: 0.65rem;
+  cursor: pointer;
+}
+.sample .button[hidden] {
+  display: none;
+}
+.sample svg {
+  width: 1.2rem;
+  fill: var(--cyan);
+}
+.sample button:not(.playing) .stop,
+.sample .playing .play {
+  display: none;
+}
+.split .plain li + li {
+  margin-top: 0.6rem;
+}
+.limits {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1.5rem 3rem;
+}
+.limits .small {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin: 0;
+}
+
+.built {
+  margin-top: 2.5rem;
+  font-size: 1.2rem;
+}
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1.1rem 2rem;
+  margin-top: 1rem;
+}
+.parts dd {
+  color: var(--soft);
+  font-size: 0.95rem;
 }
 
 .scores {
@@ -352,7 +387,8 @@ main .button.primary:hover {
   padding-right: 0;
   text-align: right;
 }
-.facts + .note {
+.features + .note,
+h2 ~ .note {
   margin-top: 2rem;
 }
 .end {

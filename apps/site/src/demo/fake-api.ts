@@ -1,13 +1,18 @@
 import type {
+  AddMemory,
   AddTask,
   AnswerEvent,
   AnswerPlan,
+  ChangeMemory,
   EditPlan,
   EmailDraft,
+  Memory,
+  MemorySettings,
   Message,
   SendMessage,
   Task,
 } from '@assistant/contracts';
+import { findSecret } from '../../../api/src/modules/memories/secrets';
 import { searchFiles } from './files';
 import { answerTo } from './prepared';
 import { filesOf, load, save, type DemoChat, type DemoData } from './store';
@@ -41,6 +46,7 @@ export function createFakeApi(pace = 1) {
       .map(decodeURIComponent);
     if (area === 'conversations') return chats(method, id, rest, body);
     if (area === 'tasks') return tasks(method, id, body);
+    if (area === 'memories') return memories(method, id, body);
     if (area === 'documents') return documents(method, id, rest, path, body);
     return missing();
   }
@@ -256,6 +262,41 @@ export function createFakeApi(pace = 1) {
     if (method === 'PATCH') return json(Object.assign(task, body));
     data.tasks = data.tasks.filter((one) => one !== task);
     return done();
+  }
+
+  function memories(method: string, id: string | undefined, body: unknown) {
+    if (id === 'settings') {
+      if (method === 'PATCH') data.isMemoryOn = (body as MemorySettings).isOn;
+      return json({ isOn: data.isMemoryOn } satisfies MemorySettings);
+    }
+    if (method === 'GET') return json(data.memories);
+    if (method === 'DELETE' || id === 'delete-all') {
+      data.memories = data.memories.filter((one) => id !== 'delete-all' && one.id !== id);
+      return done();
+    }
+    // The same rules as in our API.
+    if (!data.isMemoryOn) {
+      const message = 'Memory is off. Turn it on to change this.';
+      return problem(409, 'MEMORY_OFF', message);
+    }
+    const { text } = body as ChangeMemory;
+    const secret = text && findSecret(text);
+    if (secret) {
+      const message = `This looks like it contains ${secret}, so it was not saved.`;
+      return problem(400, 'LOOKS_LIKE_A_SECRET', message);
+    }
+    if (id === undefined) {
+      const memory: Memory = {
+        ...{ id: crypto.randomUUID(), ...(body as AddMemory) },
+        ...{ isPaused: false, createdAt: now(), changedAt: null },
+      };
+      data.memories.unshift(memory);
+      return json(memory, 201);
+    }
+    const memory = data.memories.find((one) => one.id === id);
+    if (!memory) return missing();
+    Object.assign(memory, body, text !== undefined && { changedAt: now() });
+    return json(memory);
   }
 
   function documents(

@@ -8,13 +8,12 @@ import { ThemeChoice } from './ThemeChoice';
 
 interface AccountDialogProps {
   canLogOut: boolean;
-  hasMemory: boolean;
   canSpeak: boolean;
   onClose: () => void;
 }
 
 export function AccountDialog(props: AccountDialogProps) {
-  const { canLogOut, hasMemory, canSpeak, onClose } = props;
+  const { canLogOut, canSpeak, onClose } = props;
   const email = useSession((state) => state.session?.user.email);
 
   return (
@@ -27,16 +26,14 @@ export function AccountDialog(props: AccountDialogProps) {
       </div>
       {canSpeak && <ReadAloudChoice />}
       {/* There is no room for these in the bar on a phone. */}
-      {hasMemory && (
-        <Link
-          to="/memory"
-          onClick={onClose}
-          className="flex min-h-12 items-center gap-2 border-b border-line md:hidden"
-        >
-          <Brain className="size-4.5 text-soft" aria-hidden="true" />
-          Memory
-        </Link>
-      )}
+      <Link
+        to="/memory"
+        onClick={onClose}
+        className="flex min-h-12 items-center gap-2 border-b border-line md:hidden"
+      >
+        <Brain className="size-4.5 text-soft" aria-hidden="true" />
+        Memory
+      </Link>
       <Link
         to="/status"
         onClick={onClose}

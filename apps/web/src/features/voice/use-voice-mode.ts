@@ -80,6 +80,8 @@ export const needsClick = ({ tools }: Pick<Message, 'tools'>) =>
 const prepare = (step: 'new-chat' | 'listening' | 'closed') =>
   apiSend<void>('PUT', `/speech/ready?step=${step}`).catch(() => {});
 
+export type VoiceMode = ReturnType<typeof useVoiceMode>;
+
 /**
  * A spoken conversation: listen, write down, send, read aloud, and listen again. It uses
  * the same requests as the chat page. What was said gets no other rights than typed text.
@@ -428,6 +430,8 @@ export function useVoiceMode(
 
   return {
     ...{ ...state, answer, chatError: chat.data ? null : chat.error },
+    /** How far the voice of Nexora is. */
+    speech: useListen((now) => now.step),
     ...{ isMuted, language, tap, stop, toggleMute },
     edit: () => {
       clearTimeout(timer.current);
