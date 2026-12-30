@@ -15,6 +15,8 @@ import type { Dependency } from './modules/health/health.service.js';
 import { memoryRoutes, memoryToolRoutes } from './modules/memories/memories.routes.js';
 import type { MemoriesService } from './modules/memories/memories.service.js';
 import type { MemoryTools } from './modules/memories/memory-tools.js';
+import { speechRoutes } from './modules/speech/speech.routes.js';
+import type { SpeechService } from './modules/speech/speech.service.js';
 import type { TaskTools } from './modules/tasks/task-tools.js';
 import { taskRoutes, taskToolRoutes } from './modules/tasks/tasks.routes.js';
 import type { TasksService } from './modules/tasks/tasks.service.js';
@@ -30,6 +32,7 @@ export interface AppDependencies {
   documents: DocumentsService;
   memories: MemoriesService;
   memoryTools: Pick<MemoryTools, 'suggest'>;
+  speech: SpeechService;
   tasks: TasksService;
   taskTools: TaskTools;
   /** Send cookies over HTTPS only. True in production. */
@@ -52,6 +55,7 @@ export function createApp({
   documents,
   memories,
   memoryTools,
+  speech,
   tasks,
   taskTools,
   secureCookies,
@@ -70,6 +74,7 @@ export function createApp({
   app.use('/api/v1/conversations', cardRoutes(auth, cards));
   app.use('/api/v1/documents', documentRoutes(auth, documents));
   app.use('/api/v1/memories', memoryRoutes(auth, memories));
+  app.use('/api/v1/speech', speechRoutes(auth, speech));
   app.use('/api/v1/tasks', taskRoutes(auth, tasks));
   // The web server passes on only /api, so browsers do not get here. Even if one did,
   // it would need a signed pass.

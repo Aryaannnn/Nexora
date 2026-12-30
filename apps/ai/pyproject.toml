@@ -5,6 +5,7 @@ description = "AI service: prompts, agent loop, memory and retrieval"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168.5",
+    "faster-whisper>=1.2.1",
     "httpx2>=2.18.2",
     "numpy>=2.0",
     "pydantic-settings>=2.16.4",
@@ -34,7 +35,7 @@ files = ["app", "evals", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = "pypdfium2.*" # It has no type information.
+module = ["pypdfium2.*", "faster_whisper.*"] # They have no type information.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

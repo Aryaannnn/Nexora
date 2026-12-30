@@ -22,8 +22,14 @@ export const routes: RouteObject[] = [
   {
     element: <Layout canLogOut={false} hasMemory={false} />,
     children: [
-      { path: '/', element: <HomePage prompts={PROMPTS} intro={INTRO} /> },
-      { path: '/chats/:chatId', element: <ChatPage suggestFor={suggestFor} /> },
+      {
+        path: '/',
+        element: <HomePage prompts={PROMPTS} intro={INTRO} canSpeak={false} />,
+      },
+      {
+        path: '/chats/:chatId',
+        element: <ChatPage suggestFor={suggestFor} canSpeak={false} />,
+      },
       { path: '/tasks', element: <TasksPage /> },
       { path: '/documents', element: <DocumentsPage upload={<NoUpload />} /> },
       { path: '/documents/:documentId', element: <DocumentPage /> },

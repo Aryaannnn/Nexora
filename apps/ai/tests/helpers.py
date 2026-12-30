@@ -17,6 +17,7 @@ from app.documents.piece_store import MongoPieces, PieceStore
 from app.documents.reading import DocumentReader
 from app.documents.texts import DocumentTexts
 from app.main import create_app
+from app.speech.listening import Listener
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 
@@ -130,6 +131,7 @@ def build_app(
     reader: DocumentReader | None = None,
     texts: DocumentTexts | None = None,
     pieces: PieceStore | None = None,
+    listener: Listener | None = None,
 ) -> FastAPI:
     return create_app(
         list(dependencies),
@@ -141,6 +143,7 @@ def build_app(
         texts=texts or FakeTexts(),
         pieces=pieces or NoPieces(),
         embedding_model="embed",
+        listener=listener or Listener(Path("no-such-folder")),
     )
 
 

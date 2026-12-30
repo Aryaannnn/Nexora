@@ -25,6 +25,8 @@ export type { DocumentText } from './generated/document-text.js';
 export type { DependencyCheck, HealthReport } from './generated/health-report.js';
 export type { Memory } from './generated/memory.js';
 export type { EmbedMemories } from './generated/embed-memories.js';
+export type { HeardSpeech } from './generated/heard-speech.js';
+export type { Transcript } from './generated/transcript.js';
 export type { MemoryCard } from './generated/memory-card.js';
 export type { MemoryEmbeddings } from './generated/memory-embeddings.js';
 export type { MemorySettings } from './generated/memory-settings.js';

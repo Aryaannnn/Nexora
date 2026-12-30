@@ -43,10 +43,12 @@ const INTRO =
 interface HomePageProps {
   prompts?: Prompt[];
   intro?: string;
+  canSpeak?: boolean;
 }
 
 /** The start page, where every new chat begins. The public demo has its own words. */
-export function HomePage({ prompts = PROMPTS, intro = INTRO }: HomePageProps) {
+export function HomePage(props: HomePageProps) {
+  const { prompts = PROMPTS, intro = INTRO, canSpeak } = props;
   const navigate = useNavigate();
   const create = useCreateChat();
   const send = useSendMessage();
@@ -110,6 +112,7 @@ export function HomePage({ prompts = PROMPTS, intro = INTRO }: HomePageProps) {
               onTextChange={setText}
               isBusy={create.isPending}
               onSend={start}
+              canSpeak={canSpeak}
             />
             <DocumentPicker choice={choice} onChoose={setChoice} />
           </div>

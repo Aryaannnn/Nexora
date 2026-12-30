@@ -23,6 +23,7 @@ from app.contracts.generated.document_text import DocumentPage, DocumentText
 from app.contracts.generated.embed_memories import EmbedMemories
 from app.contracts.generated.found_pieces import FoundPiece, FoundPieces
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
+from app.contracts.generated.heard_speech import HeardSpeech
 from app.contracts.generated.memory_embeddings import MemoryEmbeddings
 from app.contracts.generated.prepare_document import PrepareDocument
 from app.contracts.generated.read_document import ReadDocument
@@ -59,6 +60,7 @@ __all__ = [
     "FoundPiece",
     "FoundPieces",
     "HealthReport",
+    "HeardSpeech",
     "MemoryEmbeddings",
     "PrepareDocument",
     "PreparingDocument",

@@ -4,6 +4,7 @@ import type {
   ChatRequest,
   EmbedMemories,
   HealthReport,
+  HeardSpeech,
   MemoryEmbeddings,
 } from '@assistant/contracts';
 import { z } from 'zod';
@@ -11,6 +12,7 @@ import type { AskAi } from '../modules/chat/chat.service.js';
 import type { Dependency } from '../modules/health/health.service.js';
 import type { CollectRecord } from '../modules/chat/receipts.js';
 import type { EmbedMemories as AskForEmbeddings } from '../modules/memories/memory-picker.js';
+import type { Listen } from '../modules/speech/speech.service.js';
 import { AppError } from '../shared/app-error.js';
 import { openDoor } from '../shared/outgoing.js';
 
@@ -21,6 +23,8 @@ const CHAT_TIMEOUT_MS = 290_000;
 const RECORD_TIMEOUT_MS = 5000;
 // The embedding model may have to be loaded first.
 const EMBED_TIMEOUT_MS = 40_000;
+// The AI service gives up after 180 seconds, and may have to finish another one before.
+const SPEECH_TIMEOUT_MS = 290_000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -144,6 +148,14 @@ const embeddingsSchema = z.object({
   texts: z.array(vector),
 }) satisfies z.ZodType<MemoryEmbeddings>;
 
+const heardSchema = z.object({
+  text: z.string().max(4000),
+  language: z.enum(['en', 'hi']),
+  problem: z
+    .enum(['silence', 'damaged', 'too-long', 'model-missing', 'too-hard'])
+    .nullable(),
+}) satisfies z.ZodType<HeardSpeech>;
+
 const STATUS_FOR_REASON = { unavailable: 503, 'too-slow': 504, broken: 502 };
 
 export function createAiService(
@@ -244,7 +256,33 @@ export function createAiService(
     }
   };
 
-  return { dependency, askAi, collectRecord, embedMemories };
+  const listen: Listen = async (sound, language, { requestId, stopped }) => {
+    try {
+      const response = await send(`/internal/speech?language=${language}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'audio/wav',
+          'x-request-id': requestId,
+        },
+        body: new Uint8Array(sound),
+        signal: AbortSignal.any([stopped, AbortSignal.timeout(SPEECH_TIMEOUT_MS)]),
+      });
+      if (response.ok) return heardSchema.parse(await response.json());
+      await response.body?.cancel(); // Free the connection.
+      throw new Error(`AI service answered ${response.status}`);
+    } catch (cause) {
+      const problem = new AppError(
+        503,
+        'SPEECH_UNAVAILABLE',
+        'Speaking does not work now. You can still type.',
+      );
+      problem.cause = cause;
+      throw problem;
+    }
+  };
+
+  return { dependency, askAi, collectRecord, embedMemories, listen };
 }
 
 /** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */

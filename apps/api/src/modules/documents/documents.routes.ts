@@ -1,14 +1,12 @@
 import type { SearchDocuments } from '@assistant/contracts';
 import { Router, type Request } from 'express';
-import { once } from 'node:events';
 import { z } from 'zod';
 import { requireUser } from '../../middleware/require-user.js';
 import { AppError } from '../../shared/app-error.js';
+import { letRunOut } from '../../shared/let-run-out.js';
 import { parse } from '../../shared/parse.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { DocumentsService } from './documents.service.js';
-
-const RUN_OUT_MS = 10_000;
 
 const textQuery = z.object({
   first: z.coerce.number('Choose a page.').int().min(1).max(1_000_000).default(1),
@@ -75,17 +73,6 @@ export function documentRoutes(auth: AuthService, documents: DocumentsService): 
   });
 
   return router;
-}
-
-/**
- * Lets the rest of a refused file run into nothing. Otherwise the browser is still sending
- * when the answer comes, and shows a network error instead of the reason.
- */
-async function letRunOut(req: Request): Promise<void> {
-  if (req.complete) return;
-  req.resume();
-  const signal = AbortSignal.timeout(RUN_OUT_MS);
-  await once(req, 'end', { signal }).catch(() => {});
 }
 
 /** Headers can hold only simple letters, so the browser encodes the name. */

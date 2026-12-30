@@ -21,6 +21,7 @@ NODE_ONLY = {
     # Memories belong to Node.js. Python cannot read or write them.
     *("add-memory", "change-memory", "memory", "memory-settings"),
     *("answer-memory", "memory-card"),  # Nor can it say yes to one.
+    "transcript",  # What the browser gets.
     "document",  # Python knows a file only by its ID, never by its name.
     *("search-results", "source"),
     # Python can suggest a plan, but it has no shape to say yes to one.

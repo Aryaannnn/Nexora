@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HeardSpeech",
+  "description": "What the AI service heard in one recording. With a problem, the text is empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["text", "language", "problem"],
+  "properties": {
+    "text": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "language": {
+      "type": "string",
+      "enum": ["en", "hi"]
+    },
+    "problem": {
+      "type": ["string", "null"],
+      "enum": ["silence", "damaged", "too-long", "model-missing", "too-hard", null]
+    }
+  }
+}

@@ -7,7 +7,7 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev
 RUN useradd --create-home app
 # The user of this container must own the folder, also on a new, empty volume.
-RUN mkdir -p /data/documents && chown app:app /data/documents
+RUN mkdir -p /data/documents /data/speech-model && chown app:app /data/*
 COPY app app
 USER app
 

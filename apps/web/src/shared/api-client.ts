@@ -26,6 +26,18 @@ export function apiUpload<T>(path: string, file: File): Promise<T> {
   );
 }
 
+/** Sends a recording from memory. It never becomes a file. */
+export function apiSendSound<T>(
+  path: string,
+  sound: ArrayBuffer,
+  signal: AbortSignal,
+): Promise<T> {
+  const headers = { 'content-type': 'audio/wav' };
+  return withLogin((token) =>
+    send<T>(path, { method: 'POST', headers, body: sound, signal }, token),
+  );
+}
+
 /** Sends something and gives the answer event by event, while it is being made. */
 export async function* apiStream<T>(
   path: string,

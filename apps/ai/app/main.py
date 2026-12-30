@@ -9,6 +9,7 @@ from app.api.chat import chat_router
 from app.api.documents import documents_router
 from app.api.health import health_router
 from app.api.memories import memories_router
+from app.api.speech import speech_router
 from app.api.status import status_router
 from app.clients.memories_api import MemoriesApi
 from app.clients.tasks_api import TasksApi
@@ -25,6 +26,7 @@ from app.documents.preparing import ChatActivity, Preparer
 from app.documents.reading import DocumentReader
 from app.documents.search import DocumentSearch
 from app.documents.texts import DocumentTexts, MongoTexts
+from app.speech.listening import Listener
 from app.tools.calculate import Calculate
 from app.tools.current_time import CurrentTime
 from app.tools.documents import SearchDocuments
@@ -46,6 +48,7 @@ def create_app(
     texts: DocumentTexts,
     pieces: PieceStore,
     embedding_model: str,
+    listener: Listener,
 ) -> FastAPI:
     """Builds the app from its dependencies, so tests can supply fakes."""
     activity = ChatActivity()
@@ -66,6 +69,7 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health_router(dependencies))
     app.include_router(status_router(ollama, chat_model, embedding_model))
+    app.include_router(speech_router(listener, service_secret))
     app.include_router(memories_router(embedder, service_secret))
     app.include_router(chat_router(ollama, chat_model, toolbox, service_secret, activity))
     app.include_router(
@@ -108,6 +112,7 @@ def create_production_app() -> FastAPI:
         texts=MongoTexts(database),
         pieces=MongoPieces(database, settings.ollama_embedding_model),
         embedding_model=settings.ollama_embedding_model,
+        listener=Listener(settings.speech_model_dir),
     )
     work = app.router.lifespan_context
 

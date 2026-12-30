@@ -21,20 +21,22 @@ import {
 interface ChatPageProps {
   /** The public demo offers questions in some of its answers. */
   suggestFor?: (answer: Message) => string[];
+  canSpeak?: boolean;
 }
 
 /** One saved chat. New chats begin on the home page. */
-export function ChatPage({ suggestFor }: ChatPageProps) {
+export function ChatPage({ suggestFor, canSpeak }: ChatPageProps) {
   const { chatId = '' } = useParams();
   // The key gives each chat a fresh start, so a draft never moves along.
   return (
     <section key={chatId} className="flex h-full flex-col">
-      <OpenChat chatId={chatId} suggestFor={suggestFor} />
+      <OpenChat chatId={chatId} suggestFor={suggestFor} canSpeak={canSpeak} />
     </section>
   );
 }
 
-function OpenChat({ chatId, suggestFor }: ChatPageProps & { chatId: string }) {
+function OpenChat(props: ChatPageProps & { chatId: string }) {
+  const { chatId, suggestFor, canSpeak } = props;
   const [text, setText] = useState('');
   const chat = useChat(chatId);
   const send = useSendMessage();
@@ -242,6 +244,7 @@ function OpenChat({ chatId, suggestFor }: ChatPageProps & { chatId: string }) {
           // Before the server has started, there is nothing to stop yet.
           onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
           isStopping={stop.isPending}
+          canSpeak={canSpeak}
         />
         <DocumentPicker choice={choice} onChoose={setChoice} />
       </div>

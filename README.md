@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 6 of 13, memory, is complete.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. Voice comes next, and more after that.
+**Status: milestone 7 of 13, voice, has its first part.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing. Nexora does not speak yet; that comes next, and more after that.
 
 ## How it fits together
 
@@ -36,19 +36,25 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
    ollama pull embeddinggemma
    ```
 
-4. Start everything:
+4. If you want to speak to Nexora, download the speech model, 0.5 GB. You can also do this later.
+
+   ```bash
+   docker compose run --rm speech-model
+   ```
+
+5. Start everything:
 
    ```bash
    docker compose up --build --wait --remove-orphans
    ```
 
-5. Open <http://localhost:5173> and create an account. If something does not work, <http://localhost:5173/status> names what is missing and how to fix it.
+6. Open <http://localhost:5173> and create an account. If something does not work, <http://localhost:5173/status> names what is missing and how to fix it.
 
-| To do this                                     | Run                                   |
-| ---------------------------------------------- | ------------------------------------- |
-| Follow the logs                                | `docker compose logs --follow api ai` |
-| Stop everything                                | `docker compose down`                 |
-| Stop and delete all local data, also documents | `docker compose down --volumes`       |
+| To do this                                                          | Run                                   |
+| ------------------------------------------------------------------- | ------------------------------------- |
+| Follow the logs                                                     | `docker compose logs --follow api ai` |
+| Stop everything                                                     | `docker compose down`                 |
+| Stop and delete all local data, also documents and the speech model | `docker compose down --volumes`       |
 
 Changes inside the `src` and `app` folders appear at once. After changing a package file or `.env`, run the start command again.
 
@@ -62,7 +68,7 @@ Changes inside the `src` and `app` folders appear at once. After changing a pack
 tailscale serve --bg 5173
 ```
 
-It prints an address that ends in `.ts.net`. Open it on your phone. Only devices in your Tailscale network can reach it. **Do not use `tailscale funnel`:** that opens the page to the whole internet. To stop, run `tailscale serve reset`, which removes everything you serve this way.
+It prints an address that ends in `.ts.net`. Open it on your phone. This address also makes the microphone work. Only devices in your Tailscale network can reach it. **Do not use `tailscale funnel`:** that opens the page to the whole internet. To stop, run `tailscale serve reset`, which removes everything you serve this way.
 
 Nexora itself still listens only on `127.0.0.1`. What you read on the phone travels there encrypted, and the receipt does not count that.
 
@@ -137,6 +143,26 @@ CI fails if the generated files do not match the schemas.
 - Editing a message removes every message after it for good, and answers it again. The page says so first.
 - You see only your own chats. Another person's chat looks as if it does not exist.
 - Deleting a chat removes it and its messages for good.
+
+## Speaking
+
+Click the microphone next to the message box, speak, and click again. A moving wave shows that Nexora hears you. The text goes into the box, where you can correct it. Nexora never sends it by itself.
+
+- First download the speech model, once. It has 0.5 GB, always the same version, and each file is compared with its fingerprint. This is the only command that contacts Hugging Face:
+
+  ```bash
+  docker compose run --rm speech-model
+  ```
+
+- **Your voice stays on your devices and is never saved.** The page keeps it in memory and sends it to Node.js, which sends it to Python. A small separate program writes down the words and ends. It cannot write files or open connections. Nothing you say is in the database or in the logs.
+- One thing we cannot prevent: when memory is full, Windows may move parts of any program to its own swap file for a while.
+- A recording has at most 60 seconds, and then stops by itself. Each person can have one at a time.
+- Nexora understands English and Hindi. "Automatic" decides from the sound. For a very short recording it is safer to choose the language, while you record.
+- With the keyboard: Tab to the microphone, Enter or Space to start and to stop, Escape to cancel.
+- Spoken text is treated like typed text and gets no extra rights. The receipt does not say whether you spoke or typed.
+- On your phone, use the `https` address from `tailscale serve`. Browsers do not allow the microphone on other addresses.
+- Without Docker, set `SPEECH_MODEL_DIR` to a folder with the model. On Windows the limit for memory does not work there.
+- It makes mistakes, above all with names and in Hindi. [This note](docs/decisions/0013-speaking.md) has the numbers.
 
 ## The receipt
 

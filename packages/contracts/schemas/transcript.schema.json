@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Transcript",
+  "description": "What somebody said, as text for the message box. Nothing is saved, and only the person can send it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["text", "language"],
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "language": {
+      "type": "string",
+      "enum": ["en", "hi"]
+    }
+  }
+}

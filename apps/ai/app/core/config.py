@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     api_url: str = "http://localhost:4000"
     # The files that people upload. Node.js writes them, and this service only reads.
     documents_dir: Path = Path("../../data/documents")
+    # The speech model. A command puts it there once, and this service only reads it.
+    speech_model_dir: Path = Path("../../data/speech-model")
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
     ollama_embedding_model: str = Field(default="embeddinggemma", min_length=1)

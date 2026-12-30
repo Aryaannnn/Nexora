@@ -72,11 +72,14 @@ services:
       # The same value as in `api`, so that only our API can ask for answers.
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
       DOCUMENTS_DIR: /data/documents
+      SPEECH_MODEL_DIR: /data/speech-model
     extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
     volumes:
       - ./apps/ai/app:/srv/app:ro
       # Read-only: the files belong to the API. Python only reads them.
       - document-files:/data/documents:ro
+      # Read-only too. Only the command below can put a model there.
+      - speech-model:/data/speech-model:ro
     depends_on:
       mongodb: { condition: service_healthy }
     healthcheck:
@@ -88,6 +91,16 @@ services:
       interval: 5s
       timeout: 4s
       retries: 10
+
+  # Downloads the speech model, once: `docker compose run --rm speech-model`
+  # It never starts by itself, and it is the only part that contacts Hugging Face.
+  speech-model:
+    profiles: [setup]
+    build: { context: apps/ai, target: dev }
+    command: ['python', '/setup/download_speech_model.py', '/data/speech-model']
+    volumes:
+      - ./apps/ai/scripts/download_speech_model.py:/setup/download_speech_model.py:ro
+      - speech-model:/data/speech-model
 
   mongodb:
     image: mongo:8.0
@@ -106,4 +119,5 @@ services:
 
 volumes:
   mongo-data:
+  speech-model: # Downloaded once. Without it you can still type.
   document-files: # What people upload. No other container and no web server sees it.
