@@ -78,6 +78,8 @@ export function createServer() {
   const memories: Memory[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
   const cardRequests: { action: string; body: object }[] = [];
+  const refuse = (status: number, message: string) =>
+    Response.json({ code: 'NO', message, requestId: 'r1' }, { status });
   const state = {
     isOffline: false,
     isMemoryOn: true,
@@ -88,12 +90,13 @@ export function createServer() {
     /** Why the next request about a card is refused. */
     cardError: undefined as string | undefined,
     beforeCard: async () => {},
+    /** How an answer is read aloud. */
+    listen: async (_messageId: string, _signal?: AbortSignal | null): Promise<Response> =>
+      refuse(503, 'The voice is missing.'),
     ai: says('I am', ' Nexora.'),
     /** Breaks the connection to the browser. The answer itself goes on. */
     cutConnection: () => {},
   };
-  const refuse = (status: number, message: string) =>
-    Response.json({ code: 'NO', message, requestId: 'r1' }, { status });
   const withoutMessages = ({ messages: _messages, ...chat }: StoredChat) => chat;
 
   function addChat(title: string, ...contents: string[]): StoredChat {
@@ -224,6 +227,7 @@ export function createServer() {
 
     const chat = chats.find((one) => one.id === id);
     if (!chat) return refuse(404, 'This chat does not exist.');
+    if (change === 'listen') return state.listen(messageId!, init?.signal);
     if (part === 'stop') {
       stops.get(chat.id)?.();
       return new Response(null, { status: 204 });
@@ -311,10 +315,12 @@ export function write(text: string) {
   fireEvent.change(box(), { target: { value: text } });
   fireEvent.keyDown(box(), { key: 'Enter' });
 }
-/** The words of each message, without the line about its receipt. */
+/** The words of each message, without the line with its receipt and "Listen". */
 export const bubbles = () =>
   screen
     .queryAllByRole('article')
-    .map((bubble) => bubble.textContent.replace(/(No receipt|Receipt: [\w ]+)$/, ''));
+    .map((bubble) =>
+      bubble.textContent.replace(/(No receipt(Listen)?|Receipt: [\w ]+)$/, ''),
+    );
 export const click = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));

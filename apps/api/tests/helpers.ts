@@ -9,6 +9,7 @@ import type { Dependency } from '../src/modules/health/health.service.js';
 import type { MemoriesService } from '../src/modules/memories/memories.service.js';
 import type { ChatMemories } from '../src/modules/memories/memory-tools.js';
 import type { SpeechService } from '../src/modules/speech/speech.service.js';
+import type { VoiceService } from '../src/modules/speech/voice.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
 import type { TasksService } from '../src/modules/tasks/tasks.service.js';
 import { createLogger } from '../src/shared/logger.js';
@@ -93,6 +94,8 @@ export const noMemories: MemoriesService = {
 /** For tests that are not about speaking. */
 export const noSpeech: SpeechService = { transcribe: notAvailable };
 
+export const noVoice: VoiceService = { read: notAvailable };
+
 /** For tests that are not about study plans. */
 export const noPlans: Plans = { finish: async () => {}, wasAdded: async () => false };
 export const noCards: CardsService = {
@@ -159,6 +162,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     speech: noSpeech,
     tasks: noTasks,
     taskTools: noTaskTools,
+    voice: noVoice,
     secureCookies: false,
     ...overrides,
   });

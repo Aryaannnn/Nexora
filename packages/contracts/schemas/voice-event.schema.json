@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VoiceEvent",
+  "description": "What the AI service sends while it reads an answer aloud, one per line.",
+  "oneOf": [
+    {
+      "title": "VoiceSound",
+      "description": "The sound of one sentence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "sound"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sound"
+        },
+        "sound": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000000,
+          "description": "Base64 of 24 kHz, one channel, 16 bit, the low byte first."
+        }
+      }
+    },
+    {
+      "title": "VoiceDone",
+      "description": "Everything was said.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "done"
+        }
+      }
+    },
+    {
+      "title": "VoiceFailed",
+      "description": "The voice stopped.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["model-missing", "too-hard", "busy"]
+        }
+      }
+    }
+  ]
+}

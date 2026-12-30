@@ -8,6 +8,7 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "httpx2>=2.18.2",
     "numpy>=2.0",
+    "onnxruntime>=1.20",
     "pydantic-settings>=2.16.4",
     "pymongo>=4.20.3",
     "pypdfium2>=5.16.1",
@@ -35,7 +36,7 @@ files = ["app", "evals", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "faster_whisper.*"] # They have no type information.
+module = ["pypdfium2.*", "faster_whisper.*", "onnxruntime.*"] # They have no type information.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

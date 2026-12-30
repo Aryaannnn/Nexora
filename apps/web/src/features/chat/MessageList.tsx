@@ -23,6 +23,8 @@ interface MessageListProps {
   /** Questions to show in an answer, and what a click on one does. */
   suggestFor?: (answer: Message) => string[];
   onSuggestion: (question: string) => void;
+  /** The public demo has no voice. */
+  canSpeak?: boolean;
   /** While an answer is being written, nothing can be changed. */
   canChange: boolean;
 }
@@ -43,6 +45,7 @@ export function MessageList(props: MessageListProps) {
         <Answer
           key={id}
           {...message}
+          listen={props.canSpeak === false ? undefined : { chatId, messageId: id }}
           savedAs={canChange ? { chatId, messageId: id } : undefined}
           suggestions={
             props.suggestFor && {

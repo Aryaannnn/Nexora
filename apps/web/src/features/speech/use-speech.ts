@@ -8,6 +8,7 @@ import {
   openMicrophone,
   type Microphone,
 } from './microphone';
+import { setMicrophoneOn } from './use-listen';
 import { setVoiceLevel } from './voice-level';
 
 export const LANGUAGES = { auto: 'Automatic', en: 'English', hi: 'Hindi' };
@@ -50,6 +51,13 @@ export function useSpeech(onText: (text: string) => void) {
     if (isRecording) return () => setVoiceLevel(0);
   }, [isRecording]);
 
+  // Also after a failure, and when the person opens another page.
+  const isOff = state.step === 'idle' || state.step === 'writing';
+  useEffect(() => {
+    if (isOff) setMicrophoneOn(false);
+  }, [isOff]);
+  useEffect(() => () => setMicrophoneOn(false), []);
+
   function cancel() {
     drop();
     setState({ step: 'idle' });
@@ -57,6 +65,7 @@ export function useSpeech(onText: (text: string) => void) {
 
   async function start() {
     drop();
+    setMicrophoneOn(true); // Nexora is quiet from this moment on.
     const mine = current.current;
     const isMine = () => current.current === mine;
     setProblem(undefined);

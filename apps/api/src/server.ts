@@ -23,6 +23,7 @@ import { createMemoriesService } from './modules/memories/memories.service.js';
 import { createMemoryPicker } from './modules/memories/memory-picker.js';
 import { createMemoryTools } from './modules/memories/memory-tools.js';
 import { createSpeechService } from './modules/speech/speech.service.js';
+import { createVoiceService } from './modules/speech/voice.service.js';
 import { createTaskPasses } from './modules/tasks/task-pass.js';
 import { createTaskTools } from './modules/tasks/task-tools.js';
 import { createTasksRepository } from './modules/tasks/tasks.repository.js';
@@ -86,6 +87,7 @@ const app = createApp({
   speech: createSpeechService(aiService.listen),
   tasks: createTasksService(tasks, plans),
   taskTools,
+  voice: createVoiceService(messages, aiService.say),
   secureCookies: env.NODE_ENV === 'production',
 });
 

@@ -77,7 +77,7 @@ describe('what search engines and other pages see', () => {
 it('marks everything that is not finished as planned', () => {
   const planned = [...landing.querySelectorAll('.planned li')];
   expect(planned.map((one) => one.querySelector('b')?.textContent)).toEqual([
-    'Nexora speaks its answers',
+    'A voice mode for hands-free talking',
   ]);
   expect(planned.every((one) => one.textContent?.includes('Planned'))).toBe(true);
 });
@@ -99,6 +99,25 @@ it('shows speaking as finished, with the mistakes from the note', () => {
     voice?.querySelector(`[data-voice=${language}]`)?.textContent;
   expect(shown('en')).toBe(english?.trim());
   expect(shown('hi')).toBe(hindi?.trim());
+});
+
+it('shows listening as finished, with the times from the note', () => {
+  const listen = landing.querySelector('#listen');
+  expect(listen?.textContent).toContain('The demo does not show this part');
+  expect(listen?.textContent).toContain('Hindi has only simple quality');
+  const row = read('../../docs/decisions/0014-nexora-speaks.md')
+    .split('\n')
+    .find((line) => line.startsWith('| 2 sentences, English'));
+  // "2.8 to 3.4 s" is "about 3".
+  const about = (cell: string) => {
+    const [least = 0, most = 0] = (cell.match(/[\d.]+/g) ?? []).map(Number);
+    return String(Math.round((least + most) / 2));
+  };
+  const [, , alone, , busy] = row!.split('|');
+  const shown = (when: string) =>
+    listen?.querySelector(`[data-listen=${when}]`)?.textContent;
+  expect(shown('alone')).toBe(about(alone!));
+  expect(shown('busy')).toBe(about(busy!));
 });
 
 it('loads nothing from other servers, and lets scripts send nothing', () => {

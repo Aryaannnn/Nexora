@@ -17,6 +17,8 @@ import type { MemoriesService } from './modules/memories/memories.service.js';
 import type { MemoryTools } from './modules/memories/memory-tools.js';
 import { speechRoutes } from './modules/speech/speech.routes.js';
 import type { SpeechService } from './modules/speech/speech.service.js';
+import { voiceRoutes } from './modules/speech/voice.routes.js';
+import type { VoiceService } from './modules/speech/voice.service.js';
 import type { TaskTools } from './modules/tasks/task-tools.js';
 import { taskRoutes, taskToolRoutes } from './modules/tasks/tasks.routes.js';
 import type { TasksService } from './modules/tasks/tasks.service.js';
@@ -35,6 +37,7 @@ export interface AppDependencies {
   speech: SpeechService;
   tasks: TasksService;
   taskTools: TaskTools;
+  voice: VoiceService;
   /** Send cookies over HTTPS only. True in production. */
   secureCookies: boolean;
 }
@@ -58,6 +61,7 @@ export function createApp({
   speech,
   tasks,
   taskTools,
+  voice,
   secureCookies,
 }: AppDependencies): Express {
   const app = express();
@@ -72,6 +76,7 @@ export function createApp({
   app.use('/api/v1/me', meRoutes(auth));
   app.use('/api/v1/conversations', chatRoutes(auth, chat));
   app.use('/api/v1/conversations', cardRoutes(auth, cards));
+  app.use('/api/v1/conversations', voiceRoutes(auth, voice));
   app.use('/api/v1/documents', documentRoutes(auth, documents));
   app.use('/api/v1/memories', memoryRoutes(auth, memories));
   app.use('/api/v1/speech', speechRoutes(auth, speech));

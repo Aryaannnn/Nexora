@@ -1,21 +1,27 @@
 import asyncio
 import logging
 import time
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.our_api import only_our_api
-from app.contracts import HeardSpeech
+from app.contracts import HeardSpeech, ReadAloud, VoiceDone, VoiceFailed, VoiceSound
 from app.speech.listening import Heard, Language, Listener
+from app.speech.speaking import Speaker
 from app.speech.transcribe import MAX_BYTES
 
 logger = logging.getLogger("app.speech")
 
 LOOK_SECONDS = 0.3
+# The program of an answer that was just stopped needs a moment to end.
+WAIT_SECONDS = 3
 
 
-def speech_router(listener: Listener, secret: str) -> APIRouter:
+def speech_router(listener: Listener, speaker: Speaker, secret: str) -> APIRouter:
     router = APIRouter(
         prefix="/internal/speech",
         tags=["internal"],
@@ -23,6 +29,7 @@ def speech_router(listener: Listener, secret: str) -> APIRouter:
     )
     # One at a time: each needs several processor cores and much memory.
     turn = asyncio.Lock()
+    voice = asyncio.Lock()
 
     async def listen(recording: bytes, language: Language) -> Heard:
         async with turn:
@@ -64,4 +71,46 @@ def speech_router(listener: Listener, secret: str) -> APIRouter:
             text=heard.text, language=heard.language, problem=heard.problem
         )
 
+    @router.post("/aloud")
+    async def read_aloud(answer: ReadAloud) -> StreamingResponse:
+        """Says an answer: one VoiceEvent per line, and one line for each sentence."""
+        return StreamingResponse(say(answer), media_type="application/x-ndjson")
+
+    async def say(answer: ReadAloud) -> AsyncGenerator[str]:
+        started_at = time.perf_counter()
+
+        def elapsed_ms() -> int:
+            return round((time.perf_counter() - started_at) * 1000)
+
+        try:
+            await asyncio.wait_for(voice.acquire(), WAIT_SECONDS)
+        except TimeoutError:
+            yield line(VoiceFailed(type="failed", reason="busy"))
+            return
+        first_sound_ms: int | None = None
+        # Stays "stopped" if Node.js hangs up. aclosing() then ends the program.
+        outcome = "stopped"
+        try:
+            async with aclosing(speaker.speak(answer.sentences)) as events:
+                async for event in events:
+                    if not isinstance(event, VoiceSound):
+                        outcome = getattr(event, "reason", event.type)
+                    elif first_sound_ms is None:
+                        first_sound_ms = elapsed_ms()
+                    yield line(event)
+        finally:
+            voice.release()
+            # Never a word of it. Only how much, how long, and whether it worked.
+            fields = {
+                "sentences": len(answer.sentences),
+                "outcome": outcome,
+                "firstSoundMs": first_sound_ms,
+                "durationMs": elapsed_ms(),
+            }
+            logger.info("answer read aloud", extra={"fields": fields})
+
     return router
+
+
+def line(event: VoiceSound | VoiceDone | VoiceFailed) -> str:
+    return event.model_dump_json() + "\n"

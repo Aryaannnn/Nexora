@@ -2,6 +2,7 @@ import type { Receipt as ReceiptData } from '@assistant/contracts';
 import { useState, type ReactNode } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { Orb } from '../../components/Orb';
+import { voiceLevel } from '../speech/voice-level';
 import { useDocuments } from '../documents/use-documents';
 import { STATES } from './states';
 import {
@@ -55,7 +56,7 @@ function Details({ receipt }: { receipt: ReceiptData }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-2">
-        <Orb tone={tone} className="-my-2 -ml-3 w-20 shrink-0" />
+        <Orb tone={tone} voice={voiceLevel} className="-my-2 -ml-3 w-20 shrink-0" />
         <p className={`flex items-center gap-2 text-lg font-semibold ${text}`}>
           <Icon className="size-5 shrink-0" aria-hidden="true" />
           {label}

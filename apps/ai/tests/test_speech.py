@@ -9,16 +9,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.speech.listening import (
-    TRANSCRIBE,
-    Heard,
-    Language,
-    Listener,
-    understand,
-)
+from app.speech import safety
+from app.speech.listening import Heard, Language, Listener, understand
 from app.speech.transcribe import FILES, MAX_BYTES
 from tests.helpers import SECRET, build_app
 
+SAFETY = safety.__file__
 HEADERS = {"authorization": f"Bearer {SECRET}", "content-type": "audio/wav"}
 
 
@@ -89,7 +85,7 @@ def test_the_program_gets_the_recording_and_no_secrets(
 def test_the_program_cannot_save_anything_or_go_online(tmp_path: Path) -> None:
     code = f"""
 import ctypes, importlib.util, json, socket
-spec = importlib.util.spec_from_file_location("transcribe", {str(TRANSCRIBE)!r})
+spec = importlib.util.spec_from_file_location("safety", {str(SAFETY)!r})
 program = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(program)
 program.limit(500, 5, 1)

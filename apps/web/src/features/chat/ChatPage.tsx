@@ -1,11 +1,12 @@
 import type { Message } from '@assistant/contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, LINK } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
 import { ApiRequestError, messageFor } from '../../shared/http';
 import { ChatHeader } from './ChatHeader';
 import { DocumentPicker, useDocumentChoice } from './DocumentPicker';
+import { prepareToRead, readNewAnswer } from '../speech/use-listen';
 import { MessageBox } from './MessageBox';
 import { MessageList } from './MessageList';
 import { newMessage } from './new-message';
@@ -57,7 +58,19 @@ function OpenChat(props: ChatPageProps & { chatId: string }) {
 
   const jumpDown = () => setJump((count) => count + 1);
 
+  // A new answer that arrived while this page was open, and that nobody stopped.
+  const newAnswer = chat.data?.messages.at(-1);
+  const wasPending = useRef(isPending);
+  useEffect(() => {
+    const isNew = wasPending.current && last?.status === 'success';
+    wasPending.current = isPending;
+    if (!isNew || canSpeak === false || newAnswer?.role !== 'assistant') return;
+    if (newAnswer.isStopped) return;
+    readNewAnswer({ chatId, messageId: newAnswer.id });
+  }, [isPending, last?.status, newAnswer, canSpeak, chatId]);
+
   function ask(next: Sending) {
+    prepareToRead();
     stop.reset();
     send.mutate(next);
     if (next.action !== 'edit') jumpDown();
@@ -226,6 +239,7 @@ function OpenChat(props: ChatPageProps & { chatId: string }) {
         onSuggestion={(question) =>
           ask({ action: 'send', chatId, message: newMessage(question, 'auto') })
         }
+        canSpeak={canSpeak}
         canChange={!isWaiting}
       />
       {stop.error && isWaiting && (

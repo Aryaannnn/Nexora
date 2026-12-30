@@ -6,6 +6,7 @@ import type {
   HealthReport,
   HeardSpeech,
   MemoryEmbeddings,
+  VoiceEvent,
 } from '@assistant/contracts';
 import { z } from 'zod';
 import type { AskAi } from '../modules/chat/chat.service.js';
@@ -13,6 +14,7 @@ import type { Dependency } from '../modules/health/health.service.js';
 import type { CollectRecord } from '../modules/chat/receipts.js';
 import type { EmbedMemories as AskForEmbeddings } from '../modules/memories/memory-picker.js';
 import type { Listen } from '../modules/speech/speech.service.js';
+import type { Say } from '../modules/speech/voice.service.js';
 import { AppError } from '../shared/app-error.js';
 import { openDoor } from '../shared/outgoing.js';
 
@@ -25,6 +27,8 @@ const RECORD_TIMEOUT_MS = 5000;
 const EMBED_TIMEOUT_MS = 40_000;
 // The AI service gives up after 180 seconds, and may have to finish another one before.
 const SPEECH_TIMEOUT_MS = 290_000;
+// A long answer takes many minutes to read. The AI service gives up after 15.
+const VOICE_TIMEOUT_MS = 910_000;
 
 // Types disappear when the program runs, so data from another service is checked
 // here. `satisfies` makes TypeScript complain if this stops matching the contract.
@@ -156,6 +160,15 @@ const heardSchema = z.object({
     .nullable(),
 }) satisfies z.ZodType<HeardSpeech>;
 
+const voiceSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('sound'), sound: z.base64().min(1).max(8_000_000) }),
+  z.object({ type: z.literal('done') }),
+  z.object({
+    type: z.literal('failed'),
+    reason: z.enum(['model-missing', 'too-hard', 'busy']),
+  }),
+]) satisfies z.ZodType<VoiceEvent>;
+
 const STATUS_FOR_REASON = { unavailable: 503, 'too-slow': 504, broken: 502 };
 
 export function createAiService(
@@ -282,7 +295,41 @@ export function createAiService(
     }
   };
 
-  return { dependency, askAi, collectRecord, embedMemories, listen };
+  const say: Say = async function* (text, { requestId, stopped }) {
+    try {
+      const response = await send('/internal/speech/aloud', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'application/json',
+          'x-request-id': requestId,
+        },
+        body: JSON.stringify(text),
+        // Closing this request ends the program that speaks.
+        signal: AbortSignal.any([stopped, AbortSignal.timeout(VOICE_TIMEOUT_MS)]),
+      });
+      if (!response.ok || !response.body) {
+        await response.body?.cancel(); // Free the connection.
+        throw new Error(`AI service answered ${response.status}`);
+      }
+      for await (const line of linesOf(response.body)) {
+        const event = voiceSchema.parse(JSON.parse(line));
+        yield event;
+        if (event.type !== 'sound') return;
+      }
+      throw new Error('the AI service stopped halfway');
+    } catch (cause) {
+      const problem = new AppError(
+        503,
+        'VOICE_UNAVAILABLE',
+        'Reading aloud does not work now. You can still read the answer.',
+      );
+      problem.cause = cause;
+      throw problem;
+    }
+  };
+
+  return { dependency, askAi, collectRecord, embedMemories, listen, say };
 }
 
 /** Cuts a stream into lines. A network packet may end anywhere, even inside a letter. */

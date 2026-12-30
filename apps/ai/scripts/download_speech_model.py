@@ -33,20 +33,23 @@ def fingerprint(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download(name: str, folder: Path) -> None:
+def download(address: str, expected: str, folder: Path) -> None:
+    """Puts one file into the folder, but only if it is the right one."""
+    name = address.rsplit("/", 1)[-1]
     target = folder / name
-    if target.is_file() and fingerprint(target) == FILES[name]:
+    if target.is_file() and fingerprint(target) == expected:
         print(f"{name}: is there already")
         return
     unfinished = folder / f"{name}.part"
-    address = f"https://huggingface.co/{MODEL}/resolve/{VERSION}/{name}"
-    with urllib.request.urlopen(address, timeout=60) as source:
+    with urllib.request.urlopen(
+        f"https://huggingface.co/{address}", timeout=60
+    ) as source:
         with unfinished.open("wb") as file:
             while piece := source.read(PIECE):
                 file.write(piece)
                 print(f"\r{name}: {file.tell() / 1e6:.0f} MB", end="", flush=True)
     print()
-    if fingerprint(unfinished) != FILES[name]:
+    if fingerprint(unfinished) != expected:
         unfinished.unlink()
         sys.exit(f"{name} is not the file that we expected. Nothing was changed.")
     unfinished.replace(target)
@@ -54,8 +57,8 @@ def download(name: str, folder: Path) -> None:
 
 def main() -> None:
     folder = Path(sys.argv[1])
-    for name in FILES:
-        download(name, folder)
+    for name, expected in FILES.items():
+        download(f"{MODEL}/resolve/{VERSION}/{name}", expected, folder)
     print("The speech model is ready.")
 
 

@@ -1,4 +1,5 @@
 import workletAddress from './recorder-worklet.js?url&no-inline';
+import { levelOf } from './voice-level';
 import { RATE, toWav } from './wav';
 
 export const MAX_SECONDS = 60;
@@ -112,13 +113,6 @@ async function changeRate(samples: Float32Array, rate: number) {
   source.connect(offline.destination);
   source.start();
   return (await offline.startRendering()).getChannelData(0);
-}
-
-/** Ears do not hear in steps of the same size, so quiet speech must be visible too. */
-function levelOf(piece: Float32Array): number {
-  const power = piece.reduce((sum, one) => sum + one * one, 0) / (piece.length || 1);
-  const decibel = 10 * Math.log10(power + 1e-9);
-  return Math.max(0, Math.min(1, (decibel + 60) / 50));
 }
 
 function wordsFor(error: unknown): string {

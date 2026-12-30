@@ -9,10 +9,14 @@ import { ThemeChoice } from './ThemeChoice';
 
 /**
  * The frame around every page. <Outlet /> is where the current page appears.
- * The public demo has no accounts, so nobody can log out there, and no memory yet.
+ * The public demo has no accounts, so nobody can log out there, and no memory and no voice.
  */
-export function Layout(props: { canLogOut?: boolean; hasMemory?: boolean }) {
-  const { canLogOut = true, hasMemory = true } = props;
+export function Layout(props: {
+  canLogOut?: boolean;
+  hasMemory?: boolean;
+  canSpeak?: boolean;
+}) {
+  const { canLogOut = true, hasMemory = true, canSpeak = true } = props;
   const isLoggedIn = useSession((state) => state.session !== null);
   // Until we know, show neither frame. Otherwise the wrong one flashes by.
   const isVisitor = useSession(
@@ -36,6 +40,7 @@ export function Layout(props: { canLogOut?: boolean; hasMemory?: boolean }) {
         <AccountDialog
           canLogOut={canLogOut}
           hasMemory={hasMemory}
+          canSpeak={canSpeak}
           onClose={() => setIsAccountOpen(false)}
         />
       )}

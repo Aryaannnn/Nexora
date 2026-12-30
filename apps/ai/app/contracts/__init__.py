@@ -26,6 +26,7 @@ from app.contracts.generated.health_report import DependencyCheck, HealthReport
 from app.contracts.generated.heard_speech import HeardSpeech
 from app.contracts.generated.memory_embeddings import MemoryEmbeddings
 from app.contracts.generated.prepare_document import PrepareDocument
+from app.contracts.generated.read_aloud import ReadAloud, SpokenSentence
 from app.contracts.generated.read_document import ReadDocument
 from app.contracts.generated.read_result import ReadResult
 from app.contracts.generated.search_documents import SearchDocuments
@@ -36,6 +37,7 @@ from app.contracts.generated.tool_list_tasks import ToolListTasks
 from app.contracts.generated.tool_memory_outcome import ToolMemoryOutcome
 from app.contracts.generated.tool_suggest_memory import ToolSuggestMemory
 from app.contracts.generated.tool_tasks import ToolTasks
+from app.contracts.generated.voice_event import VoiceDone, VoiceFailed, VoiceSound
 
 __all__ = [
     "AnswerRecord",
@@ -64,16 +66,21 @@ __all__ = [
     "MemoryEmbeddings",
     "PrepareDocument",
     "PreparingDocument",
+    "ReadAloud",
     "ReadDocument",
     "ReadResult",
     "RefusedStep",
     "SearchDocuments",
     "SearchProgress",
     "SentData",
+    "SpokenSentence",
     "ToolAddTask",
     "ToolCompleteTask",
     "ToolListTasks",
     "ToolMemoryOutcome",
     "ToolSuggestMemory",
     "ToolTasks",
+    "VoiceDone",
+    "VoiceFailed",
+    "VoiceSound",
 ]

@@ -9,6 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { SpeechBar } from '../speech/SpeechBar';
+import { prepareToRead } from '../speech/use-listen';
 import { voiceLevel } from '../speech/voice-level';
 import { insert, useSpeech } from '../speech/use-speech';
 import { VoiceWave } from '../../components/VoiceWave';
@@ -83,6 +84,7 @@ export function MessageBox(props: MessageBoxProps) {
 
   async function send() {
     if (!canSend) return;
+    prepareToRead();
     try {
       await onSend(text.trim());
       onTextChange('');

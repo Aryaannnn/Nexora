@@ -17,8 +17,8 @@ MAX_OUTPUT_BYTES = 100_000
 
 # Our secrets are in the environment, and this program does not need them. Windows cannot
 # start a program without the first name. The next ones switch off every download, and the
-# reports that onnxruntime, a part of faster-whisper, sends to Microsoft by default. The
-# last ones save memory.
+# reports that onnxruntime, which runs models, sends to Microsoft by default. The last
+# ones save memory.
 ENVIRONMENT = {
     **{k: v for k, v in os.environ.items() if k.upper() == "SYSTEMROOT"},
     **{"HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "HOME": "/nonexistent"},

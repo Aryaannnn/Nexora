@@ -3,15 +3,18 @@ import { Link } from 'react-router';
 import { Dialog } from '../components/Dialog';
 import { LogoutButton } from '../features/auth/LogoutButton';
 import { useSession } from '../shared/session-store';
+import { ReadAloudChoice } from './ReadAloudChoice';
 import { ThemeChoice } from './ThemeChoice';
 
 interface AccountDialogProps {
   canLogOut: boolean;
   hasMemory: boolean;
+  canSpeak: boolean;
   onClose: () => void;
 }
 
-export function AccountDialog({ canLogOut, hasMemory, onClose }: AccountDialogProps) {
+export function AccountDialog(props: AccountDialogProps) {
+  const { canLogOut, hasMemory, canSpeak, onClose } = props;
   const email = useSession((state) => state.session?.user.email);
 
   return (
@@ -22,6 +25,7 @@ export function AccountDialog({ canLogOut, hasMemory, onClose }: AccountDialogPr
         <span>Theme</span>
         <ThemeChoice />
       </div>
+      {canSpeak && <ReadAloudChoice />}
       {/* There is no room for these in the bar on a phone. */}
       {hasMemory && (
         <Link

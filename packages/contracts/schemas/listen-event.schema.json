@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ListenEvent",
+  "description": "What the browser gets while Nexora reads an answer aloud.",
+  "oneOf": [
+    {
+      "title": "ListenSound",
+      "description": "The sound of one sentence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "sound"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sound"
+        },
+        "sound": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000000,
+          "description": "Base64 of 24 kHz, one channel, 16 bit, the low byte first."
+        }
+      }
+    },
+    {
+      "title": "ListenDone",
+      "description": "Everything was sent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "isCut"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "done"
+        },
+        "isCut": {
+          "type": "boolean",
+          "description": "True if the answer was too long to read all of it."
+        }
+      }
+    },
+    {
+      "title": "ListenFailed",
+      "description": "The voice stopped.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

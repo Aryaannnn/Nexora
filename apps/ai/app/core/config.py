@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     documents_dir: Path = Path("../../data/documents")
     # The speech model. A command puts it there once, and this service only reads it.
     speech_model_dir: Path = Path("../../data/speech-model")
+    # The voice that reads answers aloud. It comes the same way.
+    voice_model_dir: Path = Path("../../data/voice-model")
     ollama_url: str = "http://localhost:11434"
     ollama_chat_model: str = Field(default="qwen3.5:4b", min_length=1)
     ollama_embedding_model: str = Field(default="embeddinggemma", min_length=1)

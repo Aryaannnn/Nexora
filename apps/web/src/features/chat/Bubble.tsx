@@ -1,8 +1,14 @@
 import type { Message, Source, ToolUse } from '@assistant/contracts';
 import { Pencil, RotateCcw } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { IconButton } from '../../components/controls';
 import { ICON_URL } from '../../components/icon-url';
+import { Orb } from '../../components/Orb';
 import { Receipt } from '../receipts/Receipt';
+import { STATES } from '../receipts/states';
+import { ListenButton } from '../speech/ListenButton';
+import { useListen, type AnswerPlace } from '../speech/use-listen';
+import { voiceLevel } from '../speech/voice-level';
 import { CopyButton } from './CopyButton';
 import { ChosenDocuments } from './DocumentPicker';
 import { GivenMemories } from './GivenMemories';
@@ -56,6 +62,8 @@ interface AnswerProps extends Omit<BubbleProps, 'onEdit' | 'documents'> {
   isLive?: boolean;
   /** Given only for the last answer, while nothing else is being written. */
   onRegenerate?: () => void;
+  /** Where the voice finds this answer. Missing where there is no voice. */
+  listen?: AnswerPlace;
   /** Where this answer is saved. Missing while its cards cannot be changed. */
   savedAs?: { chatId: string; messageId: string };
   /** Questions that can be asked with a click. Only the public demo has them. */
@@ -71,7 +79,7 @@ export interface Suggestions {
 /** What Nexora wrote, with its formatting. */
 export function Answer(props: AnswerProps) {
   const { content, tools, sources, isCutOff, isStopped, isLive, receipt } = props;
-  const { onRegenerate, savedAs, suggestions, memories, createdAt } = props;
+  const { onRegenerate, savedAs, suggestions, memories, createdAt, listen } = props;
   // About the person, not about the question, so they come after the answer.
   const isExtra = ({ name }: ToolUse) =>
     name === 'suggest_memory' || name === 'memory_page';
@@ -92,7 +100,7 @@ export function Answer(props: AnswerProps) {
   );
   return (
     <article aria-label="Nexora" className="flex max-w-full gap-4">
-      <img src={ICON_URL} alt="" className="hidden size-8 shrink-0 sm:block" />
+      <Face messageId={listen?.messageId} tone={receipt && STATES[receipt.state].tone} />
       <div className="min-w-0 flex-1 sm:pt-0.5">
         {before.length > 0 && (
           <div className="mb-3 flex flex-col gap-2">{before.map(show)}</div>
@@ -147,10 +155,33 @@ export function Answer(props: AnswerProps) {
                 No receipt
               </span>
             )}
+            {content && listen && <ListenButton place={listen} />}
           </div>
         )}
       </div>
     </article>
+  );
+}
+
+/** The sign next to an answer. It becomes a small orb while the answer is read aloud. */
+function Face(props: { messageId?: string; tone?: ComponentProps<typeof Orb>['tone'] }) {
+  const isRead = useListen(
+    ({ step, messageId }) => step !== 'idle' && messageId === props.messageId,
+  );
+  return (
+    <div className="relative hidden size-8 shrink-0 sm:block">
+      {isRead ? (
+        // Its glow needs room, so the drawing is larger than the ball.
+        <Orb
+          tone={props.tone}
+          mood="awake"
+          voice={voiceLevel}
+          className="absolute! -inset-3"
+        />
+      ) : (
+        <img src={ICON_URL} alt="" className="size-8" />
+      )}
+    </div>
   );
 }
 

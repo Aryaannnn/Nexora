@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 7 of 13, voice, has its first part.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing. Nexora does not speak yet; that comes next, and more after that.
+**Status: milestone 7 of 13, voice.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing, and Nexora can read its answers aloud. A voice mode does not exist yet.
 
 ## How it fits together
 
@@ -36,10 +36,11 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
    ollama pull embeddinggemma
    ```
 
-4. If you want to speak to Nexora, download the speech model, 0.5 GB. You can also do this later.
+4. If you want to speak to Nexora, download the speech model, 0.5 GB. If you want Nexora to speak, download its voice, 0.1 GB. You can also do this later.
 
    ```bash
    docker compose run --rm speech-model
+   docker compose run --rm voice-model
    ```
 
 5. Start everything:
@@ -54,7 +55,7 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
 | ------------------------------------------------------------------- | ------------------------------------- |
 | Follow the logs                                                     | `docker compose logs --follow api ai` |
 | Stop everything                                                     | `docker compose down`                 |
-| Stop and delete all local data, also documents and the speech model | `docker compose down --volumes`       |
+| Stop and delete all local data, also documents and the voice models | `docker compose down --volumes`       |
 
 Changes inside the `src` and `app` folders appear at once. After changing a package file or `.env`, run the start command again.
 
@@ -148,7 +149,7 @@ CI fails if the generated files do not match the schemas.
 
 Click the microphone next to the message box, speak, and click again. While you speak, a small wave inside the message box moves with your voice, so you see that Nexora hears you. If your device asks for less motion, you see a simple bar instead. The text goes into the box, where you can correct it. Nexora never sends it by itself.
 
-- First download the speech model, once. It has 0.5 GB, always the same version, and each file is compared with its fingerprint. This is the only command that contacts Hugging Face:
+- First download the speech model, once. It has 0.5 GB, always the same version, and each file is compared with its fingerprint. Only this command and the one for the voice contact Hugging Face:
 
   ```bash
   docker compose run --rm speech-model
@@ -163,6 +164,27 @@ Click the microphone next to the message box, speak, and click again. While you 
 - On your phone, use the `https` address from `tailscale serve`. Browsers do not allow the microphone on other addresses.
 - Without Docker, set `SPEECH_MODEL_DIR` to a folder with the model. On Windows the limit for memory does not work there.
 - It makes mistakes, above all with names and in Hindi. [This note](docs/decisions/0013-speaking.md) has the numbers.
+
+## Listening
+
+Press **Listen** under an answer, and Nexora reads it aloud. You can pause, continue and stop. The small wave next to the buttons, and the lines in the small orb beside the answer, move with the real voice.
+
+- First download the voice, once. It has 0.1 GB, always the same version, and each file is compared with its fingerprint:
+
+  ```bash
+  docker compose run --rm voice-model
+  ```
+
+- To hear new answers without a click, open "Account and theme" and turn on "Read new answers aloud". It is off by default and counts only for this device. An answer is read when it is complete, not while it is being written.
+- **The voice is made on this computer**, with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), on the processor. Nexora does not use the voices of the browser, because some of them send the text to a company. A small separate program makes the sound and ends. It cannot write files or open connections. Neither the text nor the sound is saved again or written to the logs.
+- Code, tables, pictures, web addresses and the numbers of sources are left out. The words of a link are read.
+- Only one answer speaks at a time. Opening the microphone, leaving the chat or logging out stops it at once.
+- On our laptop without a graphics card, the first word comes after about 3 seconds. While another answer is being written, it takes about 9 seconds, and there are pauses between the sentences.
+- An answer is read for about ten minutes at most. If it is longer, the page says so.
+- **English sounds good. Hindi has only simple quality:** you can understand it, but some words are wrong. The voice follows the letters, so Hindi in Latin letters is read as English.
+- If two people use Nexora, only one of them can listen at the same moment.
+- Without Docker, install [espeak-ng](https://github.com/espeak-ng/espeak-ng) and set `VOICE_MODEL_DIR` to a folder with the voice.
+- [This note](docs/decisions/0014-nexora-speaks.md) has the measurements and the licence of every part.
 
 ## The receipt
 
