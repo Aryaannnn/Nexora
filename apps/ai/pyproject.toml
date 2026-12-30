@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "AI service: prompts, agent loop, memory and retrieval"
 requires-python = ">=3.13"
 dependencies = [
+    "celery[redis]>=5.7.0",
     "fastapi>=0.168.5",
     "faster-whisper>=1.2.1",
     "httpx2>=2.18.2",
@@ -36,7 +37,7 @@ files = ["app", "evals", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "faster_whisper.*", "onnxruntime.*"] # They have no type information.
+module = ["celery.*", "pypdfium2.*", "faster_whisper.*", "onnxruntime.*"] # They have no type information.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

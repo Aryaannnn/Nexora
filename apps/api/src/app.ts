@@ -8,8 +8,10 @@ import { cardRoutes } from './modules/cards/cards.routes.js';
 import type { CardsService } from './modules/cards/cards.service.js';
 import { chatRoutes } from './modules/chat/chat.routes.js';
 import type { ChatService } from './modules/chat/chat.service.js';
+import type { DocumentJobs } from './modules/documents/document-jobs.js';
 import { documentRoutes } from './modules/documents/documents.routes.js';
 import type { DocumentsService } from './modules/documents/documents.service.js';
+import { jobRoutes } from './modules/documents/jobs.routes.js';
 import { healthRoutes, statusRoutes } from './modules/health/health.routes.js';
 import type { Dependency } from './modules/health/health.service.js';
 import { memoryRoutes, memoryToolRoutes } from './modules/memories/memories.routes.js';
@@ -32,12 +34,15 @@ export interface AppDependencies {
   chat: ChatService;
   cards: CardsService;
   documents: DocumentsService;
+  jobs: Pick<DocumentJobs, 'claim' | 'report'>;
   memories: MemoriesService;
   memoryTools: Pick<MemoryTools, 'suggest'>;
   speech: SpeechService;
   tasks: TasksService;
   taskTools: TaskTools;
   voice: VoiceService;
+  /** Proves that a request comes from our own services. */
+  serviceSecret: string;
   /** Send cookies over HTTPS only. True in production. */
   secureCookies: boolean;
 }
@@ -56,12 +61,14 @@ export function createApp({
   chat,
   cards,
   documents,
+  jobs,
   memories,
   memoryTools,
   speech,
   tasks,
   taskTools,
   voice,
+  serviceSecret,
   secureCookies,
 }: AppDependencies): Express {
   const app = express();
@@ -85,6 +92,7 @@ export function createApp({
   // it would need a signed pass.
   app.use('/internal/tasks', taskToolRoutes(taskTools));
   app.use('/internal/memories', memoryToolRoutes(memoryTools));
+  app.use('/internal/jobs', jobRoutes(jobs, serviceSecret));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.

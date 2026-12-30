@@ -2,13 +2,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it } from 'vitest';
 import { createDocumentReader } from '../src/clients/document-reader.js';
-import { ReaderAwayError } from '../src/modules/documents/document-worker.js';
 
-const job = {
-  ...{ id: 'aaaaaaaa-0000-4000-8000-000000000000', userId: 'a'.repeat(24) },
-  ...{ kind: 'pdf' as const, name: 'a.pdf', tries: 1 },
-};
-const never = new AbortController().signal;
+const job = { id: 'aaaaaaaa-0000-4000-8000-000000000000', userId: 'a'.repeat(24) };
 let server: Server | undefined;
 afterEach(() => server?.close());
 
@@ -23,7 +18,7 @@ async function answering(status: number, body: unknown) {
   }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server?.once('listening', resolve));
   const { port } = server.address() as AddressInfo;
-  return { requests, reader: createDocumentReader(`http://127.0.0.1:${port}`, 's3') };
+  return { requests, ...createDocumentReader(`http://127.0.0.1:${port}`, 's3') };
 }
 
 it('sends the secret and the owner', async () => {
@@ -35,25 +30,30 @@ it('sends the secret and the owner', async () => {
   });
 });
 
-it('blames the file only if the AI service was reached', async () => {
-  const closed = await answering(200, {});
-  await new Promise((resolve) => server?.close(resolve));
-  await expect(closed.reader.read(job, never)).rejects.toThrow(ReaderAwayError);
-  const refused = await answering(401, {});
-  await expect(refused.reader.read(job, never)).rejects.toThrow(ReaderAwayError);
+it('puts jobs into the queue, and says so when that does not work', async () => {
+  const state = {
+    isRedisRunning: true,
+    isWorkerRunning: false,
+    waiting: 2,
+    model: 'm',
+    problem: null,
+  };
+  const fine = await answering(200, state);
+  expect(await fine.queue.state()).toEqual(state);
+  await fine.queue.order([{ documentId: job.id, step: 'read' }]);
+  expect(fine.requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+    'GET /internal/jobs',
+    'POST /internal/jobs',
+  ]);
+  expect(fine.requests[1]?.headers.authorization).toBe('Bearer s3');
   server?.close();
-  for (const status of [0, 500, 409]) {
-    const { reader } = await answering(status, {});
-    const error = await reader.read(job, never).catch((problem: unknown) => problem);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(ReaderAwayError);
-    server?.close();
-  }
+  const { queue } = await answering(503, {});
+  await expect(queue.order([])).rejects.toThrow('503');
 });
 
 it('does not trust an answer with another shape', async () => {
-  const { reader } = await answering(200, { problem: 'none', pageCount: -1 });
-  await expect(reader.read(job, never)).rejects.toThrow();
+  const { reader, queue } = await answering(200, { problem: 'none', pageCount: -1 });
+  await expect(queue.state()).rejects.toThrow();
   await expect(reader.text(job.userId, job.id, 1)).rejects.toMatchObject({
     code: 'TEXT_UNAVAILABLE',
   });

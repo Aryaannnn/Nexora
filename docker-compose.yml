@@ -71,17 +71,19 @@ services:
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-embeddinggemma}
       # The same value as in `api`, so that only our API can ask for answers.
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
-      DOCUMENTS_DIR: /data/documents
+      # Puts jobs into the queue. The same password as in `redis`.
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       SPEECH_MODEL_DIR: /data/speech-model
       VOICE_MODEL_DIR: /data/voice-model
     extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
     volumes:
       - ./apps/ai/app:/srv/app:ro
-      # Read-only: the files belong to the API. Python only reads them.
-      - document-files:/data/documents:ro
-      # Read-only too. Only the commands below can put a model there.
+      # Read-only. Only the commands below can put a model there.
       - speech-model:/data/speech-model:ro
       - voice-model:/data/voice-model:ro
+    networks: [default, queue]
+    # Not Redis: chat must also work without it.
     depends_on:
       mongodb: { condition: service_healthy }
     healthcheck:
@@ -92,6 +94,86 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
       interval: 5s
       timeout: 4s
+      retries: 10
+
+  # Reads and prepares documents, one job at a time. The same image as `ai`, but a
+  # program of its own: if a file brings it down, chat does not notice.
+  worker:
+    build: { context: apps/ai, target: dev }
+    command:
+      - celery
+      - --quiet # Our own log says what matters.
+      - --app=app.jobs.worker
+      - worker
+      # The first queue goes first: reading takes seconds, preparing can take an hour.
+      - --queues=documents.read,documents.prepare
+      - --without-gossip
+      - --without-mingle
+      - --without-heartbeat
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: assistant
+      API_URL: http://api:4000
+      AI_SERVICE_URL: http://ai:8000
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-embeddinggemma}
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      DOCUMENTS_DIR: /data/documents
+    extra_hosts: ['host.docker.internal:host-gateway'] # Needed on Linux only.
+    volumes:
+      # After a change here, run: docker compose restart worker
+      - ./apps/ai/app:/srv/app:ro
+      # Read-only: the files belong to the API. The worker only reads them.
+      - document-files:/data/documents:ro
+    networks: [default, queue]
+    init: true # Tidies up after the small programs that read the files.
+    restart: unless-stopped # Nothing is lost: MongoDB knows what is unfinished.
+    depends_on:
+      api: { condition: service_healthy }
+      ai: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # The worker touches this file every five seconds, but only if it reaches Redis.
+      test: ['CMD-SHELL', 'test -n "$$(find /tmp/worker-alive -mmin -0.5)"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Only the list of waiting jobs, and only their IDs. It keeps nothing on the disk: if it
+  # gets lost, Node.js puts everything unfinished into the queue again.
+  redis:
+    image: redis:8.8-alpine
+    # The password comes in through a pipe, so it is not in the list of programs.
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$${#REDIS_PASSWORD}" -lt 32 ]; then
+          echo "REDIS_PASSWORD is missing or too short. The README shows how to create it."
+          exit 1
+        fi
+        exec redis-server - --save "" --appendonly no --maxmemory 64mb --maxmemory-policy noeviction <<END
+        requirepass $$REDIS_PASSWORD
+        END
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    user: redis
+    read_only: true
+    tmpfs: [/data]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    # No `ports`, and a network that leads nowhere else.
+    networks: [queue]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   # Downloads the speech model, once: `docker compose run --rm speech-model`
@@ -128,8 +210,12 @@ services:
       timeout: 5s
       retries: 20
 
+networks:
+  queue:
+    internal: true # Only `ai`, `worker` and `redis` are in it. No way to the internet.
+
 volumes:
   mongo-data:
   speech-model: # Downloaded once. Without it you can still type.
   voice-model: # Downloaded once. Without it you can still read.
-  document-files: # What people upload. No other container and no web server sees it.
+  document-files: # What people upload. Only the API and the worker see it.

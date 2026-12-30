@@ -44,6 +44,7 @@ const reportSchema = z.object({
       name: z.string(),
       status: z.enum(['up', 'down']),
       latencyMs: z.number().int().nonnegative(),
+      waiting: z.number().int().nonnegative().nullish(),
     }),
   ),
 }) satisfies z.ZodType<HealthReport>;

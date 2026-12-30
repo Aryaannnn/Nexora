@@ -9,21 +9,21 @@ import numpy as np
 from pymongo import ASCENDING, TEXT, UpdateOne
 from pymongo.asynchronous.database import AsyncDatabase
 
-from app.contracts import PreparingDocument
+from app.contracts import DocumentStep
 from app.documents.embeddings import Vectors
 
-MAX_FAILURES = 3
 ROWS_AT_ONCE = 1000  # 3 MB of embeddings. More would only need more memory.
 
 
 @dataclass(frozen=True)
 class Job:
-    """A document that is not fully prepared yet. It carries its owner along."""
+    """A document that the worker prepares. It carries its owner along."""
 
     user_id: str
     document_id: str
     title: str
     is_cut: bool
+    is_done: bool
 
 
 @dataclass(frozen=True)
@@ -35,10 +35,10 @@ class Piece:
 
 
 class PieceStore(Protocol):
-    # For the background work, which serves everybody.
+    # For the worker, which serves everybody. A job carries its owner along.
     async def prepare(self) -> None: ...
     async def add(self, user_id: str, document_id: str, title: str) -> None: ...
-    async def next_job(self) -> Job | None: ...
+    async def find(self, user_id: str, document_id: str) -> Job | None: ...
     async def clear(self, job: Job) -> None: ...
     async def add_pieces(
         self, job: Job, pieces: Sequence[tuple[int, str]], first: int
@@ -49,10 +49,9 @@ class PieceStore(Protocol):
         self, job: Job, pieces: Sequence[Piece], vectors: Vectors
     ) -> None: ...
     async def finish(self, job: Job) -> None: ...
-    async def count_failure(self, job: Job) -> None: ...
 
     # For requests. Each needs the user's ID, so forgetting the owner is impossible.
-    async def progress(self, user_id: str) -> list[PreparingDocument]: ...
+    async def progress(self, user_id: str) -> list[DocumentStep]: ...
     async def delete(self, user_id: str, document_id: str) -> None: ...
     def embeddings(
         self, user_id: str, document_id: str | None = None
@@ -77,7 +76,7 @@ class MongoPieces:
         self._model = model
 
     async def prepare(self) -> None:
-        """Creates the indexes, and gives documents that failed a new chance."""
+        """Creates the indexes. Searching by words does not work without them."""
         await self._pieces.create_index(
             [("userId", ASCENDING), ("documentId", ASCENDING), ("model", ASCENDING)]
         )
@@ -89,31 +88,23 @@ class MongoPieces:
             default_language="english",
             language_override="noSuchField",
         )
-        await self._documents.create_index(
-            [("failures", ASCENDING), ("addedAt", ASCENDING)]
-        )
         await self._documents.create_index([("userId", ASCENDING)])
-        await self._documents.update_many(
-            {"failures": {"$gt": 0}}, {"$set": {"failures": 0}}
-        )
 
     async def add(self, user_id: str, document_id: str, title: str) -> None:
         """Adding the same document again changes nothing."""
         new = {"title": title, "isCut": False, "total": None, "model": None}
         await self._documents.update_one(
             {"_id": document_id, "userId": user_id},
-            {"$setOnInsert": {**new, "failures": 0, "addedAt": datetime.now(UTC)}},
+            {"$setOnInsert": {**new, "addedAt": datetime.now(UTC)}},
             upsert=True,
         )
 
-    async def next_job(self) -> Job | None:
-        found = await self._documents.find_one(
-            {"failures": {"$lt": MAX_FAILURES}, "model": {"$ne": self._model}},
-            sort=[("failures", ASCENDING), ("addedAt", ASCENDING)],
-        )
+    async def find(self, user_id: str, document_id: str) -> Job | None:
+        found = await self._documents.find_one({"_id": document_id, "userId": user_id})
         if found is None:
             return None
-        return Job(found["userId"], found["_id"], found["title"], found["isCut"])
+        is_done = found["model"] == self._model
+        return Job(user_id, document_id, found["title"], found["isCut"], is_done)
 
     async def clear(self, job: Job) -> None:
         await self._pieces.delete_many(_pieces_of(job))
@@ -154,25 +145,21 @@ class MongoPieces:
         )
 
     async def finish(self, job: Job) -> None:
-        change = {"$set": {"model": self._model, "failures": 0}}
+        change = {"$set": {"model": self._model}}
         await self._documents.update_one(_record_of(job), change)
 
-    async def count_failure(self, job: Job) -> None:
-        await self._documents.update_one(_record_of(job), {"$inc": {"failures": 1}})
-
-    async def progress(self, user_id: str) -> list[PreparingDocument]:
+    async def progress(self, user_id: str) -> list[DocumentStep]:
         unfinished = {"userId": user_id, "model": {"$ne": self._model}}
-        result: list[PreparingDocument] = []
+        result: list[DocumentStep] = []
         async for row in self._documents.find(unfinished).sort("addedAt", ASCENDING):
             done = await self._pieces.count_documents(
                 {"userId": user_id, "documentId": row["_id"], "model": self._model}
             )
             result.append(
-                PreparingDocument(
+                DocumentStep(
                     document_id=row["_id"],
                     done=done,
                     total=row["total"],
-                    has_failed=row["failures"] >= MAX_FAILURES,
                 )
             )
         return result

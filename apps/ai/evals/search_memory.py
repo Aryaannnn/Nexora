@@ -73,7 +73,9 @@ async def measure(mongo: AsyncMongoClient[dict[str, Any]]) -> None:
     count = 0
     for size in SIZES:
         while count < size:
-            job = Job(USER, f"document-{count // GROUP}", "made-up", is_cut=True)
+            job = Job(
+                USER, f"document-{count // GROUP}", "made-up", is_cut=True, is_done=False
+            )
             chosen = random.choice(words, size=(GROUP, 130), p=chances)
             texts = [
                 (1 + number // 4, " ".join(row)) for number, row in enumerate(chosen)

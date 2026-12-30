@@ -13,7 +13,7 @@ export const PROBLEMS: Record<NonNullable<Document['problem']>, string> = {
   'too-many-pages': 'This PDF has more than 300 pages. Split it, and add the parts.',
   'too-much-text': 'There is too much text in this file. Split it, and add the parts.',
   'too-hard': 'Reading this file took too much time or memory, so it was stopped.',
-  'gave-up': 'Reading broke off three times. Delete the file, and add it again.',
+  'gave-up': 'Reading this file did not work, also after several tries.',
 };
 
 export function describeSize(bytes: number): string {
@@ -23,6 +23,10 @@ export function describeSize(bytes: number): string {
     ? `${Math.ceil(bytes / 1024)} KB`
     : `${megabytes.toFixed(1).replace('.0', '')} MB`;
 }
+
+/** Another try can end differently only here. A locked file stays locked. */
+export const canRetry = ({ status, problem }: Document) =>
+  status === 'failed' && (problem === 'gave-up' || problem === 'too-hard');
 
 /** Only a PDF has real pages. The text of other files is cut into parts. */
 export const unitOf = ({ kind }: Pick<Document, 'kind'>) =>

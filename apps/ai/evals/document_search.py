@@ -20,7 +20,7 @@ from pymongo import AsyncMongoClient
 from app.core.ollama import OllamaClient
 from app.documents.embeddings import Embedder
 from app.documents.piece_store import MongoPieces
-from app.documents.preparing import ChatActivity, Preparer
+from app.documents.preparing import Preparer
 from app.documents.search import MIN_SIMILARITY, DocumentSearch, combine
 from app.documents.texts import MongoTexts
 from evals.sample_handbook import (
@@ -55,12 +55,11 @@ async def main() -> None:
 
 
 async def ask_all(store: MongoPieces, texts: MongoTexts, embedder: Embedder) -> None:
-    preparer = Preparer(store, texts, embedder, ChatActivity())
+    preparer = Preparer(store, texts, embedder)
     await store.prepare()
     document_id = str(uuid4())
     await texts.save(USER, document_id, PAGES)
-    await preparer.add(USER, document_id, TITLE)
-    while await preparer.step():
+    while await preparer.step(USER, document_id, TITLE):
         pass
 
     search = DocumentSearch(store, embedder)

@@ -39,13 +39,16 @@ export function useDocuments() {
 
 /** How far the search is prepared. Asks again while there is something left to do. */
 export function useSearchProgress(documents: Document[] | undefined) {
-  // Finished files start being prepared, so a change of this list asks again.
-  const ready = documents?.filter(({ status }) => status === 'ready').map(({ id }) => id);
+  // Every step of a file can change something here, so it asks again then.
+  const states = documents?.map(({ id, status }) => `${id} ${status}`);
+  const isReading = documents?.some(isUnfinished);
   return useQuery({
-    queryKey: [...useKey(), 'progress', ready],
+    queryKey: [...useKey(), 'progress', states],
     queryFn: ({ signal }) => apiGet<SearchProgress>('/documents/progress', signal),
-    enabled: !!ready?.length,
-    refetchInterval: ({ state }) => !!state.data?.documents.length && ASK_AGAIN_MS,
+    enabled: !!documents?.length,
+    refetchInterval: ({ state }) =>
+      (isReading || state.data?.documents.some(({ hasFailed }) => !hasFailed)) &&
+      ASK_AGAIN_MS,
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -81,6 +84,16 @@ export function useDocumentText(id: string, first: number, isReady: boolean) {
       ),
     enabled: isReady,
     retry: false,
+  });
+}
+
+/** Gives a file that failed another chance. */
+export function useRetryDocument() {
+  const client = useQueryClient();
+  const key = useKey();
+  return useMutation({
+    mutationFn: (id: string) => apiSend<Document>('POST', `/documents/${id}/retry`),
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
 }
 

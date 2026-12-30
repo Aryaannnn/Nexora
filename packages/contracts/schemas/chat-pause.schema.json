@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChatPause",
+  "description": "Whether the background work may use the computer now.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["isQuiet"],
+  "properties": {
+    "isQuiet": {
+      "type": "boolean",
+      "description": "False if an answer was being written the whole time."
+    }
+  }
+}

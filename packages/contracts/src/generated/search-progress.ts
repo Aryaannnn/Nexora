@@ -16,6 +16,10 @@ export interface SearchProgress {
    * Chat goes first, so the work waits while an answer is written.
    */
   isPaused: boolean;
+  /**
+   * False if Redis or the worker is off. New files then wait.
+   */
+  isQueueWorking: boolean;
   documents: PreparingDocument[];
 }
 export interface PreparingDocument {

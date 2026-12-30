@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobQueue",
+  "description": "How the queue for background work is doing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["isRedisRunning", "isWorkerRunning", "waiting", "model", "problem"],
+  "properties": {
+    "isRedisRunning": {
+      "type": "boolean"
+    },
+    "isWorkerRunning": {
+      "type": "boolean",
+      "description": "False too if Redis is off, because then nobody can know."
+    },
+    "waiting": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Jobs that nobody has begun yet. Null if Redis is off."
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model that the AI service uses now."
+    },
+    "problem": {
+      "type": ["string", "null"],
+      "enum": ["model-missing", "ollama-down", null],
+      "description": "Why documents cannot be prepared now, even if the queue works."
+    }
+  }
+}

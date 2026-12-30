@@ -53,7 +53,7 @@
         "gave-up",
         null
       ],
-      "description": "Why reading failed. \"gave-up\" means three tries that did not end."
+      "description": "Why reading failed. \"gave-up\" means that it broke off again and again."
     },
     "pageCount": {
       "type": ["integer", "null"],

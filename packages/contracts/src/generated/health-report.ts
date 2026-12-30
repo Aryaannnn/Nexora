@@ -13,4 +13,8 @@ export interface DependencyCheck {
   name: string;
   status: "up" | "down";
   latencyMs: number;
+  /**
+   * Only for the worker: how many jobs wait.
+   */
+  waiting?: number | null;
 }

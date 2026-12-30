@@ -23,7 +23,7 @@ export interface Library {
 }
 
 export function createLibrary(
-  documents: Pick<DocumentsService, 'list' | 'progress'>,
+  documents: Pick<DocumentsService, 'list' | 'unsearchable'>,
 ): Library {
   /** Files in which a search could still miss something. */
   async function unfinishedOf(
@@ -36,10 +36,8 @@ export function createLibrary(
       ({ status }) => status === 'waiting' || status === 'reading',
     ).length;
     // Without the AI service there is no answer anyway, so its error is not needed here.
-    const progress = await documents.progress(userId).catch(() => undefined);
-    const preparing = (progress?.documents ?? []).filter(({ documentId }) =>
-      ids.has(documentId),
-    );
+    const all = await documents.unsearchable(userId).catch(() => []);
+    const preparing = all.filter(({ documentId }) => ids.has(documentId));
     if (reading + preparing.length === 0) return null;
     const totals = preparing.map(({ total }) => total);
     const isClear = reading === 0 && totals.every((total) => total !== null);

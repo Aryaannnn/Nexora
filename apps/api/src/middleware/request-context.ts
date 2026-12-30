@@ -28,7 +28,8 @@ export function requestContext(logger: Logger) {
 
     res.on('finish', () => {
       // Docker asks for /health every few seconds. Those lines would bury the rest.
-      const isRoutine = path.startsWith('/health') && res.statusCode < 400;
+      // The worker also reports every few seconds while it has a document.
+      const isRoutine = /^\/(health|internal\/jobs)\b/.test(path) && res.statusCode < 400;
       req.log[isRoutine ? 'debug' : 'info'](
         {
           method,

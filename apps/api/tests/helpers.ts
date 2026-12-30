@@ -74,6 +74,8 @@ export const noDocuments: DocumentsService = {
   text: notAvailable,
   delete: notAvailable,
   progress: notAvailable,
+  unsearchable: notAvailable,
+  retry: notAvailable,
   search: notAvailable,
 };
 
@@ -160,12 +162,14 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     chat: noChat,
     cards: noCards,
     documents: noDocuments,
+    jobs: { claim: notAvailable, report: notAvailable },
     memories: noMemories,
     memoryTools: { suggest: notAvailable },
     speech: noSpeech,
     tasks: noTasks,
     taskTools: noTaskTools,
     voice: noVoice,
+    serviceSecret: 'only-for-tests',
     secureCookies: false,
     ...overrides,
   });

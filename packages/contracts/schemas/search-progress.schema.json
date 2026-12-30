@@ -4,7 +4,7 @@
   "description": "The files that are not yet fully prepared for searching.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["problem", "model", "isPaused", "documents"],
+  "required": ["problem", "model", "isPaused", "isQueueWorking", "documents"],
   "properties": {
     "problem": {
       "type": ["string", "null"],
@@ -19,6 +19,10 @@
     "isPaused": {
       "type": "boolean",
       "description": "Chat goes first, so the work waits while an answer is written."
+    },
+    "isQueueWorking": {
+      "type": "boolean",
+      "description": "False if Redis or the worker is off. New files then wait."
     },
     "documents": {
       "type": "array",

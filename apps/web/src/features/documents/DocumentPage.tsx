@@ -6,7 +6,7 @@ import { Button, buttonLook, LINK } from '../../components/controls';
 import { messageFor } from '../../shared/http';
 import { DeleteDocumentDialog } from './DeleteDocumentDialog';
 import { describeCount, unitOf } from './describe';
-import { DocumentStatus } from './DocumentStatus';
+import { DocumentStatus, RetryButton } from './DocumentStatus';
 import { useDocument, useDocumentText } from './use-documents';
 
 const PAGES_AT_ONCE = 20; // The AI service sends this many.
@@ -42,6 +42,7 @@ export function DocumentPage() {
                   {document.pageCount !== null && ` · ${describeCount(document)}`}
                 </span>
               </p>
+              <RetryButton document={document} />
             </div>
             <Button kind="danger" icon={Trash2} onClick={() => setIsDeleting(true)}>
               Delete

@@ -10,7 +10,7 @@ import { createUsersRepository } from './modules/auth/users.repository.js';
 import { createCardsService } from './modules/cards/cards.service.js';
 import { createPlans } from './modules/cards/plans.js';
 import { createDocumentReader } from './clients/document-reader.js';
-import { createDocumentWorker } from './modules/documents/document-worker.js';
+import { createDocumentJobs } from './modules/documents/document-jobs.js';
 import { createDocumentsRepository } from './modules/documents/documents.repository.js';
 import { createDocumentsService } from './modules/documents/documents.service.js';
 import { createFileStore } from './modules/documents/file-store.js';
@@ -54,15 +54,16 @@ const plans = createPlans(messages, tasks);
 const files = createFileStore(resolve(env.DOCUMENTS_DIR));
 await files.prepare();
 const records = createDocumentsRepository(mongo.db);
-const reader = createDocumentReader(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
-const worker = createDocumentWorker(
+const { reader, queue } = createDocumentReader(env.AI_SERVICE_URL, env.AI_SERVICE_SECRET);
+const jobs = createDocumentJobs(
   records,
   files,
   reader,
+  queue,
   messages.removeQuotes,
   logger,
 );
-const documents = createDocumentsService(records, files, reader, worker, logger);
+const documents = createDocumentsService(records, files, reader, queue, jobs, logger);
 const chat = createChatService(
   conversations,
   messages,
@@ -82,12 +83,14 @@ const app = createApp({
   chat,
   cards: createCardsService(conversations, messages, tasks, plans, memories),
   documents,
+  jobs,
   memories,
   memoryTools,
   speech: createSpeechService(aiService.listen, aiService.prepareVoice),
   tasks: createTasksService(tasks, plans),
   taskTools,
   voice: createVoiceService(messages, aiService.say),
+  serviceSecret: env.AI_SERVICE_SECRET,
   secureCookies: env.NODE_ENV === 'production',
 });
 
@@ -97,7 +100,7 @@ const server = app.listen(env.PORT, (error) => {
     process.exit(1);
   }
   logger.info({ port: env.PORT }, 'api started');
-  worker.start();
+  jobs.start();
 });
 
 const SHUTDOWN_LIMIT_MS = 10_000;
@@ -115,8 +118,7 @@ function shutdown(signal: string): void {
   }, SHUTDOWN_LIMIT_MS).unref();
 
   // Saves the text so far. Otherwise these chats would stay blocked for minutes.
-  // A file that is being read goes back to the waiting list.
-  const answersSaved = Promise.all([chat.stopAll(), worker.stop()]);
+  const answersSaved = Promise.all([chat.stopAll(), jobs.stop()]);
 
   server.close(async () => {
     await answersSaved.catch((error: unknown) => {

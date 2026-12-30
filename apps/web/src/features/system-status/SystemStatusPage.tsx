@@ -49,6 +49,18 @@ const SERVICES: Record<string, ServiceInfo> = {
     problem: 'is not downloaded',
     fix: 'Run: ollama pull embeddinggemma. If your .env file names another model in OLLAMA_EMBEDDING_MODEL, use that name.',
   },
+  redis: {
+    label: 'Redis',
+    purpose: 'Keeps the list of waiting jobs, only as IDs',
+    problem: 'is not responding',
+    fix: 'Start it with: docker compose up redis --wait. Chat, your files and searching in finished files still work. New files wait, and nothing gets lost.',
+  },
+  worker: {
+    label: 'Worker',
+    purpose: 'Reads and prepares your documents, one at a time',
+    problem: 'is not working',
+    fix: 'Start it with: docker compose up worker --wait. Everything else still works. New files wait, and nothing gets lost.',
+  },
 };
 
 export function SystemStatusPage() {
@@ -113,6 +125,11 @@ function stateWord({ name, status }: DependencyCheck): string {
   return status === 'up' ? 'Running' : 'Down';
 }
 
+function describeWaiting(jobs: number): string {
+  if (jobs === 0) return 'No jobs are waiting';
+  return jobs === 1 ? '1 job is waiting' : `${jobs} jobs are waiting`;
+}
+
 function ServiceRow({ check }: { check: DependencyCheck }) {
   const isUp = check.status === 'up';
   return (
@@ -120,6 +137,9 @@ function ServiceRow({ check }: { check: DependencyCheck }) {
       <div>
         <p className="font-medium">{labelFor(check.name)}</p>
         <p className="text-sm text-soft">{SERVICES[check.name]?.purpose}</p>
+        {typeof check.waiting === 'number' && (
+          <p className="text-sm text-soft">{describeWaiting(check.waiting)}</p>
+        )}
       </div>
       <div className="shrink-0 text-right">
         {/* The word carries the meaning, so nobody has to rely on the colour. */}

@@ -316,7 +316,12 @@ export function createFakeApi(pace = 1) {
     }
     if (id === 'progress' || id === 'search') {
       const search = { problem: null, model: 'embeddinggemma' };
-      if (id === 'progress') return json({ ...search, isPaused: false, documents: [] });
+      if (id === 'progress') {
+        return json({
+          ...{ ...search, isPaused: false, isQueueWorking: true },
+          documents: [],
+        });
+      }
       const { question } = body as { question: string };
       return json({ ...search, results: searchFiles(files, question) });
     }

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobReply",
+  "description": "What the worker should do now.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order"],
+  "properties": {
+    "order": {
+      "type": "string",
+      "enum": ["go-on", "pause", "gone", "lost"],
+      "description": "\"pause\": another file waits to be read. \"gone\": the document was deleted. \"lost\": another job has the document now."
+    }
+  }
+}

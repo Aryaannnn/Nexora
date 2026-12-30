@@ -31,7 +31,10 @@ beforeEach(() => {
   documents = [];
   asked = [];
   questions = [];
-  progress = { problem: null, model: 'embed', isPaused: false, documents: [] };
+  progress = {
+    ...{ problem: null, model: 'embed', isPaused: false, isQueueWorking: true },
+    documents: [],
+  };
   results = { problem: null, model: 'embed', results: [] };
   uploads = [];
   text = { total: 1, pages: [{ number: 1, text: 'Hello' }] };
@@ -47,6 +50,11 @@ beforeEach(() => {
       if (id === 'search') {
         questions.push(JSON.parse(String(init?.body)));
         return Response.json(results);
+      }
+      if (part === 'retry' && found) {
+        progress.documents = [];
+        Object.assign(found, { status: 'waiting', problem: null });
+        return Response.json(found);
       }
       if (init?.method === 'POST') {
         const name = decodeURIComponent(new Headers(init.headers).get('x-file-name')!);
@@ -160,6 +168,39 @@ describe('the Documents page', () => {
     expect(uploads).toHaveLength(1);
   });
 
+  it('offers another try only where it can help', async () => {
+    documents = [
+      file({ name: 'a.pdf', status: 'failed', problem: 'gave-up' }),
+      file({ id: 'd2', name: 'b.pdf', status: 'failed', problem: 'locked' }),
+    ];
+    openPage('/documents');
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    expect(cards()[0]).toContain('also after several tries');
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+    click('Try again');
+    await waitFor(() => expect(cards()[0]).toContain('Waiting…'));
+    expect(asked).toContain('POST /documents/d1/retry');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('says what still works when the background work is off', async () => {
+    documents = [file({ status: 'waiting', pageCount: null, emptyPages: null })];
+    progress.isQueueWorking = false;
+    openPage('/documents');
+    await screen.findByText(/new files wait/);
+    expect(screen.getByRole('link', { name: 'See what is missing' })).toBeTruthy();
+  });
+
+  it('does not worry anybody when nothing is waiting', async () => {
+    documents = [file()];
+    progress.isQueueWorking = false;
+    progress.problem = 'ollama-down';
+    openPage('/documents');
+    await waitFor(() => expect(asked).toContain('GET /documents/progress'));
+    expect(cards()).toHaveLength(1);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('searches by name', async () => {
     documents = [file(), file({ id: 'd2', name: 'Recipe.txt', kind: 'txt' })];
     openPage('/documents');
@@ -240,6 +281,7 @@ describe('searching inside the files', () => {
     openPage('/documents');
     await waitFor(() => expect(cards()[0]).toContain('Preparing search: 40 of 120'));
     expect(cards()[1]).toContain('Only searching by words works');
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
     progress = { ...progress, isPaused: true };
     await waitFor(() => expect(cards()[0]).toContain('Search waits while Nexora'), {
       timeout: 4000,

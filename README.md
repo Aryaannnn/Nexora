@@ -4,7 +4,7 @@ A personal AI assistant that runs on your own computer. [Website](https://aryaan
 
 A personal assistant with long-term memory, document answers with sources, and tools that ask before they act.
 
-**Status: milestone 7 of 13 is complete, voice.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing, and Nexora can read its answers aloud. In voice mode you talk with it without your hands.
+**Status: milestone 7 of 13 is complete, voice. Milestone 8 has begun: background work has a queue.** You can create an account and chat with an AI that runs on your own computer. Answers appear as they are written, with formatting, and you can stop, copy, regenerate and edit. Chats are saved. Nexora can calculate, look up the date and the weather, work with your task list, draft emails and suggest study plans. You can add documents, search in them, and ask about them in a chat: Nexora answers with numbered sources that open the right page. Every answer has a receipt that says what left your computer. Nexora can use short facts about you in its answers and suggest new ones, and only you can save, change or delete them. You can speak instead of typing, and Nexora can read its answers aloud. In voice mode you talk with it without your hands.
 
 ## How it fits together
 
@@ -16,17 +16,17 @@ A personal assistant with long-term memory, document answers with sources, and t
 | Public website   | `apps/site`          | The first page, and a demo with sample data and no AI            |
 | Shared contracts | `packages/contracts` | Data shapes that both languages must follow                      |
 
-MongoDB stores the data. Ollama runs the AI models on your own computer. Nothing here needs a paid service.
+MongoDB stores the data. Redis holds a short list of jobs for the background worker, which is part of the AI service. Ollama runs the AI models on your own computer. Nothing here needs a paid service.
 
 ## Start it
 
 You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [Ollama](https://ollama.com/download).
 
 1. Copy `.env.example` to a new file called `.env`.
-2. Create the two secrets: one signs login tokens, the other protects the AI service. This command writes them into `.env` without showing them, and leaves existing ones alone. It needs Node.js; without it, type at least 32 random characters after `ACCESS_TOKEN_SECRET=` and after `AI_SERVICE_SECRET=` yourself, different ones for each.
+2. Create the two secrets and the password for Redis: one secret signs login tokens, the other protects the AI service. This command writes them into `.env` without showing them, and leaves existing ones alone. If you update from an older version, run it once more, because the password is new. It needs Node.js; without it, type at least 32 random letters and digits after `ACCESS_TOKEN_SECRET=`, `AI_SERVICE_SECRET=` and `REDIS_PASSWORD=` yourself, different ones for each.
 
    ```bash
-   node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace(/^(ACCESS_TOKEN|AI_SERVICE)_SECRET=\r?$/gm,(line)=>line.trim()+require('crypto').randomBytes(32).toString('base64url')))"
+   node -e "const fs=require('fs');let t=fs.readFileSync('.env','utf8');for(const n of ['ACCESS_TOKEN_SECRET','AI_SERVICE_SECRET','REDIS_PASSWORD']){RegExp('^'+n+'=','m').test(t)||(t+='\n'+n+'=\n');t=t.replace(RegExp('^'+n+'=\r?$','m'),()=>n+'='+require('crypto').randomBytes(32).toString('base64url'))}fs.writeFileSync('.env',t)"
    ```
 
 3. Download the chat model named in `.env`. With 8 GB of memory, change it to `qwen3.5:2b` first. The second model, 0.6 GB, finds text in your documents by meaning.
@@ -51,13 +51,13 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and [
 
 6. Open <http://localhost:5173> and create an account. If something does not work, <http://localhost:5173/status> names what is missing and how to fix it.
 
-| To do this                                                          | Run                                   |
-| ------------------------------------------------------------------- | ------------------------------------- |
-| Follow the logs                                                     | `docker compose logs --follow api ai` |
-| Stop everything                                                     | `docker compose down`                 |
-| Stop and delete all local data, also documents and the voice models | `docker compose down --volumes`       |
+| To do this                                                          | Run                                          |
+| ------------------------------------------------------------------- | -------------------------------------------- |
+| Follow the logs                                                     | `docker compose logs --follow api ai worker` |
+| Stop everything                                                     | `docker compose down`                        |
+| Stop and delete all local data, also documents and the voice models | `docker compose down --volumes`              |
 
-Changes inside the `src` and `app` folders appear at once. After changing a package file or `.env`, run the start command again.
+Changes inside the `src` and `app` folders appear at once. Only the worker needs `docker compose restart worker`. After changing a package file or `.env`, run the start command again.
 
 **On Linux without Docker Desktop:** containers cannot reach Ollama at its usual address. Set `OLLAMA_HOST=172.17.0.1` for the Ollama service and restart it. Avoid `0.0.0.0`, which opens Ollama to your whole network.
 
@@ -89,6 +89,8 @@ npm run dev:ai
 npm run dev:api
 npm run dev:web
 ```
+
+**New files are not read in this mode**, because Redis and the worker run only in Docker. They only wait. This mode also keeps files in another folder than Docker, so do not add files here. Chat, tasks and memories work.
 
 ## Run the checks
 
@@ -245,12 +247,22 @@ Press **Voice mode** on the home page, or the button with the sound lines at the
 - The Documents page takes PDF, TXT and MD files, each up to 20 MB, and PDFs with up to 300 pages. You can keep 100 files, or 1 GB together.
 - Files stay on your computer, in a private Docker volume and under random names. Nexora looks inside each file, so a program that is called `report.pdf` is refused.
 - Reading happens in the background: waiting, reading, then ready or failed. You can close the page. If the computer restarts, unfinished files continue.
+- If something goes wrong, Nexora tries again after 10 seconds, 1 minute and 5 minutes. Then the card says so and shows "Try again". It is not there for a locked or damaged file, because nothing would change.
 - Open a file to see its text, 20 pages at a time. Text files have no pages, so they are cut into numbered parts.
 - Pictures of pages have no text, and Nexora cannot read them yet. If only some pages are like that, the file is ready, and a note says how many. If a file is locked, damaged or only a scan, the page says so.
 - Text files must be saved as UTF-8, which is normal today. A text may have 2 million characters.
 - Each file is read by a small program of its own, with at most 2 minutes and 512 MB of memory. A bad file can stop only itself. [This note](docs/decisions/0006-files-are-read-apart.md) explains why, and which PDF library we use.
 - Text in a document is data. It is shown as plain text and is never an instruction.
 - Deleting removes the file, its record, its text, everything made for searching, and every quote from it in saved answers. You see only your own files.
+
+### The queue for background work
+
+- A separate program, the **worker**, reads and prepares your files, one at a time. If a file brings it down, chat goes on. It finds its jobs in **Redis**, a list in memory.
+- A job is only the ID of a document: never text, a name or a secret. MongoDB knows what is unfinished. If Redis is lost, nothing else is, and the list fills up again by itself.
+- If Redis or the worker is off, chat, uploads and searching in finished files still work. New files wait, and the Documents page says so. The [Status page](http://localhost:5173/status) shows both, with the number of waiting jobs.
+- If the worker is stopped in the middle, the work goes on after about a minute, from the last saved step.
+- Redis has a password, at most 64 MB of memory, and no port to your computer or your network.
+- Together they need about 100 MB of memory. [This note](docs/decisions/0016-a-queue-for-background-work.md) says honestly what the queue improves and what it does not, with measurements and licences.
 
 ### Search in documents
 

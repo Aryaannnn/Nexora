@@ -32,7 +32,7 @@ from app.core.instructions import INSTRUCTIONS
 from app.core.ollama import OllamaClient
 from app.documents.embeddings import Embedder
 from app.documents.piece_store import MongoPieces
-from app.documents.preparing import ChatActivity, Preparer
+from app.documents.preparing import Preparer
 from app.documents.search import DocumentSearch
 from app.documents.texts import MongoTexts
 from app.tools.base import ToolContext
@@ -153,15 +153,14 @@ class Eval:
         embedder = Embedder(self.ollama, model)
         self.store = MongoPieces(database, model)
         self.texts = MongoTexts(database)
-        self.preparer = Preparer(self.store, self.texts, embedder, ChatActivity(0))
+        self.preparer = Preparer(self.store, self.texts, embedder)
         search = DocumentSearch(self.store, embedder)
         self.search = SearchDocuments(search, self.store, model)
 
     async def add(self, title: str, pages: list[str]) -> str:
         document_id = str(uuid4())
         await self.texts.save(USER, document_id, pages)
-        await self.preparer.add(USER, document_id, title)
-        while await self.preparer.step():
+        while await self.preparer.step(USER, document_id, title):
             pass
         return document_id
 

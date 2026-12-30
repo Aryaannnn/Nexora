@@ -19,7 +19,7 @@ export interface Document {
   size: number;
   status: "waiting" | "reading" | "ready" | "failed";
   /**
-   * Why reading failed. "gave-up" means three tries that did not end.
+   * Why reading failed. "gave-up" means that it broke off again and again.
    */
   problem:
     "scanned" | "locked" | "damaged" | "empty" | "too-many-pages" | "too-much-text" | "too-hard" | "gave-up" | null;

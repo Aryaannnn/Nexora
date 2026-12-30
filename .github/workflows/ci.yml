@@ -88,12 +88,13 @@ jobs:
         run: |
           echo "ACCESS_TOKEN_SECRET=$(openssl rand -hex 32)" > .env
           echo "AI_SERVICE_SECRET=$(openssl rand -hex 32)" >> .env
+          echo "REDIS_PASSWORD=$(openssl rand -hex 32)" >> .env
       - run: docker compose up --build --wait --wait-timeout 300
       # GitHub's computers have no Ollama, so "ollama" is expected to be down here.
       - name: Our own services report healthy, through the web server
         run: |
           curl --fail --silent http://localhost:5173/api/v1/status | tee /dev/stderr |
-            jq --exit-status '[.checks[] | select(.status == "up") | .name] | contains(["mongodb", "ai-service"])'
+            jq --exit-status '[.checks[] | select(.status == "up") | .name] | contains(["mongodb", "ai-service", "redis", "worker"])'
       - run: docker build --file apps/api/Dockerfile --target prod .
       - run: docker build --target prod apps/ai
       - if: failure()

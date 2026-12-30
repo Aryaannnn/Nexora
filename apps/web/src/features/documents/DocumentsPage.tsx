@@ -2,12 +2,12 @@ import type { Document, PreparingDocument } from '@assistant/contracts';
 import { FileText, ScrollText, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Button, IconButton, SearchField } from '../../components/controls';
+import { Button, IconButton, LINK, SearchField } from '../../components/controls';
 import { messageFor } from '../../shared/http';
 import { DeleteDocumentDialog } from './DeleteDocumentDialog';
 import { describeCount, describeSize } from './describe';
 import { DocumentSearch, ProblemHelp } from './DocumentSearch';
-import { DocumentStatus } from './DocumentStatus';
+import { DocumentStatus, RetryButton } from './DocumentStatus';
 import { UploadArea } from './UploadArea';
 import { useDocuments, useSearchProgress } from './use-documents';
 
@@ -17,6 +17,8 @@ export function DocumentsPage({ upload = <UploadArea /> }: { upload?: ReactNode 
   const { data: progress } = useSearchProgress(documents);
   const [search, setSearch] = useState('');
   const [toDelete, setToDelete] = useState<Document>();
+  const isPreparing = progress?.documents.some(({ hasFailed }) => !hasFailed);
+  const isWaiting = isPreparing || documents?.some(({ status }) => status === 'waiting');
   const wanted = search.trim().toLowerCase();
   const shown = documents?.filter(({ name }) => name.toLowerCase().includes(wanted));
 
@@ -48,7 +50,16 @@ export function DocumentsPage({ upload = <UploadArea /> }: { upload?: ReactNode 
           </Button>
         </div>
       )}
-      {progress?.problem && (
+      {progress && isWaiting && !progress.isQueueWorking && (
+        <p role="status" className="mt-4 text-warn">
+          The background work is off, so new files wait. They are safe and go on by
+          themselves later. Chat, finished files and searching in them still work.{' '}
+          <Link to="/status" className={LINK}>
+            See what is missing
+          </Link>
+        </p>
+      )}
+      {progress && isPreparing && progress.isQueueWorking && progress.problem && (
         <p role="status" className="mt-4 text-warn">
           Preparing your files waits. <ProblemHelp {...progress} />
         </p>
@@ -131,6 +142,7 @@ function DocumentCard(props: {
       <p className="mt-4 min-h-6 text-sm">
         <DocumentStatus {...props} />
       </p>
+      <RetryButton {...props} />
     </li>
   );
 }

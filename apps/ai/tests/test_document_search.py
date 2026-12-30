@@ -66,7 +66,7 @@ class FakeModel:
 class World:
     database: AsyncDatabase[dict[str, Any]]
     model: FakeModel = field(default_factory=FakeModel)
-    activity: ChatActivity = field(default_factory=lambda: ChatActivity(0))
+    added: list[tuple[str, str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.restart()
@@ -76,20 +76,19 @@ class World:
         self.texts = MongoTexts(self.database)
         self.store = MongoPieces(self.database, model)
         embedder = Embedder(fake_ollama(embed=self.model), model)
-        self.preparer = Preparer(
-            self.store, self.texts, embedder, self.activity, retry_seconds=0.02
-        )
+        self.preparer = Preparer(self.store, self.texts, embedder)
         self.search = DocumentSearch(self.store, embedder)
 
     async def add(self, *pages: str, user: str = ADA, title: str = "a.pdf") -> str:
         document_id = str(uuid4())
         await self.texts.save(user, document_id, list(pages))
-        await self.preparer.add(user, document_id, title)
+        self.added.append((user, document_id, title))
         return document_id
 
     async def work(self) -> None:
-        while await self.preparer.step():
-            pass
+        for document in self.added:
+            while await self.preparer.step(*document):
+                pass
 
     async def find(self, question: str, user: str = ADA) -> list[tuple[str, int]]:
         found = await self.search.find(user, question)
@@ -276,15 +275,15 @@ async def test_goes_on_after_a_restart(world: World) -> None:
     document = await world.add(
         *[f"Page {number} about a car." for number in range(1, 11)]
     )
-    await world.preparer.step()  # Cuts.
-    await world.preparer.step()  # Prepares the first four.
-    [progress] = (await world.preparer.progress(ADA)).documents
-    assert (progress.done, progress.total, progress.has_failed) == (4, 10, False)
-    assert (await world.preparer.progress(EVE)).documents == []
+    for _ in range(3):  # Writes it down, cuts, and prepares the first four.
+        await world.preparer.step(*world.added[0])
+    [progress] = await world.store.progress(ADA)
+    assert (progress.done, progress.total) == (4, 10)
+    assert await world.store.progress(EVE) == []
 
     world.restart()
     await world.work()
-    assert (await world.preparer.progress(ADA)).documents == []
+    assert await world.store.progress(ADA) == []
     pieces = [prompt for prompt in world.model.prompts if prompt.startswith("title")]
     assert len(pieces) == len(set(pieces)) == 10  # Nothing was done twice.
     assert (document, 7) in await world.find("Page 7")
@@ -292,8 +291,9 @@ async def test_goes_on_after_a_restart(world: World) -> None:
 
 @in_world
 async def test_a_restart_while_cutting_leaves_nothing_twice(world: World) -> None:
-    await world.add("The first page.", "The second page.")
-    job = await world.store.next_job()
+    document = await world.add("The first page.", "The second page.")
+    await world.preparer.step(*world.added[0])
+    job = await world.store.find(ADA, document)
     assert job and not job.is_cut
     await world.store.add_pieces(job, [(1, "The first page.")], first=0)
     world.restart()
@@ -317,54 +317,6 @@ async def test_another_model_prepares_everything_again(world: World) -> None:
 
 
 @in_world
-async def test_a_missing_model_is_named_and_work_goes_on_later(world: World) -> None:
-    document = await world.add("The engine is loud.", "Order 4711 was shipped.")
-    world.model.status = 404
-    work = asyncio.create_task(world.preparer.run())
-
-    async def is_missing() -> bool:
-        return (await world.preparer.progress(ADA)).problem == "model-missing"
-
-    await until(is_missing)
-    progress = await world.preparer.progress(ADA)
-    assert (progress.model, progress.documents[0].done) == ("embed", 0)
-    found = await world.search.find(ADA, "When was order 4711 sent?")
-    assert found.problem == "model-missing"
-    assert [piece.page for piece in found.pieces] == [2]  # Words still work.
-
-    world.model.is_running = False
-    assert (await world.search.find(ADA, "engine")).problem == "ollama-down"
-    world.model.is_running = True
-    world.model.status = 200  # Now it is downloaded.
-
-    async def is_ready() -> bool:
-        return not (await world.preparer.progress(ADA)).documents
-
-    await until(is_ready)
-    assert (await world.preparer.progress(ADA)).problem is None
-    assert await world.find("vehicle") == [(document, 1)]
-    work.cancel()
-
-
-@in_world
-async def test_a_bad_document_does_not_hold_up_the_others(world: World) -> None:
-    bad = await world.add("Poison.")
-    good = await world.add("My car is red.")
-    world.model.refuses = "Poison"
-    work = asyncio.create_task(world.preparer.run())
-
-    async def only_one_failed() -> bool:
-        documents = (await world.preparer.progress(ADA)).documents
-        return [(str(one.document_id), one.has_failed) for one in documents] == [
-            (bad, True)
-        ]
-
-    await until(only_one_failed)
-    assert await world.find("vehicle") == [(good, 1)]
-    work.cancel()
-
-
-@in_world
 async def test_deleting_removes_every_trace(world: World) -> None:
     document = await world.add("My car is red.")
     other = await world.add("Your car is blue.")
@@ -373,32 +325,23 @@ async def test_deleting_removes_every_trace(world: World) -> None:
     assert await world.find("car") == [(other, 1)]
     await world.preparer.delete(ADA, other)
     assert await world.count() == 0
-    await world.preparer.add(ADA, document, "a.pdf")  # A late request from Node.js.
+    # A late job, that did not hear about it.
+    assert not await world.preparer.step(ADA, document, "a.pdf")
     assert await world.count() == 0
 
 
 @in_world
 async def test_deleting_while_the_model_works_leaves_nothing(world: World) -> None:
     document = await world.add("My car is red.")
-    await world.preparer.step()
-    job = await world.store.next_job()
+    for _ in range(2):
+        await world.preparer.step(*world.added[0])
+    job = await world.store.find(ADA, document)
     assert job
     pieces = await world.store.without_embedding(job, 4)
     await world.preparer.delete(ADA, document)
     await world.store.save_embeddings(job, pieces, np.ones((1, 4), np.float32))
     await world.store.finish(job)
     assert await world.count() == 0
-
-
-@in_world
-async def test_chat_goes_first(world: World) -> None:
-    await world.add("My car is red.")
-    with world.activity.answer():
-        step = asyncio.create_task(world.preparer.step())
-        await asyncio.sleep(0.2)
-        assert not step.done()
-        assert (await world.preparer.progress(ADA)).is_paused
-    assert await asyncio.wait_for(step, 2)
 
 
 def test_an_answer_counts_as_chat_until_it_ends() -> None:
@@ -419,7 +362,6 @@ def test_only_our_api_can_search() -> None:
     address = "/internal/documents"
     assert client.post(f"{address}/search", json=body, headers=user).status_code == 401
     assert client.get(f"{address}/progress", headers=user).status_code == 401
-    assert client.post(f"{address}/prepare", json={}).status_code == 401
     ours = {"authorization": f"Bearer {SECRET}"}
     assert client.post(f"{address}/search", json=body, headers=ours).status_code == 422
     for question in ["", "   ", "x" * 301]:
@@ -431,7 +373,7 @@ def test_only_our_api_can_search() -> None:
 
 @in_world
 async def test_the_whole_way_through_the_service(world: World) -> None:
-    ollama = fake_ollama(embed=world.model, chat=says("Hi"))
+    ollama = fake_ollama("embed:latest", embed=world.model, chat=says("Hi"))
     app = build_app(ollama=ollama, texts=world.texts, pieces=world.store)
     transport = httpx.ASGITransport(app=app)
     headers = {"authorization": f"Bearer {SECRET}", "x-user-id": ADA}
@@ -441,15 +383,15 @@ async def test_the_whole_way_through_the_service(world: World) -> None:
             transport=transport, base_url="http://ai/internal/documents", headers=headers
         ) as client,
     ):
-        document_id = str(uuid4())
-        await world.texts.save(ADA, document_id, ["Nothing.", "My car is red."])
-        body = {"documentId": document_id, "userId": ADA, "title": "a.pdf"}
-        assert (await client.post("/prepare", json=body)).status_code == 204
-
-        async def is_ready() -> bool:
-            return not (await client.get("/progress")).json()["documents"]
-
-        await until(is_ready)
+        document_id = await world.add("Nothing.", "My car is red.")
+        for _ in range(2):
+            await world.preparer.step(*world.added[0])
+        progress = (await client.get("/progress")).json()
+        [one] = progress.pop("documents")
+        assert (one["documentId"], one["done"], one["total"]) == (document_id, 0, 2)
+        assert progress == {"model": "embed", "isPaused": False}
+        await world.work()
+        assert (await client.get("/progress")).json()["documents"] == []
         found = await client.post("/search", json={"question": "vehicle"})
         piece = {"documentId": document_id, "page": 2, "text": "My car is red."}
         assert found.json() == {"problem": None, "model": "embed", "pieces": [piece]}

@@ -1,5 +1,9 @@
 import type { Document, PreparingDocument } from '@assistant/contracts';
-import { describeEmptyPages, PROBLEMS } from './describe';
+import { RotateCw } from 'lucide-react';
+import { Button } from '../../components/controls';
+import { messageFor } from '../../shared/http';
+import { canRetry, describeEmptyPages, PROBLEMS } from './describe';
+import { useRetryDocument } from './use-documents';
 
 export function DocumentStatus(props: {
   document: Document;
@@ -30,7 +34,31 @@ function describePreparing(
   { done, total, hasFailed }: PreparingDocument,
   isPaused = false,
 ) {
-  if (hasFailed) return 'Only searching by words works for this file.';
+  if (hasFailed) {
+    return 'Preparing the search did not work, also after several tries. Only searching by words works for this file.';
+  }
   const words = isPaused ? 'Search waits while Nexora answers' : 'Preparing search';
   return total === null ? `${words}…` : `${words}: ${done} of ${total}`;
+}
+
+/** Only there if something failed that could work the next time. */
+export function RetryButton(props: {
+  document: Document;
+  preparing?: PreparingDocument;
+}) {
+  const { document, preparing } = props;
+  const { mutate, isPending, error } = useRetryDocument();
+  if (!canRetry(document) && !preparing?.hasFailed) return null;
+  return (
+    <div className="mt-3">
+      <Button icon={RotateCw} disabled={isPending} onClick={() => mutate(document.id)}>
+        Try again
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-bad">
+          {messageFor(error)}
+        </p>
+      )}
+    </div>
+  );
 }

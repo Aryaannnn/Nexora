@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DocumentSteps",
+  "description": "How far the AI service is with the files that it prepares for searching.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["model", "isPaused", "documents"],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model."
+    },
+    "isPaused": {
+      "type": "boolean",
+      "description": "Chat goes first, so the work waits while an answer is written."
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "title": "DocumentStep",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["documentId", "done", "total"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Null until the text has been cut into pieces."
+          }
+        }
+      }
+    }
+  }
+}

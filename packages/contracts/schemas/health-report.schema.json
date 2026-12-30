@@ -6,9 +6,17 @@
   "additionalProperties": false,
   "required": ["service", "status", "checkedAt", "checks"],
   "properties": {
-    "service": { "type": "string" },
-    "status": { "type": "string", "enum": ["ok", "degraded"] },
-    "checkedAt": { "type": "string", "format": "date-time" },
+    "service": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "degraded"]
+    },
+    "checkedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
     "checks": {
       "type": "array",
       "items": {
@@ -17,9 +25,22 @@
         "additionalProperties": false,
         "required": ["name", "status", "latencyMs"],
         "properties": {
-          "name": { "type": "string" },
-          "status": { "type": "string", "enum": ["up", "down"] },
-          "latencyMs": { "type": "integer", "minimum": 0 }
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["up", "down"]
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Only for the worker: how many jobs wait."
+          }
         }
       }
     }

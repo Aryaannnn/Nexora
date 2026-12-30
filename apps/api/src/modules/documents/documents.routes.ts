@@ -67,6 +67,10 @@ export function documentRoutes(auth: AuthService, documents: DocumentsService): 
     res.json(await documents.text(userId(req), req.params.id, first));
   });
 
+  router.post('/:id/retry', async (req, res) => {
+    res.json(await documents.retry(userId(req), req.params.id));
+  });
+
   router.delete('/:id', async (req, res) => {
     await documents.delete(userId(req), req.params.id);
     res.status(204).end();

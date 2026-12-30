@@ -1,4 +1,9 @@
-import type { Document, Message, SearchProgress, ToolSearch } from '@assistant/contracts';
+import type {
+  Document,
+  Message,
+  PreparingDocument,
+  ToolSearch,
+} from '@assistant/contracts';
 import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import messageContract from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import sourceContract from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
@@ -58,7 +63,7 @@ let taskTools: TaskTools;
 let app: Express;
 let askAi: AskAi;
 let files: Record<string, Document[]>;
-let progress: SearchProgress;
+let unfinished: PreparingDocument[];
 let options: AskOptions[];
 
 const { as, ask, send, newChat, messagesIn } = createClient(() => app);
@@ -72,7 +77,7 @@ beforeEach(async () => {
     [ada]: [file(handbook, 'handbook.pdf'), file(notes, 'notes.txt', 'txt')],
     [eve]: [file(evesFile, 'eve.pdf')],
   };
-  progress = { problem: null, model: 'embed', isPaused: false, documents: [] };
+  unfinished = [];
   options = [];
   askAi = says('Hello.');
   messages = createMessagesRepository(database.db);
@@ -82,7 +87,7 @@ beforeEach(async () => {
   );
   const library = createLibrary({
     list: async (userId) => files[userId] ?? [],
-    progress: async () => progress,
+    unsearchable: async () => unfinished,
   });
   app = buildApp({
     auth: tokenIsUserId,
@@ -199,8 +204,7 @@ it('sends what may be searched, and never lets anyone choose a stranger’s file
 
 it('says which files are not finished yet', async () => {
   const [first, second] = files[ada] as [Document, Document];
-  const documents = [{ documentId: handbook, done: 8, total: 40, hasFailed: false }];
-  progress = { ...progress, documents };
+  unfinished = [{ documentId: handbook, done: 8, total: 40, hasFailed: false }];
   const chat = await newChat();
   await sendTo(chat, handbook).expect(200);
   await sendTo(chat, notes).expect(200);

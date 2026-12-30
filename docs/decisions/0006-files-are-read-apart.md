@@ -1,6 +1,6 @@
 # 6. Every file is read in a process of its own
 
-**Status:** accepted, December 2026
+**Status:** accepted, December 2026. Since [note 16](0016-a-queue-for-background-work.md), a worker with a queue reads the files. The rules for the files themselves still hold.
 
 ## Context
 

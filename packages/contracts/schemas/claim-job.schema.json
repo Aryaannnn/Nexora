@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClaimJob",
+  "description": "What the worker sends to Node.js when it takes a job from the queue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["model"],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model that the AI service uses now."
+    }
+  }
+}

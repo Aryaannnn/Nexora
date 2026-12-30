@@ -23,7 +23,7 @@ NODE_ONLY = {
     *("answer-memory", "memory-card"),  # Nor can it say yes to one.
     *("transcript", "listen-event"),  # What the browser gets.
     "document",  # Python knows a file only by its ID, never by its name.
-    *("search-results", "source"),
+    *("search-progress", "search-results", "source"),
     # Python can suggest a plan, but it has no shape to say yes to one.
     *("answer-plan", "edit-plan", "email-draft", "study-plan"),
 }

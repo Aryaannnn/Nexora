@@ -16,6 +16,10 @@ class DependencyCheck(BaseModel):
     name: str
     status: Literal['up', 'down']
     latency_ms: Annotated[int, Field(alias='latencyMs', ge=0)]
+    waiting: Annotated[int | None, Field(ge=0)] = None
+    """
+    Only for the worker: how many jobs wait.
+    """
 
 
 class HealthReport(BaseModel):

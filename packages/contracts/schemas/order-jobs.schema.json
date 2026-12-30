@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderJobs",
+  "description": "What Node.js sends to the AI service to put work into the queue. Only IDs go in.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobs"],
+  "properties": {
+    "jobs": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "title": "OrderedJob",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["documentId", "step"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "step": {
+            "type": "string",
+            "enum": ["read", "prepare"],
+            "description": "\"read\": get the text out of the file. \"prepare\": make the text searchable."
+          }
+        }
+      }
+    }
+  }
+}

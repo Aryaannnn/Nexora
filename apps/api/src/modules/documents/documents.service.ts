@@ -1,6 +1,7 @@
 import type {
   Document,
   DocumentText,
+  PreparingDocument,
   SearchProgress,
   SearchResults,
 } from '@assistant/contracts';
@@ -9,7 +10,7 @@ import type { Readable } from 'node:stream';
 import { setTimeout as wait } from 'node:timers/promises';
 import { AppError } from '../../shared/app-error.js';
 import type { Logger } from '../../shared/logger.js';
-import type { DocumentReader, DocumentWorker } from './document-worker.js';
+import type { DocumentJobs, DocumentReader, JobQueue } from './document-jobs.js';
 import type { DocumentsRepository } from './documents.repository.js';
 import {
   cleanName,
@@ -36,8 +37,12 @@ export interface DocumentsService {
   list: (userId: string) => Promise<Document[]>;
   find: (userId: string, id: string) => Promise<Document>;
   text: (userId: string, id: string, first: number) => Promise<DocumentText>;
+  /** Gives a file that failed another chance. */
+  retry: (userId: string, id: string) => Promise<Document>;
   delete: (userId: string, id: string) => Promise<void>;
-  /** Which files are not fully searchable yet. */
+  /** The files that are not fully searchable yet. Chat asks this for every answer. */
+  unsearchable: (userId: string) => Promise<PreparingDocument[]>;
+  /** The same, and what the work is waiting for. */
   progress: (userId: string) => Promise<SearchProgress>;
   search: (userId: string, question: string) => Promise<SearchResults>;
 }
@@ -46,7 +51,8 @@ export function createDocumentsService(
   records: DocumentsRepository,
   files: FileStore,
   reader: DocumentReader,
-  worker: Pick<DocumentWorker, 'wake' | 'clean'>,
+  queue: Pick<JobQueue, 'state'>,
+  jobs: Pick<DocumentJobs, 'wake' | 'clean'>,
   logger: Logger,
 ): DocumentsService {
   // One upload at a time for each person. Otherwise many at once could together go far
@@ -58,6 +64,18 @@ export function createDocumentsService(
     // Someone else's document gets the same answer as one that never existed.
     if (!document) throw notFound();
     return document;
+  }
+
+  async function stepsOf(userId: string) {
+    const steps = await reader.progress(userId);
+    // Our own records say which files are unfinished, and the AI service how far.
+    const known = new Map(steps.documents.map((one) => [one.documentId, one]));
+    const unfinished = await records.unsearchable(userId, steps.model);
+    const documents = unfinished.map(({ id, hasFailed }) => {
+      const { done, total } = known.get(id) ?? { done: 0, total: null };
+      return { documentId: id, done, total, hasFailed };
+    });
+    return { ...steps, documents };
   }
 
   async function store(userId: string, upload: Upload): Promise<Document> {
@@ -77,7 +95,7 @@ export function createDocumentsService(
       await records.add(userId, { id, name, kind, size });
       await files.keep(id);
       const document = await records.open(userId, id);
-      worker.wake();
+      jobs.wake();
       return document;
     } catch (error) {
       await files.remove(id);
@@ -114,15 +132,21 @@ export function createDocumentsService(
       return reader.text(userId, id, first);
     },
 
+    unsearchable: async (userId) => (await stepsOf(userId)).documents,
+
     progress: async (userId) => {
-      // In this order: a file that moves from one list to the other is never missed.
-      const unprepared = await records.unprepared(userId);
-      const progress = await reader.progress(userId);
-      const known = new Set(progress.documents.map(({ documentId }) => documentId));
-      const added = unprepared
-        .filter((id) => !known.has(id))
-        .map((id) => ({ documentId: id, done: 0, total: null, hasFailed: false }));
-      return { ...progress, documents: [...progress.documents, ...added] };
+      const [{ model, isPaused, documents }, state] = await Promise.all([
+        stepsOf(userId),
+        queue.state().catch(() => undefined),
+      ]);
+      const isQueueWorking = !!state?.isRedisRunning && state.isWorkerRunning;
+      return {
+        problem: state?.problem ?? null,
+        model,
+        isPaused,
+        isQueueWorking,
+        documents,
+      };
     },
 
     search: async (userId, question) => {
@@ -137,12 +161,22 @@ export function createDocumentsService(
       return { problem, model, results };
     },
 
+    retry: async (userId, id) => {
+      await find(userId, id);
+      const document = await records.retry(userId, id);
+      if (!document) {
+        throw new AppError(409, 'NO_RETRY', 'Trying again would change nothing here.');
+      }
+      jobs.wake();
+      return document;
+    },
+
     delete: async (userId, id) => {
-      const job = await records.markDeleting(userId, id);
-      if (!job) throw notFound();
+      const document = await records.markDeleting(userId, id);
+      if (!document) throw notFound();
       // From here on nobody sees it any more. If cleaning up fails or takes long, the
       // background work finishes it, also after a restart.
-      const cleaning = worker.clean(job).catch((error: unknown) => {
+      const cleaning = jobs.clean(document).catch((error: unknown) => {
         logger.warn({ err: error, documentId: id }, 'deleting goes on later');
       });
       await Promise.race([cleaning, wait(DELETE_WAIT_MS, undefined, { ref: false })]);

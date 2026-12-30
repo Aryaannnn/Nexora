@@ -13,24 +13,28 @@ from app.contracts.generated.chat_event import (
     ChatText,
     ChatTool,
 )
+from app.contracts.generated.chat_pause import ChatPause
 from app.contracts.generated.chat_request import (
     ChatDocuments,
     ChatMemory,
     ChatRequest,
     ChatTurn,
 )
+from app.contracts.generated.claim_job import ClaimJob
+from app.contracts.generated.document_job import DocumentJob
+from app.contracts.generated.document_steps import DocumentStep, DocumentSteps
 from app.contracts.generated.document_text import DocumentPage, DocumentText
 from app.contracts.generated.embed_memories import EmbedMemories
 from app.contracts.generated.found_pieces import FoundPiece, FoundPieces
 from app.contracts.generated.health_report import DependencyCheck, HealthReport
 from app.contracts.generated.heard_speech import HeardSpeech
+from app.contracts.generated.job_queue import JobQueue
+from app.contracts.generated.job_reply import JobReply
 from app.contracts.generated.memory_embeddings import MemoryEmbeddings
-from app.contracts.generated.prepare_document import PrepareDocument
+from app.contracts.generated.order_jobs import OrderedJob, OrderJobs
 from app.contracts.generated.read_aloud import ReadAloud, SpokenSentence
-from app.contracts.generated.read_document import ReadDocument
-from app.contracts.generated.read_result import ReadResult
+from app.contracts.generated.report_job import ReadResult, ReportJob
 from app.contracts.generated.search_documents import SearchDocuments
-from app.contracts.generated.search_progress import PreparingDocument, SearchProgress
 from app.contracts.generated.tool_add_task import ToolAddTask
 from app.contracts.generated.tool_complete_task import ToolCompleteTask
 from app.contracts.generated.tool_list_tasks import ToolListTasks
@@ -47,6 +51,7 @@ __all__ = [
     "ChatEmail",
     "ChatFailed",
     "ChatMemory",
+    "ChatPause",
     "ChatPlan",
     "ChatRequest",
     "ChatSearch",
@@ -55,23 +60,28 @@ __all__ = [
     "ChatText",
     "ChatTool",
     "ChatTurn",
+    "ClaimJob",
     "DependencyCheck",
+    "DocumentJob",
     "DocumentPage",
+    "DocumentStep",
+    "DocumentSteps",
     "DocumentText",
     "EmbedMemories",
     "FoundPiece",
     "FoundPieces",
     "HealthReport",
     "HeardSpeech",
+    "JobQueue",
+    "JobReply",
     "MemoryEmbeddings",
-    "PrepareDocument",
-    "PreparingDocument",
+    "OrderJobs",
+    "OrderedJob",
     "ReadAloud",
-    "ReadDocument",
     "ReadResult",
     "RefusedStep",
+    "ReportJob",
     "SearchDocuments",
-    "SearchProgress",
     "SentData",
     "SpokenSentence",
     "ToolAddTask",

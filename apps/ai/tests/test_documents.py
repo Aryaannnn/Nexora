@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
@@ -168,22 +167,11 @@ def test_removes_characters_without_meaning() -> None:
 # From here on: the addresses that Node.js uses.
 
 
-def ask(client: TestClient, content: bytes, folder: Path, user: str = ADA) -> Any:
-    document_id = str(uuid4())
-    (folder / document_id).write_bytes(content)
-    body = {"documentId": document_id, "userId": user, "kind": "pdf"}
-    response = client.post("/internal/documents/read", json=body, headers=HEADERS)
-    assert response.status_code == 200
-    return document_id, response.json()
-
-
-def test_saves_the_text_for_its_owner_only(tmp_path: Path) -> None:
+def test_gives_the_text_to_its_owner_only() -> None:
     texts = FakeTexts()
-    app = build_app(reader=DocumentReader(tmp_path), texts=texts)
-    client = TestClient(app, headers=HEADERS)
-    document_id, result = ask(client, pdf("One", "", "Three"), tmp_path)
-    assert result == {"problem": None, "pageCount": 3, "emptyPages": 1}
-
+    document_id = str(uuid4())
+    texts.saved[ADA, document_id] = ["One", "", "Three"]
+    client = TestClient(build_app(texts=texts), headers=HEADERS)
     address = f"/internal/documents/{document_id}"
     mine = client.get(f"{address}/text?first=2", headers={"x-user-id": ADA}).json()
     assert mine == {
@@ -198,44 +186,9 @@ def test_saves_the_text_for_its_owner_only(tmp_path: Path) -> None:
     assert not texts.saved
 
 
-def test_only_our_api_gets_in(tmp_path: Path) -> None:
-    client = TestClient(build_app(reader=DocumentReader(tmp_path)))
+def test_only_our_api_gets_in() -> None:
+    client = TestClient(build_app())
     address = f"/internal/documents/{uuid4()}"
     user = {"x-user-id": ADA}
     assert client.get(f"{address}/text", headers=user).status_code == 401
     assert client.delete(address, headers=user).status_code == 401
-    body = {"documentId": str(uuid4()), "userId": ADA, "kind": "pdf"}
-    assert client.post("/internal/documents/read", json=body).status_code == 401
-
-
-@pytest.mark.parametrize("document_id", ["../../etc/passwd", "x", ""])
-def test_an_id_can_never_be_a_path(tmp_path: Path, document_id: str) -> None:
-    client = TestClient(build_app(reader=DocumentReader(tmp_path)), headers=HEADERS)
-    body = {"documentId": document_id, "userId": ADA, "kind": "txt"}
-    assert client.post("/internal/documents/read", json=body).status_code == 422
-
-
-def test_deleting_stops_the_reading(tmp_path: Path) -> None:
-    async def run() -> None:
-        texts = FakeTexts()
-        endless = (sys.executable, "-I", "-c", "while True: pass")
-        app = build_app(reader=DocumentReader(tmp_path, program=endless), texts=texts)
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://ai", headers=HEADERS, timeout=20
-        ) as client:
-            document_id = str(uuid4())
-            (tmp_path / document_id).write_bytes(b"x")
-            body = {"documentId": document_id, "userId": ADA, "kind": "pdf"}
-            reading = asyncio.create_task(
-                client.post("/internal/documents/read", json=body)
-            )
-            await asyncio.sleep(0.3)
-            assert not reading.done()
-            address = f"/internal/documents/{document_id}"
-            answer = await client.delete(address, headers={"x-user-id": ADA})
-            assert answer.status_code == 204
-            assert (await reading).status_code == 409
-            assert not texts.saved
-
-    asyncio.run(run())

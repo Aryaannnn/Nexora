@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReportJob",
+  "description": "What the worker tells Node.js, every few seconds and at the end.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["token", "state", "hasProgress", "model", "result"],
+  "properties": {
+    "token": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Proves that the worker still has the document."
+    },
+    "state": {
+      "type": "string",
+      "enum": ["working", "read", "prepared", "paused", "failed", "away"],
+      "description": "\"paused\": the rest comes later. \"away\": Ollama or its model is missing, so the file is not to blame."
+    },
+    "hasProgress": {
+      "type": "boolean",
+      "description": "True if a part of the work was saved. The tries then count from the start again."
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model that the AI service uses now."
+    },
+    "result": {
+      "description": "Only for \"read\".",
+      "anyOf": [
+        {
+          "title": "ReadResult",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["problem", "pageCount", "emptyPages"],
+          "properties": {
+            "problem": {
+              "type": ["string", "null"],
+              "enum": [
+                "scanned",
+                "locked",
+                "damaged",
+                "empty",
+                "too-many-pages",
+                "too-much-text",
+                "too-hard",
+                null
+              ],
+              "description": "Null if the text was read and saved."
+            },
+            "pageCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "emptyPages": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DocumentJob",
+  "description": "What the worker has to do with one document, and for how long it may keep it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "userId", "kind", "title", "step", "token"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$",
+      "description": "The owner. Everything is saved under this ID."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["pdf", "txt", "md"],
+      "description": "What the file really is. Node.js has looked inside."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The name of the file. It helps the embedding model."
+    },
+    "step": {
+      "type": "string",
+      "enum": ["read", "prepare"],
+      "description": "\"read\": get the text out of the file. \"prepare\": make the text searchable."
+    },
+    "token": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Proves that the worker still has the document."
+    }
+  }
+}

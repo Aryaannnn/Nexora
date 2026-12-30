@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -7,15 +7,16 @@ import httpx2 as httpx
 from fastapi import FastAPI
 from jsonschema import Draft202012Validator
 from pymongo import AsyncMongoClient
+from redis import ConnectionError as RedisConnectionError
 
 from app.clients.tasks_api import TasksApi
-from app.contracts import DocumentPage, DocumentText
+from app.contracts import DocumentPage, DocumentText, OrderedJob
 from app.core.health import Dependency
 from app.core.ollama import OllamaClient
 from app.core.outgoing import internet_client, local_client
 from app.documents.piece_store import MongoPieces, PieceStore
-from app.documents.reading import DocumentReader
 from app.documents.texts import DocumentTexts
+from app.jobs.queue import Jobs
 from app.main import create_app
 from app.speech.listening import Listener
 from app.speech.speaking import Speaker
@@ -62,11 +63,40 @@ class FakeTexts:
         self.saved.pop((user_id, document_id), None)
 
 
+class FakeJobs:
+    """A queue that lives inside the test."""
+
+    def __init__(self) -> None:
+        self.ordered: list[tuple[str, str]] = []
+        self.is_running = True
+        self.is_worker_running = True
+
+    async def ping(self) -> object:
+        if not self.is_running:
+            raise RedisConnectionError("connection refused")
+        return True
+
+    async def waiting(self) -> int:
+        await self.ping()
+        return len(self.ordered)
+
+    async def has_worker(self) -> bool:
+        await self.ping()
+        return self.is_worker_running
+
+    async def order(self, jobs: Sequence[OrderedJob]) -> None:
+        await self.ping()
+        self.ordered += [(str(job.document_id), job.step) for job in jobs]
+
+
 class NoPieces(MongoPieces):
     """For tests that are not about searching. They need no database."""
 
     def __init__(self) -> None:
         super().__init__(AsyncMongoClient(connect=False)["not_used_test"], "embed")
+
+    async def prepare(self) -> None:
+        pass
 
     async def delete(self, user_id: str, document_id: str) -> None:
         pass
@@ -129,11 +159,11 @@ def build_app(
     ollama: OllamaClient | None = None,
     chat_model: str = "test-model:4b",
     toolbox: Toolbox | None = None,
-    reader: DocumentReader | None = None,
     texts: DocumentTexts | None = None,
     pieces: PieceStore | None = None,
     listener: Listener | None = None,
     speaker: Speaker | None = None,
+    jobs: Jobs | None = None,
 ) -> FastAPI:
     return create_app(
         list(dependencies),
@@ -141,12 +171,12 @@ def build_app(
         chat_model,
         toolbox or Toolbox([]),
         service_secret=SECRET,
-        reader=reader or DocumentReader(Path("no-such-folder")),
         texts=texts or FakeTexts(),
         pieces=pieces or NoPieces(),
         embedding_model="embed",
         listener=listener or Listener(Path("no-such-folder")),
         speaker=speaker or Speaker(Path("no-such-folder")),
+        jobs=jobs or FakeJobs(),
     )
 
 

@@ -1,6 +1,6 @@
 # 7. Search by meaning and by words, in our own MongoDB
 
-**Status:** accepted, December 2026
+**Status:** accepted, December 2026. Since [note 16](0016-a-queue-for-background-work.md), a separate worker prepares the documents, and the waiting list is the record in Node.js.
 
 ## Context
 

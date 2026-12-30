@@ -40,6 +40,29 @@ describe('SystemStatusPage', () => {
     expect(screen.getByText('Down')).toBeInTheDocument();
   });
 
+  it('shows Redis, the worker and the waiting jobs', async () => {
+    const all = report('up');
+    all.checks.push(
+      { name: 'redis', status: 'up', latencyMs: 1 },
+      { name: 'worker', status: 'up', latencyMs: 0, waiting: 3 },
+    );
+    vi.stubGlobal('fetch', async () => Response.json(all));
+    renderPage();
+    expect(await screen.findByText('Everything is running')).toBeInTheDocument();
+    expect(screen.getByText('Worker')).toBeInTheDocument();
+    expect(screen.getByText('3 jobs are waiting')).toBeInTheDocument();
+  });
+
+  it('says what still works when Redis is off', async () => {
+    const some = report('up');
+    some.checks.push({ name: 'redis', status: 'down', latencyMs: 900 });
+    vi.stubGlobal('fetch', async () => Response.json(some));
+    renderPage();
+    expect(await screen.findByText('Redis is not responding')).toBeInTheDocument();
+    expect(screen.getByText(/Chat, your files .* still work/)).toBeInTheDocument();
+    expect(screen.queryByText(/jobs? (is|are) waiting/)).not.toBeInTheDocument();
+  });
+
   it('says how to fix a missing model', async () => {
     const missing = report('up');
     missing.checks.push({ name: 'chat-model', status: 'down', latencyMs: 2 });
