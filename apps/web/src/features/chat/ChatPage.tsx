@@ -245,8 +245,8 @@ function OpenChat(props: ChatPageProps & { chatId: string }) {
           onStop={live?.hasStarted || conversation.isAnswering ? stop.mutate : undefined}
           isStopping={stop.isPending}
           canSpeak={canSpeak}
+          picker={<DocumentPicker choice={choice} onChoose={setChoice} />}
         />
-        <DocumentPicker choice={choice} onChoose={setChoice} />
       </div>
     </>
   );

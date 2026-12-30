@@ -28,6 +28,7 @@ export function drawOrb(
   canvas: HTMLCanvasElement,
   goal: () => ReturnType<typeof lookOf>,
   isStill: boolean,
+  voice: () => number = () => 0,
 ): (() => void) | undefined {
   // Without a graphics card this would keep the processor busy, which the AI needs.
   const gl = canvas.getContext('webgl', { failIfMajorPerformanceCaveat: true });
@@ -50,8 +51,9 @@ export function drawOrb(
     violet: gl.getUniformLocation(program, 'violet'),
     amber: gl.getUniformLocation(program, 'amber'),
     grey: gl.getUniformLocation(program, 'grey'),
+    voice: gl.getUniformLocation(program, 'voice'),
   };
-  const now = { time: 20, ...goal() };
+  const now = { time: 20, voice: 0, ...goal() };
   let last = performance.now();
 
   function draw(at: number) {
@@ -62,7 +64,8 @@ export function drawOrb(
     for (const key of ['speed', 'energy', 'violet', 'amber', 'grey'] as const) {
       now[key] += (goal()[key] - now[key]) * step;
     }
-    now.time += seconds * now.speed;
+    now.voice += (voice() - now.voice) * step;
+    now.time += seconds * (now.speed + now.voice * 0.8);
 
     gl!.viewport(0, 0, canvas.width, canvas.height);
     gl!.uniform2f(inputs.size, canvas.width, canvas.height);
@@ -71,6 +74,7 @@ export function drawOrb(
     gl!.uniform1f(inputs.violet, now.violet);
     gl!.uniform1f(inputs.amber, now.amber);
     gl!.uniform1f(inputs.grey, now.grey);
+    gl!.uniform1f(inputs.voice, now.voice);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 

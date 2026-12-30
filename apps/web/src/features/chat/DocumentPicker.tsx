@@ -24,7 +24,7 @@ export function DocumentPicker(props: {
   const usable = files?.filter(({ status }) => status !== 'failed') ?? [];
   if (usable.length === 0) return null;
   return (
-    <label className="mt-2 flex w-fit max-w-full items-center gap-2 px-3 text-sm text-soft">
+    <label className="flex w-fit max-w-full min-w-0 items-center gap-2 text-sm text-soft">
       <FileSearch className="size-4 shrink-0" aria-hidden="true" />
       <span className="shrink-0">Look in</span>
       <select

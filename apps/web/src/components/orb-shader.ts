@@ -16,6 +16,7 @@ uniform float energy; // How awake the orb is, 0 to 1.
 uniform float violet; // 0 is blue and cyan, 1 leans to violet.
 uniform float amber;  // 1 when something left the computer.
 uniform float grey;   // 1 when that is not known.
+uniform float voice;  // How loud somebody speaks. Moves the strands, not the ball.
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -75,9 +76,9 @@ void main() {
     // Strands: thin curves that cross the ball.
     for (int i = 0; i < 6; i++) {
       float n = float(i);
-      float swing = 0.20 + 0.05 * n;
+      float swing = (0.20 + 0.05 * n) * (1.0 + 0.5 * voice);
       float path = sin(s.x * (1.5 + 0.22 * n) + time * (0.42 + 0.05 * n) + n * 0.55) * swing
-                 + sin(s.x * 3.1 - time * 0.33 + n * 1.3) * 0.07;
+                 + sin(s.x * 3.1 - time * 0.33 + n * 1.3) * (0.07 + 0.08 * voice);
       float gap = abs(s.y - path * depth - (n - 2.5) * 0.045);
       float strand = 0.011 / (gap + 0.011) + 0.10 * exp(-gap * 7.0);
       vec3 tint = mix(mix(main1, main2, 0.25 + 0.15 * n), purple, n > 3.5 ? 0.55 : 0.0);

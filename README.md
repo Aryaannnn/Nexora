@@ -146,7 +146,7 @@ CI fails if the generated files do not match the schemas.
 
 ## Speaking
 
-Click the microphone next to the message box, speak, and click again. A moving wave shows that Nexora hears you. The text goes into the box, where you can correct it. Nexora never sends it by itself.
+Click the microphone next to the message box, speak, and click again. While you speak, a small wave inside the message box moves with your voice, so you see that Nexora hears you. If your device asks for less motion, you see a simple bar instead. The text goes into the box, where you can correct it. Nexora never sends it by itself.
 
 - First download the speech model, once. It has 0.5 GB, always the same version, and each file is compared with its fingerprint. This is the only command that contacts Hugging Face:
 
@@ -232,7 +232,7 @@ Click the microphone next to the message box, speak, and click again. A moving w
 
 ### Answers from documents
 
-- Ask about your files in any chat. "Look in", below the message box, has three choices. **Automatic**: Nexora decides whether to search. **All my files** or **one file**: our code always searches first, whatever the model thinks. The choice is saved with your question, so a new answer to it looks in the same place.
+- Ask about your files in any chat. "Look in", at the top of the message box, has three choices. **Automatic**: Nexora decides whether to search. **All my files** or **one file**: our code always searches first, whatever the model thinks. The choice is saved with your question, so a new answer to it looks in the same place.
 - Nexora reads at most 4 places in one search and marks what it uses: [1], [2]. Under the answer you see each source with the file, the page, a short quote, and a link that opens the page.
 - Our code makes the sources, not the model. The model only writes numbers. A number without a real source is removed before you see it, and the quote is copied from the file.
 - **A source proves where a sentence should come from, not that it is right.** The model is small and can misread a text. So compare the answer with the quote.

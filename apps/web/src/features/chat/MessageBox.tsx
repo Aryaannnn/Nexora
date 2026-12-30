@@ -2,12 +2,17 @@ import { ArrowUp, Check, Mic, Square } from 'lucide-react';
 import {
   useImperativeHandle,
   useRef,
+  useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { SpeechBar } from '../speech/SpeechBar';
+import { voiceLevel } from '../speech/voice-level';
 import { insert, useSpeech } from '../speech/use-speech';
+import { VoiceWave } from '../../components/VoiceWave';
+import { useLinger } from '../../shared/use-linger';
 
 interface MessageBoxProps {
   text: string;
@@ -22,9 +27,12 @@ interface MessageBoxProps {
   ref?: Ref<HTMLTextAreaElement>;
   /** The public demo has no microphone. */
   canSpeak?: boolean;
+  /** What stands in the top row while nobody speaks. */
+  picker?: ReactNode;
 }
 
 const MOST_LETTERS = 8000;
+const FADE_MS = 180;
 
 const ROUND =
   'flex size-11 shrink-0 items-center justify-center rounded-full transition-[filter,opacity] disabled:opacity-45 aria-disabled:opacity-45';
@@ -54,6 +62,22 @@ export function MessageBox(props: MessageBoxProps) {
   });
   const { step } = speech.state;
   const isSpeaking = step !== 'idle';
+  const speakButton = useRef<HTMLButtonElement>(null);
+
+  // The wave stands where the text would be, or in the top row if there is text already.
+  const isVoice = step === 'recording' || step === 'writing';
+  const isWaveThere = useLinger(isVoice, FADE_MS);
+  const [isInLine, setIsInLine] = useState(true);
+  // While it fades away it stays where it is, and new words wait for it.
+  if (isVoice && isInLine !== (text === '')) setIsInLine(text === '');
+  const isWaveInLine = isWaveThere && isInLine;
+  const wave = isWaveThere && (
+    <VoiceWave
+      mode={step === 'writing' ? 'writing' : 'speaking'}
+      level={voiceLevel}
+      className={`w-full transition-opacity duration-150 starting:opacity-0 ${isInLine ? 'h-10' : 'h-8'} ${isVoice ? '' : 'opacity-0'}`}
+    />
+  );
   // While somebody speaks, Enter must not send a half message.
   const canSend = !isBusy && !isSpeaking && text.trim() !== '';
 
@@ -82,7 +106,12 @@ export function MessageBox(props: MessageBoxProps) {
   function cancelOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !isSpeaking) return;
     event.preventDefault();
+    cancelSpeech();
+  }
+
+  function cancelSpeech() {
     speech.cancel();
+    speakButton.current?.focus(); // The Cancel button goes away.
   }
 
   const form = (
@@ -91,22 +120,52 @@ export function MessageBox(props: MessageBoxProps) {
       onKeyDown={cancelOnEscape}
       className="glass-float flex w-full flex-wrap items-end gap-2 rounded-[1.6rem] p-2 transition-[border-color,box-shadow] focus-within:border-electric/70 focus-within:shadow-[0_0_0_4px_rgb(91_149_255/0.14)]"
     >
-      <SpeechBar speech={speech} isAnswering={isBusy} />
-      <textarea
-        ref={box}
-        aria-label="Message"
-        placeholder="Ask Nexora anything"
-        value={text}
-        onChange={(event) => onTextChange(event.target.value)}
-        onKeyDown={sendOnEnter}
-        maxLength={MOST_LETTERS}
-        rows={1}
-        enterKeyHint="send"
-        className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[1.05rem] leading-relaxed outline-none placeholder:text-soft"
-      />
+      {/* Always there, so that the box does not grow when somebody speaks. */}
+      {(canSpeak || props.picker) && (
+        <div className="flex h-9 w-full items-center gap-2 px-3 text-sm empty:hidden">
+          {isSpeaking ? (
+            <SpeechBar
+              speech={speech}
+              isAnswering={isBusy}
+              onCancel={cancelSpeech}
+              wave={!isInLine && wave}
+            />
+          ) : (
+            <>
+              {props.picker}
+              {/* For people without files, who have no picker. */}
+              {canSpeak && (
+                <span className="hidden text-soft only:block">
+                  Type, or press the microphone and speak
+                </span>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      <div className="relative flex min-w-0 flex-1">
+        <textarea
+          ref={box}
+          aria-label="Message"
+          placeholder={isWaveInLine ? '' : 'Ask Nexora anything'}
+          value={text}
+          onChange={(event) => onTextChange(event.target.value)}
+          onKeyDown={sendOnEnter}
+          maxLength={MOST_LETTERS}
+          rows={1}
+          enterKeyHint="send"
+          className={`field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[1.05rem] leading-relaxed outline-none placeholder:text-soft transition-opacity duration-150 ${isWaveInLine && text ? 'opacity-0' : ''}`}
+        />
+        {isWaveInLine && (
+          <div className="pointer-events-none absolute inset-0 flex items-center px-3">
+            {wave}
+          </div>
+        )}
+      </div>
       {canSpeak && (
         // One button for both, so that the keyboard stays on it.
         <button
+          ref={speakButton}
           type="button"
           onClick={() => {
             if (step === 'recording') speech.finish();
@@ -116,7 +175,7 @@ export function MessageBox(props: MessageBoxProps) {
           aria-disabled={step === 'starting' || step === 'writing'}
           aria-label={step === 'recording' ? 'Stop recording' : 'Speak'}
           title={step === 'recording' ? 'Stop recording' : 'Speak'}
-          className={`${ROUND} ${step === 'recording' ? 'bg-bad text-void' : 'text-soft hover:bg-white/7 hover:text-ink'}`}
+          className={`${ROUND} ${step === 'recording' ? 'bg-electric text-void' : 'text-soft hover:bg-white/7 hover:text-ink'}`}
         >
           {step === 'recording' ? (
             <Check className="size-5" aria-hidden="true" />

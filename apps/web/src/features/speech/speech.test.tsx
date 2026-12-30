@@ -6,6 +6,7 @@ import { session } from '../chat/chat-test-helpers';
 import { MessageBox } from '../chat/MessageBox';
 import { MicrophoneError, openMicrophone } from './microphone';
 import { insert } from './use-speech';
+import { voiceLevel } from './voice-level';
 import { toWav } from './wav';
 
 vi.mock('./microphone', async (original) => ({
@@ -75,7 +76,9 @@ it('shows the time and the level, and stops at 60 seconds', async () => {
   await record();
   listeners.onSound(7.4, 0.5);
   expect(await screen.findByText('0:07')).toBeTruthy();
-  expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('50');
+  await waitFor(() =>
+    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('50'),
+  );
   expect(finish).not.toHaveBeenCalled();
   listeners.onSound(60, 0.5);
   listeners.onSound(60, 0.5);
@@ -83,22 +86,79 @@ it('shows the time and the level, and stops at 60 seconds', async () => {
   expect(finish).toHaveBeenCalledOnce();
 });
 
-it('moves the wave to the left while somebody speaks', async () => {
-  render(<Page />);
-  await record();
-  const heights = () =>
-    [...screen.getByRole('meter').firstElementChild!.children].map(
-      (bar) => (bar as HTMLElement).style.height,
-    );
-  expect(new Set(heights())).toEqual(new Set(['12%'])); // Flat, nothing heard yet.
-  act(() => listeners.onSound(0.1, 1));
-  expect(heights().at(-1)).toBe('100%');
-  act(() => listeners.onSound(0.2, 0));
-  expect(heights().slice(-2)).toEqual(['100%', '12%']);
-  const count = heights().length;
-  act(() => Array.from({ length: 50 }, () => listeners.onSound(0.3, 0)));
-  expect(heights()).toHaveLength(count);
-  expect(new Set(heights())).toEqual(new Set(['12%']));
+describe('the wave', () => {
+  const wave = () => screen.queryByTestId('voice-wave');
+  const isInTopRow = () => Boolean(wave()?.closest('.h-9'));
+
+  it('takes the place of the empty text, and goes away before the words appear', async () => {
+    let finishWriting = (_response: Response) => {};
+    answer = () => new Promise((resolve) => (finishWriting = resolve));
+    render(<Page />);
+    expect(wave()).toBeNull();
+    expect(box().placeholder).toBe('Ask Nexora anything');
+    await record();
+    expect(wave()).not.toBeNull();
+    expect(isInTopRow()).toBe(false);
+    expect(box().placeholder).toBe('');
+    act(() => listeners.onSound(1, 0.7));
+    expect(voiceLevel()).toBe(0.7); // The orb looks at this one.
+
+    fireEvent.click(button('Stop recording'));
+    expect(await screen.findByText('Writing your words…')).toBeTruthy();
+    expect(wave()).not.toBeNull();
+    expect(voiceLevel()).toBe(0);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    finishWriting(Response.json({ text: 'Hi there', language: 'en' }));
+    // Never both at the same place.
+    await waitFor(() => expect(box().value).toBe('Hi there'));
+    if (wave()) expect(box().className).toContain('opacity-0');
+    await waitFor(() => expect(wave()).toBeNull());
+    expect(box().className).not.toContain('opacity-0');
+  });
+
+  it('is in the top row when there is text, which stays visible', async () => {
+    render(<Page start="Hello" />);
+    await record();
+    expect(isInTopRow()).toBe(true);
+    expect(box().value).toBe('Hello');
+    expect(box().className).not.toContain('opacity-0');
+  });
+
+  it('makes room when somebody types while speaking', async () => {
+    render(<Page />);
+    await record();
+    fireEvent.change(box(), { target: { value: 'H' } });
+    expect(isInTopRow()).toBe(true);
+  });
+
+  it.each(['cancel', 'error'])('goes away after: %s', async (how) => {
+    answer = async () =>
+      Response.json({ code: 'NO_SPEECH', message: 'No speech.' }, { status: 422 });
+    render(<Page />);
+    await record();
+    fireEvent.click(button(how === 'cancel' ? 'Cancel' : 'Stop recording'));
+    await waitFor(() => expect(wave()).toBeNull());
+    expect(box().placeholder).toBe('Ask Nexora anything');
+    expect(voiceLevel()).toBe(0);
+  });
+
+  it('keeps one top row, so that the box does not grow', async () => {
+    const { container } = render(<Page />);
+    const rows = () => container.querySelectorAll('form > .h-9').length;
+    expect(rows()).toBe(1);
+    expect(screen.getByText(/press the microphone/)).toBeTruthy();
+    await record();
+    expect(rows()).toBe(1);
+    expect(screen.queryByText(/press the microphone/)).toBeNull();
+  });
+
+  it('gives the keyboard back to the microphone after Cancel', async () => {
+    render(<Page />);
+    await record();
+    button('Cancel').focus();
+    fireEvent.click(button('Cancel'));
+    expect(document.activeElement).toBe(button('Speak'));
+  });
 });
 
 it('keeps the keyboard on the button, and starts only once', async () => {

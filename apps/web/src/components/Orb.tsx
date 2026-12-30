@@ -6,11 +6,13 @@ interface OrbProps {
   /** "awake" while someone is writing. */
   mood?: keyof typeof MOODS;
   tone?: keyof typeof TONES;
+  /** How loud a voice is, 0 to 1. The lines inside move a little with it. */
+  voice?: () => number;
   className?: string;
 }
 
 /** The glowing ball. Screen readers skip it, so words next to it must say the same. */
-export function Orb({ mood = 'idle', tone = 'blue', className = '' }: OrbProps) {
+export function Orb({ mood = 'idle', tone = 'blue', voice, className = '' }: OrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const goal = useRef(lookOf(mood, tone));
   const isStill = useReducedMotion();
@@ -22,8 +24,8 @@ export function Orb({ mood = 'idle', tone = 'blue', className = '' }: OrbProps) 
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    return canvas ? drawOrb(canvas, () => goal.current, isStill) : undefined;
-  }, [isStill]);
+    return canvas ? drawOrb(canvas, () => goal.current, isStill, voice) : undefined;
+  }, [isStill, voice]);
 
   return (
     <div className={`relative aspect-square ${className}`} aria-hidden="true">

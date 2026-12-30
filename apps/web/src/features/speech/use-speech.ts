@@ -8,17 +8,16 @@ import {
   openMicrophone,
   type Microphone,
 } from './microphone';
+import { setVoiceLevel } from './voice-level';
 
 export const LANGUAGES = { auto: 'Automatic', en: 'English', hi: 'Hindi' };
 export type SpokenLanguage = keyof typeof LANGUAGES;
 const KEY = 'nexora-speech-language';
-/** How many of the newest levels the wave shows. Together a bit more than a second. */
-export const WAVE_LENGTH = 28;
 
 type State =
   | { step: 'idle' }
   | { step: 'starting' } // The browser may ask for permission now.
-  | { step: 'recording'; seconds: number; levels: number[] }
+  | { step: 'recording'; seconds: number }
   | { step: 'writing' };
 
 /** From the click on the microphone to the text. It never sends a message. */
@@ -45,6 +44,12 @@ export function useSpeech(onText: (text: string) => void) {
   // Also when the person opens another page.
   useEffect(() => drop, []);
 
+  // The orb becomes calm when nobody records any more.
+  const isRecording = state.step === 'recording';
+  useEffect(() => {
+    if (isRecording) return () => setVoiceLevel(0);
+  }, [isRecording]);
+
   function cancel() {
     drop();
     setState({ step: 'idle' });
@@ -60,11 +65,14 @@ export function useSpeech(onText: (text: string) => void) {
       const opened = await openMicrophone({
         onSound: (seconds, level) => {
           if (!isMine() || !microphone.current) return;
-          setState((before) => {
-            const older = before.step === 'recording' ? before.levels : [];
-            const levels = [...older, level].slice(-WAVE_LENGTH);
-            return { step: 'recording', seconds, levels };
-          });
+          setVoiceLevel(level);
+          // The page only changes when the timer does. The wave asks for the level itself.
+          const whole = Math.floor(seconds);
+          setState((now) =>
+            now.step === 'recording' && now.seconds === whole
+              ? now
+              : { step: 'recording', seconds: whole },
+          );
           if (seconds >= MAX_SECONDS) void finish();
         },
         onEnd: () => {
@@ -74,7 +82,7 @@ export function useSpeech(onText: (text: string) => void) {
       // Cancelled while the browser was asking for permission.
       if (!isMine()) return opened.cancel();
       microphone.current = opened;
-      setState({ step: 'recording', seconds: 0, levels: [] });
+      setState({ step: 'recording', seconds: 0 });
     } catch (error) {
       if (isMine()) fail(error);
     }

@@ -7,6 +7,7 @@ import { messageFor } from '../../shared/http';
 import { DocumentPicker, useDocumentChoice } from '../chat/DocumentPicker';
 import { MessageBox } from '../chat/MessageBox';
 import { newMessage } from '../chat/new-message';
+import { voiceLevel } from '../speech/voice-level';
 import { STATES } from '../receipts/states';
 import { useLatestReceipt } from '../receipts/use-latest-receipt';
 import { useSession } from '../../shared/session-store';
@@ -87,6 +88,7 @@ export function HomePage(props: HomePageProps) {
           <Orb
             tone={state && STATES[state].tone}
             mood={isWriting ? 'awake' : 'idle'}
+            voice={voiceLevel}
             className="-mb-6 w-[min(19rem,68vw,38vh)]"
           />
           <h1 className="text-center text-[clamp(1.75rem,4.4vw,2.7rem)] leading-[1.12] font-semibold tracking-[-0.025em] text-balance">
@@ -113,8 +115,8 @@ export function HomePage(props: HomePageProps) {
               isBusy={create.isPending}
               onSend={start}
               canSpeak={canSpeak}
+              picker={<DocumentPicker choice={choice} onChoose={setChoice} />}
             />
-            <DocumentPicker choice={choice} onChoose={setChoice} />
           </div>
 
           <ul
