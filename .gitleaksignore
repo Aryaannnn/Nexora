@@ -1,0 +1,2 @@
+# Not a secret: the public SHA-256 of tokenizer.json, a file of the speech model.
+781828bdb725665c1b54a40a5b18a5ede1a9ae6d:apps/ai/scripts/download_speech_model.py:generic-api-key:22
