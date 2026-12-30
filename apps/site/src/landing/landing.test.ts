@@ -76,7 +76,9 @@ describe('what search engines and other pages see', () => {
 
 it('marks everything that is not finished as planned', () => {
   const planned = [...landing.querySelectorAll('.planned li')];
-  expect(planned.map((one) => one.querySelector('b')?.textContent)).toEqual(['Voice']);
+  expect(planned.map((one) => one.querySelector('b')?.textContent)).toEqual([
+    'Nexora speaks its answers',
+  ]);
   expect(planned.every((one) => one.textContent?.includes('Planned'))).toBe(true);
 });
 
@@ -84,6 +86,19 @@ it('shows memory as finished, and says that the demo does not have it', () => {
   const memory = landing.querySelector('#memory')?.textContent?.replace(/\s+/g, ' ');
   expect(memory).toContain('The demo does not show this part');
   expect(memory).toContain('Do not rely on it for an allergy');
+});
+
+it('shows speaking as finished, with the mistakes from the note', () => {
+  const voice = landing.querySelector('#voice');
+  expect(voice?.textContent).toContain('The demo does not show this part');
+  const row = read('../../docs/decisions/0013-speaking.md')
+    .split('\n')
+    .find((line) => line.startsWith('| **small'));
+  const [english, hindi] = row!.split('|').slice(4, 6);
+  const shown = (language: string) =>
+    voice?.querySelector(`[data-voice=${language}]`)?.textContent;
+  expect(shown('en')).toBe(english?.trim());
+  expect(shown('hi')).toBe(hindi?.trim());
 });
 
 it('loads nothing from other servers, and lets scripts send nothing', () => {
