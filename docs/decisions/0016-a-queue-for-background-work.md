@@ -72,4 +72,5 @@ We also stopped things on purpose. A worker that was killed in the middle went o
 - Celery's own way of trying again is not used. It would keep the pauses in Redis.
 - The number of waiting jobs on the Status page is public to everyone who can open the page. It says nothing about what the jobs are.
 - Ordering still works with one copy of the API. With several, a job could be ordered twice, which does no harm.
+- Reminders do not use this queue. The worker looks for them in a thread of its own, as [note 17](0017-reminders.md) explains.
 - The worker does not notice changed code by itself. Run `docker compose restart worker` after a change.

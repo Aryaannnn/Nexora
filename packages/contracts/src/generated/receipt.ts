@@ -44,6 +44,7 @@ export interface UsedTool {
     | "list_tasks"
     | "add_task"
     | "complete_task"
+    | "set_reminder"
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
@@ -66,7 +67,7 @@ export interface SentData {
  * What really changed in the tasks.
  */
 export interface ChangedTasks {
-  kind: "added" | "updated" | "completed";
+  kind: "added" | "updated" | "completed" | "reminder-set" | "reminder-changed";
   count: number;
 }
 /**
@@ -76,7 +77,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
+  what: "add_task" | "complete_task" | "set_reminder" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

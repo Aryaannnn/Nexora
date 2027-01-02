@@ -4,6 +4,7 @@ import type {
   ToolAddTask,
   ToolCompleteTask,
   ToolListTasks,
+  ToolSetReminder,
 } from '@assistant/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -11,6 +12,7 @@ import { requireUser } from '../../middleware/require-user.js';
 import { AppError } from '../../shared/app-error.js';
 import { parse } from '../../shared/parse.js';
 import type { AuthService } from '../auth/auth.service.js';
+import { reminderParts, reminderSchema } from '../reminders/reminders.routes.js';
 import type { TaskTools } from './task-tools.js';
 import type { TasksService } from './tasks.service.js';
 
@@ -27,12 +29,16 @@ const day = z.iso.date(NO_DATE); // Refuses 30 February.
 const due = day.nullable();
 const priority = z.enum(['low', 'medium', 'high'], NO_PRIORITY);
 
-const addSchema = z.object({ title, due, priority }) satisfies z.ZodType<AddTask>;
+const addSchema = z.object({
+  ...{ title, due, priority },
+  reminder: reminderSchema.exactOptional(),
+}) satisfies z.ZodType<AddTask>;
 const changeSchema = z.object({
   title: title.exactOptional(),
   due: due.exactOptional(),
   priority: priority.exactOptional(),
   isDone: z.boolean().exactOptional(),
+  reminder: reminderSchema.nullable().exactOptional(),
 }) satisfies z.ZodType<ChangeTask>;
 
 /** /api/v1/tasks: a person's own tasks, and nobody else's. */
@@ -81,6 +87,9 @@ const toolCompleteSchema = z.object({
   title,
   due,
 }) satisfies z.ZodType<ToolCompleteTask>;
+const toolRemindSchema = z.object({
+  ...{ toolId, title, ...reminderParts },
+}) satisfies z.ZodType<ToolSetReminder>;
 
 /**
  * /internal/tasks: for the AI service, when Nexora uses a task tool. Every request needs
@@ -99,6 +108,10 @@ export function taskToolRoutes(tools: TaskTools): Router {
 
   router.post('/complete', async (req, res) => {
     res.json(await tools.complete(passOf(req), parse(toolCompleteSchema, req.body)));
+  });
+
+  router.post('/remind', async (req, res) => {
+    res.json(await tools.remind(passOf(req), parse(toolRemindSchema, req.body)));
   });
 
   return router;

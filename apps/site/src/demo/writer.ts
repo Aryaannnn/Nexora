@@ -44,9 +44,10 @@ export function sampleReceipt(
     })),
     documentIds: [],
     sent,
-    changed: done.some(({ tool }) => tool.change?.kind === 'added')
-      ? [{ kind: 'added', count: 1 }]
-      : [],
+    changed: done.flatMap(({ tool }) => {
+      const kind = tool.change?.kind;
+      return kind === 'added' || kind === 'reminder-set' ? [{ kind, count: 1 }] : [];
+    }),
     isLocked: wasRead,
     refused,
   };

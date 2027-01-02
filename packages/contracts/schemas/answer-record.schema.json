@@ -33,6 +33,7 @@
           "list_tasks",
           "add_task",
           "complete_task",
+          "set_reminder",
           "draft_email",
           "make_study_plan",
           "search_documents",
@@ -89,7 +90,14 @@
         "properties": {
           "what": {
             "type": "string",
-            "enum": ["add_task", "complete_task", "weather", "request", "suggest_memory"],
+            "enum": [
+              "add_task",
+              "complete_task",
+              "set_reminder",
+              "weather",
+              "request",
+              "suggest_memory"
+            ],
             "description": "A tool, or \"request\" for a request that the door did not let out."
           },
           "reason": {

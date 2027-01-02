@@ -2,6 +2,7 @@ import type {
   AnswerEvent,
   Conversation,
   Document,
+  DueReminders,
   Memory,
   Message,
   Receipt,
@@ -74,6 +75,8 @@ export function createServer() {
   const chats: StoredChat[] = [];
   const sent: SendMessage[] = [];
   const tasks: Task[] = [];
+  const reminders: DueReminders = { due: [], nextAt: null };
+  const answeredReminders: { id: string; action: string }[] = [];
   const files: Document[] = [];
   const memories: Memory[] = [];
   const changes: { messageId: string; change: string; content?: string }[] = [];
@@ -181,6 +184,13 @@ export function createServer() {
       .replace('/api/v1/', '')
       .split('/');
 
+    if (address.startsWith('/api/v1/reminders')) {
+      if (method === 'POST') {
+        answeredReminders.push({ id: id!, action: body.action });
+        reminders.due = reminders.due.filter((one) => one.id !== id);
+      }
+      return Response.json(reminders);
+    }
     if (address === '/api/v1/documents') return Response.json(files);
     if (address.startsWith('/api/v1/memories')) {
       if (id === 'settings') {
@@ -295,7 +305,7 @@ export function createServer() {
     if (method === 'PATCH') chat.title = body.title;
     return Response.json(withoutMessages(chat));
   });
-  const saved = { chats, files, tasks, memories };
+  const saved = { chats, files, tasks, memories, reminders, answeredReminders };
   return { state, ...saved, sent, changes, cardRequests, addChat, fetch };
 }
 

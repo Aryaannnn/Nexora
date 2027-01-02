@@ -19,6 +19,9 @@
     "priority": {
       "type": "string",
       "enum": ["low", "medium", "high"]
+    },
+    "reminder": {
+      "$ref": "reminder.schema.json"
     }
   }
 }

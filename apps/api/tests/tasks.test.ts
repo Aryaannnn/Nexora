@@ -1,4 +1,5 @@
 import type { Task } from '@assistant/contracts';
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import taskSchema from '@assistant/contracts/schemas/task.schema.json' with { type: 'json' };
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Express } from 'express';
@@ -21,7 +22,10 @@ beforeAll(async () => {
 beforeEach(() => database.clear());
 afterAll(() => database?.close());
 
-const isTask = new Ajv2020({ formats: { uuid: /^[0-9a-f-]{36}$/ } }).compile(taskSchema);
+const isTask = new Ajv2020({
+  schemas: { 'reminder.schema.json': reminderSchema },
+  formats: { uuid: /^[0-9a-f-]{36}$/, 'date-time': true },
+}).compile(taskSchema);
 
 const as = (user: string, method: Method, path = '') =>
   request(app)[method](`/api/v1/tasks${path}`).set('authorization', `Bearer ${user}`);

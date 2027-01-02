@@ -17,6 +17,7 @@ export async function connectTestDatabase(
     | 'tools'
     | 'tasks'
     | 'task-tools'
+    | 'reminders'
     | 'cards'
     | 'documents'
     | 'document-answers'

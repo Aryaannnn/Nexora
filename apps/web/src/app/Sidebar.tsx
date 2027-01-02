@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   Brain,
   Files,
   House,
@@ -14,10 +15,15 @@ import { Link, NavLink } from 'react-router';
 import { buttonLook, IconButton } from '../components/controls';
 import { ICON_URL } from '../components/icon-url';
 import { ConversationList } from '../features/chat/ConversationList';
+import { BellCount } from '../features/reminders/BellCount';
 import { useSession } from '../shared/session-store';
 
 /** The navigation on tablets and larger screens. Phones use MobileNav. */
-export function Sidebar({ onOpenAccount }: { onOpenAccount: () => void }) {
+export function Sidebar(props: {
+  onOpenAccount: () => void;
+  onOpenReminders: () => void;
+}) {
+  const { onOpenAccount, onOpenReminders } = props;
   const email = useSession((state) => state.session?.user.email) ?? '';
   const [isOpen, setIsOpen] = useState(() => window.innerWidth >= 1024);
 
@@ -60,6 +66,16 @@ export function Sidebar({ onOpenAccount }: { onOpenAccount: () => void }) {
       <nav aria-label="Main" className="mt-3 flex flex-col gap-1 px-3">
         <Place to="/" label="Home" icon={House} isOpen={isOpen} />
         <Place to="/tasks" label="Tasks" icon={ListTodo} isOpen={isOpen} />
+        <button
+          type="button"
+          onClick={onOpenReminders}
+          title={isOpen ? undefined : 'Reminders'}
+          className="relative flex h-11 items-center gap-3 rounded-xl border border-transparent px-3.5 whitespace-nowrap text-soft transition-colors hover:text-ink"
+        >
+          <Bell className="size-5 shrink-0" aria-hidden="true" />
+          <span className={isOpen ? '' : 'sr-only'}>Reminders</span>
+          <BellCount className={isOpen ? 'ml-auto' : 'absolute top-0.5 right-0.5'} />
+        </button>
         <Place to="/documents" label="Documents" icon={Files} isOpen={isOpen} />
         <Place to="/memory" label="Memory" icon={Brain} isOpen={isOpen} />
         <Place to="/status" label="Status" icon={Activity} isOpen={isOpen} />

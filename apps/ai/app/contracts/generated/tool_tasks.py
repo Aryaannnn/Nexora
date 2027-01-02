@@ -5,7 +5,38 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
+
+
+class Weekday(RootModel[int]):
+    root: Annotated[int, Field(ge=1, le=7)]
+
+
+class ToolReminder(BaseModel):
+    """
+    Missing if the task has none.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    day: Annotated[str, Field(pattern='^\\d{4}-\\d{2}-\\d{2}$')]
+    """
+    The day of the next one, where the person is.
+    """
+    time: Annotated[str, Field(pattern='^([01]\\d|2[0-3]):[0-5]\\d$')]
+    """
+    On the clock where the person is, such as "09:00". Summer time does not move it.
+    """
+    time_zone: Annotated[str, Field(alias='timeZone', max_length=64, min_length=1)]
+    """
+    The time zone in which it was set, such as "Asia/Kolkata".
+    """
+    weekdays: Annotated[list[Weekday], Field(max_length=7)]
+    """
+    When it repeats: 1 is Monday and 7 is Sunday. Empty means once, and all seven means daily.
+    """
 
 
 class ToolTask(BaseModel):
@@ -20,6 +51,10 @@ class ToolTask(BaseModel):
     """
     priority: Literal['low', 'medium', 'high']
     is_done: Annotated[bool, Field(alias='isDone')]
+    reminder: Annotated[ToolReminder | None, Field(title='ToolReminder')] = None
+    """
+    Missing if the task has none.
+    """
 
 
 class ToolTasks(BaseModel):
@@ -41,6 +76,10 @@ class ToolTasks(BaseModel):
         'unclear',
         'not-found',
         'too-many',
+        'reminder-set',
+        'reminder-changed',
+        'reminder-already-set',
+        'past',
     ]
     """
     "unclear" means that several tasks match, so nothing was changed.

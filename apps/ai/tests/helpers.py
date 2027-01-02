@@ -20,6 +20,7 @@ from app.jobs.queue import Jobs
 from app.main import create_app
 from app.speech.listening import Listener
 from app.speech.speaking import Speaker
+from app.tools.reminders import SetReminder
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
 
@@ -258,4 +259,6 @@ class FakeTasks:
     def toolbox(self) -> Toolbox:
         transport = httpx.MockTransport(self.answer)
         api = TasksApi(local_client("http://api", 5, transport))
-        return Toolbox([ListTasks(api), AddTask(api), CompleteTask(api)])
+        return Toolbox(
+            [ListTasks(api), AddTask(api), CompleteTask(api), SetReminder(api)]
+        )

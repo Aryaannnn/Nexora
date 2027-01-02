@@ -16,6 +16,7 @@ export interface AnswerRecord {
     | "list_tasks"
     | "add_task"
     | "complete_task"
+    | "set_reminder"
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
@@ -51,7 +52,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
+  what: "add_task" | "complete_task" | "set_reminder" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

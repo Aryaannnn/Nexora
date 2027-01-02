@@ -2,10 +2,12 @@ import type {
   ToolAddTask,
   ToolCompleteTask,
   ToolListTasks,
+  ToolSetReminder,
   ToolTasks,
   ToolUse,
 } from '@assistant/contracts';
 import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import toolTasksSchema from '@assistant/contracts/schemas/tool-tasks.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
@@ -26,6 +28,7 @@ import {
   type TasksRepository,
 } from '../src/modules/tasks/tasks.repository.js';
 import { AppError } from '../src/shared/app-error.js';
+import { addDays, wallClock } from '../src/shared/zoned-time.js';
 import { ada, createClient, eventsOf, eve, says, tokenIsUserId } from './chat-helpers.js';
 import { buildApp, noLibrary, noPlans, noRecord, noMemory } from './helpers.js';
 import { connectTestDatabase } from './test-database.js';
@@ -37,6 +40,7 @@ const ajv = new Ajv2020({
     'memory-card.schema.json': memoryCardSchema,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,
+    'reminder.schema.json': reminderSchema,
   },
 });
 const isToolTasks = ajv.compile(toolTasksSchema);
@@ -72,7 +76,12 @@ beforeEach(async () => {
 });
 afterAll(() => database?.close());
 
-type Requests = { list: ToolListTasks; add: ToolAddTask; complete: ToolCompleteTask };
+type Requests = {
+  list: ToolListTasks;
+  add: ToolAddTask;
+  complete: ToolCompleteTask;
+  remind: ToolSetReminder;
+};
 /** Does what the AI service does when the model asks for a task tool. */
 const call = <A extends keyof Requests>(pass: string, action: A, body: Requests[A]) =>
   request(app)
@@ -466,4 +475,116 @@ describe('in a chat', () => {
   });
 
   const milkMessage = '22222222-2222-4222-8222-222222222222';
+});
+
+describe('setting a reminder', () => {
+  const day = addDays(wallClock(new Date(), 'Asia/Kolkata')[0], 2);
+  const nine = { day, time: '09:00', timeZone: 'Asia/Kolkata', weekdays: [] as number[] };
+  const sql = { toolId: 1, title: 'Practise SQL', ...nine };
+  const shown = (access: Awaited<ReturnType<typeof open>>) => access.changes.get(1);
+
+  it('adds the task with the reminder, and the card shows what was saved', async () => {
+    const access = await open('Remind me to practise SQL');
+    const response = await call(access.pass, 'remind', sql).expect(200);
+    expect(isToolTasks(response.body), JSON.stringify(isToolTasks.errors)).toBe(true);
+    expect(outcome(response)).toBe('reminder-set');
+    const task = { title: 'Practise SQL', due: day, priority: 'medium', reminder: nine };
+    expect(shown(access)).toEqual({ kind: 'reminder-set', task });
+    const tool = { id: 1, name: 'set_reminder', input: '', status: 'done' };
+    expect(isToolUse({ ...tool, change: shown(access) })).toBe(true);
+    expect(await tasks.list(ada)).toMatchObject([
+      { ...task, remindsAt: expect.any(String) },
+    ]);
+  });
+
+  it('uses the task that is there, and only one with the same title', async () => {
+    await put('Practise SQL joins');
+    await put('practise SQL');
+    const { pass } = await open();
+    await call(pass, 'remind', sql).expect(200);
+    const [joins, plain] = (await tasks.list(ada)).sort((a, b) =>
+      b.title.localeCompare(a.title),
+    );
+    expect([joins!.title, joins!.reminder]).toEqual(['Practise SQL joins', undefined]);
+    expect([plain!.title, plain!.reminder]).toEqual(['practise SQL', nine]);
+  });
+
+  it('changes the reminder when asked for another time', async () => {
+    await call((await open('at 9')).pass, 'remind', sql);
+    const access = await open('no, at 10');
+    await call(access.pass, 'remind', { ...sql, time: '10:00' }).expect(200);
+    expect(shown(access)).toMatchObject({ kind: 'reminder-changed' });
+    expect(await tasks.list(ada)).toMatchObject([{ reminder: { time: '10:00' } }]);
+  });
+
+  it('gives a repeating one no last day', async () => {
+    const access = await open();
+    await call(access.pass, 'remind', { ...sql, weekdays: [1, 4] }).expect(200);
+    expect(await tasks.list(ada)).toMatchObject([
+      { due: null, reminder: { weekdays: [1, 4] } },
+    ]);
+  });
+
+  it('never sets it twice when the answer is written again', async () => {
+    const question = randomUUID();
+    await call((await open('Remind me', question)).pass, 'remind', sql);
+    const again = await open('Remind me', question);
+    // The model chooses other words and another time.
+    const other = { ...sql, title: 'Do SQL training', time: '11:00' };
+    expect(outcome(await call(again.pass, 'remind', other))).toBe('reminder-already-set');
+    const adds = { ...milk, title: 'SQL' };
+    const third = await open('Remind me', question);
+    expect(outcome(await call(third.pass, 'add', adds))).toBe('already-added');
+    expect(await tasks.list(ada)).toMatchObject([{ reminder: nine }]);
+  });
+
+  it('does not bring back what the person changed, took away or finished', async () => {
+    const question = randomUUID();
+    await put('Practise SQL');
+    await call((await open('Remind me', question)).pass, 'remind', sql);
+    const [{ id } = { id: '' }] = await tasks.list(ada);
+    for (const change of [{ reminder: null }, { isDone: true }]) {
+      await tasks.change(ada, id, change);
+      const { pass } = await open('Remind me', question);
+      expect(outcome(await call(pass, 'remind', sql))).toBe('reminder-already-set');
+      const all = await tasks.list(ada);
+      expect(all).toHaveLength(1);
+      expect(all[0]!.reminder).toBeUndefined();
+    }
+  });
+
+  it('moves it when the message was edited', async () => {
+    const question = randomUUID();
+    await call((await open('at 9', question)).pass, 'remind', sql);
+    const { pass } = await open('at 10', question);
+    await call(pass, 'remind', { ...sql, time: '10:00' });
+    expect(await tasks.list(ada)).toMatchObject([{ reminder: { time: '10:00' } }]);
+  });
+
+  it('does not add the task a second time in the same answer', async () => {
+    const { pass } = await open();
+    await call(pass, 'remind', { ...sql, weekdays: [1] });
+    const response = await call(pass, 'add', { ...milk, toolId: 2, title: sql.title });
+    expect(outcome(response)).toBe('already-added');
+    expect(await titles()).toEqual(['Practise SQL']);
+  });
+
+  it('changes nothing for a time that is over, or after reading a file', async () => {
+    const access = await open();
+    const past = await call(access.pass, 'remind', { ...sql, day: '2020-01-01' });
+    expect(outcome(past)).toBe('past');
+    access.lock();
+    await call(access.pass, 'remind', sql).expect(403);
+    expect(access.notes.refused).toEqual([
+      { what: 'set_reminder', reason: 'after-reading', count: 1 },
+    ]);
+    expect(await titles()).toEqual([]);
+  });
+
+  it('sets it only for the person in the pass', async () => {
+    await put('Practise SQL', null, eve);
+    await call((await open()).pass, 'remind', { ...sql, userId: eve } as ToolSetReminder);
+    expect((await tasks.list(eve))[0]!.reminder).toBeUndefined();
+    expect((await tasks.list(ada))[0]!.reminder).toEqual(nine);
+  });
 });

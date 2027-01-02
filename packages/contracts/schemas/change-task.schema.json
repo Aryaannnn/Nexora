@@ -21,6 +21,17 @@
     },
     "isDone": {
       "type": "boolean"
+    },
+    "reminder": {
+      "anyOf": [
+        {
+          "$ref": "reminder.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null takes the reminder away."
     }
   }
 }

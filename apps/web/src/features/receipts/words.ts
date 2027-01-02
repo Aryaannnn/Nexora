@@ -1,4 +1,10 @@
-import type { Receipt, RefusedStep, SentData, UsedTool } from '@assistant/contracts';
+import type {
+  ChangedTasks,
+  Receipt,
+  RefusedStep,
+  SentData,
+  UsedTool,
+} from '@assistant/contracts';
 
 const TOOLS: Record<UsedTool['name'], string> = {
   calculate: 'Calculator',
@@ -7,6 +13,7 @@ const TOOLS: Record<UsedTool['name'], string> = {
   list_tasks: 'Reading your tasks',
   add_task: 'Adding a task',
   complete_task: 'Completing a task',
+  set_reminder: 'Setting a reminder',
   draft_email: 'Email draft',
   make_study_plan: 'Study plan',
   search_documents: 'Search in your documents',
@@ -24,6 +31,7 @@ const DATA: Record<SentData['what'], string> = {
 const TRIED: Record<RefusedStep['what'], string> = {
   add_task: 'add a task',
   complete_task: 'complete a task',
+  set_reminder: 'set a reminder',
   weather: 'look up the weather',
   request: 'contact an address that is not allowed',
   suggest_memory: 'suggest a memory',
@@ -33,7 +41,13 @@ const WHEN: Record<RefusedStep['reason'], string> = {
   limit: ', but a limit was reached',
   address: '',
 };
-const CHANGES = { added: 'added', updated: 'updated', completed: 'completed' };
+const CHANGES: Record<ChangedTasks['kind'], [what: string, change: string]> = {
+  added: ['task', 'added'],
+  updated: ['task', 'updated'],
+  completed: ['task', 'completed'],
+  'reminder-set': ['reminder', 'set'],
+  'reminder-changed': ['reminder', 'changed'],
+};
 
 const times = (count: number) => (count > 1 ? ` (${count} times)` : '');
 
@@ -54,8 +68,10 @@ export const describeMemories = (count: number) =>
     ? 'No memories were given to the model.'
     : `${count} ${count === 1 ? 'memory was' : 'memories were'} given to the model.`;
 
-export const describeChange = ({ kind, count }: Receipt['changed'][number]) =>
-  `${count} ${count === 1 ? 'task' : 'tasks'} ${CHANGES[kind]}.`;
+export function describeChange({ kind, count }: ChangedTasks): string {
+  const [what, change] = CHANGES[kind];
+  return `${count} ${what}${count === 1 ? '' : 's'} ${change}.`;
+}
 
 export function describeSteps({ modelCalls, tools }: Receipt): string {
   if (modelCalls === null) return 'Not known';

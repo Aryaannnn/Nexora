@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswerReminder",
+  "description": "A press on a button of a reminder.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["done", "later", "tomorrow"],
+      "description": "\"later\" means 10 minutes later."
+    }
+  }
+}

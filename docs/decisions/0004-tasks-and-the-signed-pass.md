@@ -16,6 +16,7 @@ Nexora should read, add and complete tasks. These are the first tools that chang
 - A clear request in the chat counts as permission, so there is no second question. In return, every change has a card, one answer can make at most 5 changes, and no tool can delete.
 - When several tasks match, nothing changes and Nexora asks which one. Node.js compares with the user's own words, because the model likes to guess.
 - Each task that Nexora adds remembers its chat message. A new try at the same message adds nothing. After an edit, a task with a similar title is updated instead.
+- Setting a reminder is such a change too, with the same pass and the same limits. [Note 17](0017-reminders.md) describes it.
 - The model passes on words such as "Friday". Our code finds the date, in the time zone of the browser and from the moment the message was sent.
 
 ## Consequences

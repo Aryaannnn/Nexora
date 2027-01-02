@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolSetReminder",
+  "description": "What the AI service sends to Node.js when Nexora sets a reminder. The user is in the signed pass, never here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["toolId", "title", "day", "time", "timeZone", "weekdays"],
+  "properties": {
+    "toolId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number of the tool in this answer, so that Node.js can complete its card."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "day": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "The day of the next one, where the person is."
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+      "description": "On the clock where the person is, such as \"09:00\". Summer time does not move it."
+    },
+    "timeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The time zone in which it was set, such as \"Asia/Kolkata\"."
+    },
+    "weekdays": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 7,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 7
+      },
+      "description": "When it repeats: 1 is Monday and 7 is Sunday. Empty means once, and all seven means daily."
+    }
+  }
+}

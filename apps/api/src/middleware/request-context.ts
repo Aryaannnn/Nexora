@@ -29,7 +29,11 @@ export function requestContext(logger: Logger) {
     res.on('finish', () => {
       // Docker asks for /health every few seconds. Those lines would bury the rest.
       // The worker also reports every few seconds while it has a document.
-      const isRoutine = /^\/(health|internal\/jobs)\b/.test(path) && res.statusCode < 400;
+      // And an open page looks for reminders every half minute, like the worker.
+      const isRoutine =
+        (/^\/(health|internal\/(jobs|reminders))\b/.test(path) ||
+          (method === 'GET' && path === '/api/v1/reminders')) &&
+        res.statusCode < 400;
       req.log[isRoutine ? 'debug' : 'info'](
         {
           method,

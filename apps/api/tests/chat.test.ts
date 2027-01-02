@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import conversationSchema from '@assistant/contracts/schemas/conversation.schema.json' with { type: 'json' };
 import messageSchema from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
@@ -44,6 +45,7 @@ const ajv = new Ajv2020({
   },
 });
 const isConversation = ajv.compile(conversationSchema);
+ajv.addSchema(reminderSchema, 'reminder.schema.json');
 ajv.addSchema(emailSchema, 'email-draft.schema.json');
 ajv.addSchema(planSchema, 'study-plan.schema.json');
 ajv.addSchema(memoryCardSchema, 'memory-card.schema.json');

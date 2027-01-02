@@ -57,12 +57,16 @@ export type {
 export type { Session } from './generated/session.js';
 export type { Source } from './generated/source.js';
 export type { PlanStep, StudyPlan } from './generated/study-plan.js';
+export type { AnswerReminder } from './generated/answer-reminder.js';
+export type { DueReminder, DueReminders } from './generated/due-reminders.js';
+export type { Reminder } from './generated/reminder.js';
 export type { Task } from './generated/task.js';
 export type { ToolAddTask } from './generated/tool-add-task.js';
 export type { ToolCompleteTask } from './generated/tool-complete-task.js';
 export type { ToolListTasks } from './generated/tool-list-tasks.js';
 export type { ToolMemoryOutcome } from './generated/tool-memory-outcome.js';
 export type { ToolSuggestMemory } from './generated/tool-suggest-memory.js';
+export type { ToolSetReminder } from './generated/tool-set-reminder.js';
 export type { ToolTasks } from './generated/tool-tasks.js';
 export type { TaskChange, ToolSearch, ToolUse } from './generated/tool-use.js';
 export type { User } from './generated/user.js';

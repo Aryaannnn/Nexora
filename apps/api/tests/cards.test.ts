@@ -1,4 +1,5 @@
 import type { Message, StudyPlan, Task, ToolUse } from '@assistant/contracts';
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import emailSchema from '@assistant/contracts/schemas/email-draft.schema.json' with { type: 'json' };
 import planSchema from '@assistant/contracts/schemas/study-plan.schema.json' with { type: 'json' };
@@ -41,6 +42,7 @@ const isToolUse = new Ajv2020({
   allowUnionTypes: true,
   formats: { uuid: /^[0-9a-f-]{36}$/ },
   schemas: {
+    'reminder.schema.json': reminderSchema,
     'memory-card.schema.json': memoryCardSchema,
     'email-draft.schema.json': emailSchema,
     'study-plan.schema.json': planSchema,

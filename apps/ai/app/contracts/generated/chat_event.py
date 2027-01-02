@@ -137,6 +137,7 @@ class ChatTool(BaseModel):
         'list_tasks',
         'add_task',
         'complete_task',
+        'set_reminder',
         'draft_email',
         'make_study_plan',
         'search_documents',

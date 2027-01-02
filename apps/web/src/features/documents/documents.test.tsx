@@ -42,6 +42,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (address: string, init?: RequestInit) => {
+      if (address === '/api/v1/reminders')
+        return Response.json({ due: [], nextAt: null });
       if (!address.startsWith('/api/v1/documents')) return Response.json([]);
       asked.push(`${init?.method ?? 'GET'} ${address.replace('/api/v1', '')}`);
       const [, id, part] = address.replace('/api/v1/', '').split('/');

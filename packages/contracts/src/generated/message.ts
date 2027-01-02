@@ -67,6 +67,7 @@ export interface ToolUse {
     | "list_tasks"
     | "add_task"
     | "complete_task"
+    | "set_reminder"
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
@@ -88,7 +89,15 @@ export interface ToolUse {
  * What Node.js really did with a task. Missing if nothing was changed.
  */
 export interface TaskChange {
-  kind: "added" | "already-added" | "updated" | "completed" | "already-completed";
+  kind:
+    | "added"
+    | "already-added"
+    | "updated"
+    | "completed"
+    | "already-completed"
+    | "reminder-set"
+    | "reminder-changed"
+    | "reminder-already-set";
   task: ChangedTask;
 }
 export interface ChangedTask {
@@ -98,6 +107,30 @@ export interface ChangedTask {
    */
   due: string | null;
   priority: "low" | "medium" | "high";
+  reminder?: Reminder;
+}
+/**
+ * When a task reminds the person. Our code works it out, never the model.
+ */
+export interface Reminder {
+  /**
+   * The day of the next one, where the person is.
+   */
+  day: string;
+  /**
+   * On the clock where the person is, such as "09:00". Summer time does not move it.
+   */
+  time: string;
+  /**
+   * The time zone in which it was set, such as "Asia/Kolkata".
+   */
+  timeZone: string;
+  /**
+   * When it repeats: 1 is Monday and 7 is Sunday. Empty means once, and all seven means daily.
+   *
+   * @maxItems 7
+   */
+  weekdays: number[];
 }
 /**
  * A draft on a card. Nothing here can send it. The browser sends the same shape back after an edit.
@@ -260,6 +293,7 @@ export interface UsedTool {
     | "list_tasks"
     | "add_task"
     | "complete_task"
+    | "set_reminder"
     | "draft_email"
     | "make_study_plan"
     | "search_documents"
@@ -282,7 +316,7 @@ export interface SentData {
  * What really changed in the tasks.
  */
 export interface ChangedTasks {
-  kind: "added" | "updated" | "completed";
+  kind: "added" | "updated" | "completed" | "reminder-set" | "reminder-changed";
   count: number;
 }
 /**
@@ -292,7 +326,7 @@ export interface RefusedStep {
   /**
    * A tool, or "request" for a request that the door did not let out.
    */
-  what: "add_task" | "complete_task" | "weather" | "request" | "suggest_memory";
+  what: "add_task" | "complete_task" | "set_reminder" | "weather" | "request" | "suggest_memory";
   reason: "after-reading" | "limit" | "address";
   count: number;
 }

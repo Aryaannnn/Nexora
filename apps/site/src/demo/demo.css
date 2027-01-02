@@ -16,3 +16,8 @@
   min-height: 0;
   flex: 1;
 }
+
+/* Reminders must not cover the bar that says "Demo". */
+:root {
+  --popups-top: 4.25rem;
+}

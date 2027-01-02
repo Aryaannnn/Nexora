@@ -8,11 +8,22 @@ import { DocumentPage } from '../features/documents/DocumentPage';
 import { DocumentsPage } from '../features/documents/DocumentsPage';
 import { HomePage } from '../features/home/HomePage';
 import { MemoryPage } from '../features/memory/MemoryPage';
+import { ReminderPopups } from '../features/reminders/ReminderPopups';
 import { VoicePage } from '../features/voice/VoicePage';
 import { SystemStatusPage } from '../features/system-status/SystemStatusPage';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { Layout } from './Layout';
 import { NotFoundPage } from './NotFoundPage';
+
+/** Reminders come in voice mode too. */
+function VoiceWithReminders() {
+  return (
+    <>
+      <VoicePage />
+      <ReminderPopups />
+    </>
+  );
+}
 
 export const routes: RouteObject[] = [
   {
@@ -22,7 +33,7 @@ export const routes: RouteObject[] = [
       {
         element: <RequireSession />,
         // One route for both, so a new chat gets its address without a new start.
-        children: [{ path: '/voice/:chatId?', element: <VoicePage /> }],
+        children: [{ path: '/voice/:chatId?', element: <VoiceWithReminders /> }],
       },
     ],
   },

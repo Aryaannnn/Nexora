@@ -18,6 +18,7 @@ NODE_ONLY = {
     *("answer-event", "conversation", "edit-message", "message", "send-message"),
     *("receipt", "regenerate-message", "tool-use"),
     *("add-task", "change-task", "task"),
+    *("answer-reminder", "due-reminders", "reminder"),
     # Memories belong to Node.js. Python cannot read or write them.
     *("add-memory", "change-memory", "memory", "memory-settings"),
     *("answer-memory", "memory-card"),  # Nor can it say yes to one.

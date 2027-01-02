@@ -39,6 +39,7 @@ from app.contracts.generated.tool_add_task import ToolAddTask
 from app.contracts.generated.tool_complete_task import ToolCompleteTask
 from app.contracts.generated.tool_list_tasks import ToolListTasks
 from app.contracts.generated.tool_memory_outcome import ToolMemoryOutcome
+from app.contracts.generated.tool_set_reminder import ToolSetReminder
 from app.contracts.generated.tool_suggest_memory import ToolSuggestMemory
 from app.contracts.generated.tool_tasks import ToolTasks
 from app.contracts.generated.voice_event import VoiceDone, VoiceFailed, VoiceSound
@@ -89,6 +90,7 @@ __all__ = [
     "ToolListTasks",
     "ToolMemoryOutcome",
     "ToolSuggestMemory",
+    "ToolSetReminder",
     "ToolTasks",
     "VoiceDone",
     "VoiceFailed",

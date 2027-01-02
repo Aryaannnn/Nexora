@@ -4,12 +4,14 @@ import type {
   ToolAddTask,
   ToolCompleteTask,
   ToolListTasks,
+  ToolSetReminder,
   ToolTasks,
 } from '@assistant/contracts';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../shared/app-error.js';
 import { stemOf, wordsOf } from '../../shared/words.js';
 import type { TaskPasses } from './task-pass.js';
+import { isSameReminder, startReminder } from '../reminders/schedule.js';
 import {
   OPEN_LIMIT,
   type Origin,
@@ -18,6 +20,8 @@ import {
 } from './tasks.repository.js';
 
 const MAX_CHANGES = 5; // For one answer.
+// An answer can take minutes, and "in 2 minutes" counts from the question.
+const ANSWER_MS = 10 * 60 * 1000;
 const LIST_LENGTH = 15; // More would fill the memory of the model.
 
 /** What happened, by the number of the tool in the answer. */
@@ -55,6 +59,8 @@ export interface TaskTools {
   list: (pass: string, request: ToolListTasks) => Promise<ToolTasks>;
   add: (pass: string, request: ToolAddTask) => Promise<ToolTasks>;
   complete: (pass: string, request: ToolCompleteTask) => Promise<ToolTasks>;
+  /** Sets a reminder on the task with this title, or adds the task. */
+  remind: (pass: string, request: ToolSetReminder) => Promise<ToolTasks>;
 }
 
 /** An answer that is being written. */
@@ -102,10 +108,26 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
     kind: TaskChange['kind'],
     task: StoredTask,
   ): ToolTasks {
-    const { title, due, priority } = task;
-    changes.set(toolId, { kind, task: { title, due, priority } });
+    const { title, due, priority, reminder } = task;
+    const shownTask = { title, due, priority, ...(reminder && { reminder }) };
+    changes.set(toolId, { kind, task: shownTask });
     shown.add(task.id);
     return result(kind, [task]);
+  }
+
+  /** Tasks that earlier tries at answering this same message added or gave a reminder. */
+  async function earlierTasks({ userId, origin }: Visit): Promise<StoredTask[]> {
+    const found = [
+      ...(await tasks.addedBy(userId, origin.messageId)),
+      ...(await tasks.remindedBy(userId, origin.messageId)),
+    ];
+    const isOlder = (by: Origin | undefined) =>
+      by?.messageId === origin.messageId && by.answerId !== origin.answerId;
+    return found.filter(
+      (task, index) =>
+        (isOlder(task.addedBy) || isOlder(task.remindedBy)) &&
+        found.findIndex(({ id }) => id === task.id) === index,
+    );
   }
 
   const isFull = ({ changes }: Visit) =>
@@ -160,16 +182,12 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
           report(current, toolId, 'already-added', task);
 
         // What earlier tries at answering this same message have added.
-        const earlier = (await tasks.addedBy(userId, origin.messageId)).filter(
-          ({ addedBy }) => addedBy?.answerId !== origin.answerId,
-        );
+        const earlier = await earlierTasks(current);
         const same = earlier.find((task) => isSimilar(task.title, title));
 
         // A retry or a new answer to the same text. The model may choose other words
         // this time, so no comparison is safe: nothing is added again.
-        const forThisText = earlier.filter(
-          ({ addedBy }) => addedBy?.textHash === textHash,
-        );
+        const forThisText = earlier.filter((task) => isFor(task, textHash));
         if (forThisText.length > 0) {
           const next = forThisText.find(({ id }) => !shown.has(id)) ?? forThisText[0]!;
           return already(same ?? next);
@@ -196,7 +214,11 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
         // Exactly this task is waiting already. The model may be repeating an older
         // message, or the person forgot. A second one would help nobody.
         const twin = (await tasks.list(userId)).find(
-          (task) => !task.isDone && task.due === due && isSameText(task.title, title),
+          (task) =>
+            !task.isDone &&
+            // This answer may have set a reminder for it a moment ago.
+            (task.due === due || (shown.has(task.id) && task.reminder)) &&
+            isSameText(task.title, title),
         );
         if (twin) return already(twin);
 
@@ -263,10 +285,66 @@ export function createTaskTools(tasks: TasksRepository, passes: TaskPasses): Tas
           ? report(current, toolId, 'completed', completed)
           : report(current, toolId, 'already-completed', match);
       }),
+
+    remind: (pass, { toolId, title, ...wanted }) =>
+      visit(pass, async (current) => {
+        requireUnlocked(current, 'set_reminder');
+        const { userId, origin, shown } = current;
+        const already = (task: StoredTask) =>
+          report(current, toolId, 'reminder-already-set', task);
+
+        // The same rule as for adding: a new try at the same text sets nothing again.
+        const earlier = await earlierTasks(current);
+        const same = earlier.find((task) => isSimilar(task.title, title));
+        const forThisText = earlier.filter(
+          (task) => isFor(task, origin.textHash) && task.remindedBy,
+        );
+        if (forThisText.length > 0) {
+          const next = forThisText.find(({ id }) => !shown.has(id)) ?? forThisText[0]!;
+          return already(same ?? next);
+        }
+
+        const reminder = startReminder(wanted, new Date(Date.now() - ANSWER_MS));
+        if (!reminder) return result('past', []);
+
+        // Only the same title. "Practise SQL" must not remind about "Practise SQL joins".
+        const open = (await tasks.list(userId)).filter((task) => !task.isDone);
+        const task =
+          open.find(({ id }) => id === same?.id) ??
+          open.find((one) => isSameText(one.title, title));
+        if (task?.reminder && task.remindsAt && isSameReminder(task.reminder, reminder)) {
+          return already(task);
+        }
+        if (isFull(current)) return tooMany(current, 'set_reminder');
+        if (task) {
+          const changed = await tasks.change(userId, task.id, { reminder }, origin);
+          const kind = task.reminder ? 'reminder-changed' : 'reminder-set';
+          return changed
+            ? report(current, toolId, kind, changed)
+            : result('not-found', []);
+        }
+        if (open.length >= OPEN_LIMIT) return tooMany(current, 'set_reminder');
+        // A repeating one has no last day, so the task has no date and is never late.
+        const due = reminder.weekdays.length > 0 ? null : reminder.day;
+        const key = `${wordsOf(title).join(' ')}|${reminder.day} ${reminder.time}`;
+        const added = await tasks.add(
+          ...([userId, { title, due, priority: 'medium' }] as const),
+          ...([{ ...origin, key }, reminder] as const),
+        );
+        if (added) return report(current, toolId, 'reminder-set', added);
+        const before = (await tasks.addedBy(userId, origin.messageId)).find(
+          ({ addedBy }) => addedBy?.key === key,
+        );
+        return before ? already(before) : result('not-found', []);
+      }),
   };
 }
 
-type ChangingTool = 'add_task' | 'complete_task';
+/** True if an earlier answer to exactly this text stands behind the task. */
+const isFor = ({ addedBy, remindedBy }: StoredTask, textHash: string): boolean =>
+  addedBy?.textHash === textHash || remindedBy?.textHash === textHash;
+
+type ChangingTool = 'add_task' | 'complete_task' | 'set_reminder';
 
 function tooMany({ notes }: Visit, what: ChangingTool): ToolTasks {
   notes.refused.push({ what, reason: 'limit', count: 1 });
@@ -282,12 +360,15 @@ function requireUnlocked({ notes }: Visit, what: ChangingTool): void {
 
 /** False when Nexora only found out that there was nothing left to do. */
 export const isRealChange = ({ kind }: TaskChange): boolean =>
-  kind === 'added' || kind === 'updated' || kind === 'completed';
+  !kind.startsWith('already') && kind !== 'reminder-already-set';
 
 function result(outcome: ToolTasks['outcome'], found: StoredTask[]): ToolTasks {
   const tasks = found
     .slice(0, LIST_LENGTH)
-    .map(({ title, due, priority, isDone }) => ({ title, due, priority, isDone }));
+    .map(({ title, due, priority, isDone, reminder, remindsAt }) => ({
+      ...{ title, due, priority, isDone },
+      ...(reminder && remindsAt && { reminder }),
+    }));
   return { outcome, total: found.length, tasks };
 }
 

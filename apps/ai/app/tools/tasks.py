@@ -8,9 +8,9 @@ from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, Valid
 
 from app.clients.tasks_api import TasksApi
 from app.contracts import ToolAddTask, ToolCompleteTask, ToolListTasks, ToolTasks
-from app.contracts.generated.tool_tasks import ToolTask
+from app.contracts.generated.tool_tasks import ToolReminder, ToolTask
 from app.tools.base import Arguments, Tool, ToolContext, ToolError
-from app.tools.dates import find_day
+from app.tools.dates import DAYS, find_day
 
 WHICH_ONE = "Nothing was changed. Ask the user which of these tasks they mean."
 RESULTS = {
@@ -23,6 +23,10 @@ RESULTS = {
     "not-found": "Nothing was changed. No open task has this title. If one of these "
     "tasks is clearly the same, use the tool again with its exact title. If not, ask "
     "the user.",
+    "reminder-set": "The reminder is set.",
+    "reminder-changed": "The reminder of this task was changed.",
+    "reminder-already-set": "This was set already. Nothing was set again.",
+    "past": "Nothing was set: this time is over already. Ask the user for another time.",
     "too-many": "Nothing was changed. The limit is reached: 5 changes in one answer, "
     "or 500 open tasks.",
 }
@@ -209,7 +213,18 @@ def line(task: ToolTask, today: date) -> str:
     due = (
         f"due {in_words(date.fromisoformat(task.due), today)}" if task.due else "no date"
     )
+    if task.reminder:
+        due += f", reminder {reminder_in_words(task.reminder, today)}"
     return f"{task.title} ({due}, {task.priority} priority)"
+
+
+def reminder_in_words(reminder: ToolReminder, today: date) -> str:
+    day = in_words(date.fromisoformat(reminder.day), today)
+    if not reminder.weekdays:
+        return f"{day} at {reminder.time}"
+    names = [DAYS[weekday.root - 1].capitalize() for weekday in reminder.weekdays]
+    repeat = "day" if len(names) == len(DAYS) else " and ".join(names)
+    return f"every {repeat} at {reminder.time}, next time {day}"
 
 
 def in_words(day: date, today: date) -> str:

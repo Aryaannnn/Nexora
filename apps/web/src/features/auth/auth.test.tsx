@@ -56,9 +56,11 @@ describe('login and registration', () => {
     ['/login', 'Log in', '/api/v1/auth/login'],
     ['/register', 'Create account', '/api/v1/auth/register'],
   ])('%s leads to the home page and stores no token', async (page, button, address) => {
-    fetchMock
-      .mockResolvedValueOnce(Response.json(session))
-      .mockResolvedValueOnce(Response.json([])); // No chats yet.
+    fetchMock.mockImplementation(async (input) => {
+      if (input === address) return Response.json(session);
+      const isBell = input === '/api/v1/reminders';
+      return Response.json(isBell ? { due: [], nextAt: null } : []); // No chats yet.
+    });
     openPage(page);
     expect(screen.getByText('Your Mind. Amplified.')).toBeInTheDocument();
     submit(button);
@@ -66,9 +68,10 @@ describe('login and registration', () => {
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
     expect(await screen.findByText('No chats yet.')).toBeInTheDocument();
     expect(fetchMock.mock.calls[0]?.[0]).toBe(address);
-    const [chatsAddress, chatsInit] = fetchMock.mock.calls[1]!;
-    expect(chatsAddress).toBe('/api/v1/conversations');
-    expect(new Headers(chatsInit?.headers).get('authorization')).toBe('Bearer the-token');
+    const later = fetchMock.mock.calls.slice(1);
+    expect(later.map(([input]) => input)).toContain('/api/v1/conversations');
+    for (const [, init] of later)
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer the-token');
 
     const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
     expect(stored + document.cookie).not.toContain('the-token');

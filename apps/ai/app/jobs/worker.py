@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import httpx2 as httpx
 from celery import signals
 from pymongo import AsyncMongoClient
 from redis import Redis, RedisError
@@ -28,6 +29,7 @@ from app.documents.reading import DocumentReader
 from app.documents.texts import MongoTexts
 from app.jobs.document_job import DocumentWork
 from app.jobs.queue import QUEUES, SIGN_OF_LIFE, SIGN_SECONDS, TASK, create_celery
+from app.jobs.reminder_clock import start_clock
 from app.jobs.watchdog import Watchdog, is_busy, show_work
 
 logger = logging.getLogger("app.jobs")
@@ -113,9 +115,16 @@ def show_life() -> None:
         wait.wait(SIGN_SECONDS / 3)
 
 
+def api_client() -> httpx.AsyncClient:
+    return local_client(settings.api_url, timeout=8)
+
+
 def on_ready(**_: object) -> None:
     logger.info("worker started")
     threading.Thread(target=show_life, daemon=True).start()
+    secret = settings.ai_service_secret.get_secret_value()
+    clock = threading.Thread(target=start_clock, args=(api_client, secret), daemon=True)
+    clock.start()
 
 
 def keep_our_logging(**_: object) -> None:

@@ -16,8 +16,8 @@ const session: Session = {
   user: { id: '1', email: 'ada@example.com', createdAt: '2026-01-01T00:00:00.000Z' },
 };
 let chats: Conversation[];
-const fetchMock = vi.fn(async (_address: string, _init?: RequestInit) =>
-  Response.json(chats),
+const fetchMock = vi.fn(async (address: string, _init?: RequestInit) =>
+  Response.json(address.endsWith('/reminders') ? { due: [], nextAt: null } : chats),
 );
 
 const chat = (title: string): Conversation => {

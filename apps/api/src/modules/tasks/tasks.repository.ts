@@ -1,5 +1,6 @@
-import type { AddTask, ChangeTask, PlanStep, Task } from '@assistant/contracts';
+import type { AddTask, ChangeTask, PlanStep, Reminder, Task } from '@assistant/contracts';
 import { randomUUID } from 'node:crypto';
+import type { Schedule } from '../reminders/schedule.js';
 import { MongoServerError, ObjectId, type Db } from 'mongodb';
 
 /** The chat message that made Nexora change a task. */
@@ -24,6 +25,10 @@ interface TaskDocument {
   addedBy?: Origin & { key: string };
   /** Only on tasks that Nexora completed. */
   completedBy?: Origin;
+  /** Only on tasks with a reminder. */
+  reminder?: Schedule;
+  /** Only if Nexora set the reminder. */
+  remindedBy?: Origin;
   /** Only on tasks from a study plan: the chat message that asked for the plan. */
   planFrom?: string;
 }
@@ -31,7 +36,13 @@ interface TaskDocument {
 export interface StoredTask extends Task {
   addedBy?: Origin & { key: string };
   completedBy?: Origin;
+  remindedBy?: Origin;
+  /** The reminder with everything that it still has to do. */
+  schedule?: Schedule;
 }
+
+/** What changes in a task. Its reminder is worked out already. */
+export type TaskChanges = Omit<ChangeTask, 'reminder'> & { reminder?: Schedule | null };
 
 /** Every function needs the user's ID, so forgetting to check the owner is impossible. */
 export interface TasksRepository {
@@ -41,13 +52,15 @@ export interface TasksRepository {
   /** Returns undefined if this message has already added the same task. */
   add: (
     userId: string,
-    task: AddTask,
+    task: Omit<AddTask, 'reminder'>,
     addedBy?: StoredTask['addedBy'],
+    reminder?: Schedule,
   ) => Promise<StoredTask | undefined>;
   change: (
     userId: string,
     id: string,
-    changes: ChangeTask,
+    changes: TaskChanges,
+    remindedBy?: Origin,
   ) => Promise<StoredTask | undefined>;
   /** Returns undefined if it is gone, or was completed a moment ago. */
   complete: (userId: string, id: string, by: Origin) => Promise<StoredTask | undefined>;
@@ -60,10 +73,29 @@ export interface TasksRepository {
   hasPlanFrom: (userId: string, questionId: string) => Promise<boolean>;
   addedBy: (userId: string, messageId: string) => Promise<StoredTask[]>;
   completedBy: (userId: string, messageId: string) => Promise<StoredTask[]>;
+  /** Tasks with a reminder that this message made Nexora set. */
+  remindedBy: (userId: string, messageId: string) => Promise<StoredTask[]>;
+
+  /** Everyone's, or those of one person. */
+  dueReminders: (
+    now: Date,
+    userId?: string,
+  ) => Promise<{ owner: string; id: string; reminder: Schedule }[]>;
+  /** Reminders that have come and wait for an answer. */
+  ringing: (userId: string) => Promise<(StoredTask & { schedule: Schedule })[]>;
+  nextReminder: (userId: string) => Promise<Date | undefined>;
+  /** Returns false if the reminder has changed meanwhile, or the task is done or gone. */
+  replaceReminder: (
+    userId: string,
+    id: string,
+    before: Schedule,
+    after: Schedule | 'finished',
+  ) => Promise<boolean>;
 }
 
 export const OPEN_LIMIT = 500;
 const DONE_LIMIT = 100;
+const DUE_LIMIT = 500; // At once. The rest comes a few seconds later.
 const DUPLICATE_KEY = 11000; // MongoDB's error number for breaking a unique index.
 
 /** The only file that reads or writes tasks. */
@@ -80,6 +112,11 @@ export function createTasksRepository(db: Db): TasksRepository {
           key: { userId: 1, 'addedBy.messageId': 1, 'addedBy.key': 1 },
           unique: true,
           partialFilterExpression: { 'addedBy.messageId': { $exists: true } },
+        },
+        {
+          // The worker looks here every few seconds.
+          key: { 'reminder.wakeAt': 1 },
+          partialFilterExpression: { 'reminder.wakeAt': { $type: 'date' } },
         },
       ])
       .catch((error: unknown) => {
@@ -111,7 +148,7 @@ export function createTasksRepository(db: Db): TasksRepository {
 
     countOpen: (userId) => tasks.countDocuments({ ...ownedBy(userId), isDone: false }),
 
-    add: async (userId, { title, due, priority }, addedBy) => {
+    add: async (userId, { title, due, priority }, addedBy, reminder) => {
       await ensureIndexes();
       const task: TaskDocument = {
         _id: randomUUID(),
@@ -123,6 +160,8 @@ export function createTasksRepository(db: Db): TasksRepository {
         createdAt: new Date(),
         completedAt: null,
         ...(addedBy && { addedBy }),
+        ...(reminder && { reminder }),
+        ...(reminder && addedBy && { remindedBy: originOf(addedBy) }),
       };
       try {
         await tasks.insertOne(task);
@@ -135,17 +174,30 @@ export function createTasksRepository(db: Db): TasksRepository {
       }
     },
 
-    change: async (userId, id, changes) => {
+    change: async (userId, id, { reminder, ...changes }, remindedBy) => {
       const { isDone } = changes;
+      // A finished task never reminds, and an opened one does not begin again.
+      const isOff = isDone === true || (reminder ?? null) === null;
+      const isNew = !isOff && reminder;
+      const isCleared = isDone !== undefined || reminder !== undefined;
+      // `remindedBy` stays. Otherwise a new answer to the same message could bring back
+      // a reminder that the person has changed or taken away.
+      const unset = {
+        // An open task was not completed by anyone.
+        ...(isDone === false && { completedBy: '' as const }),
+        ...(isCleared && !isNew && { reminder: '' as const }),
+      };
+      if (isNew) await ensureIndexes();
       const changed = await tasks.findOneAndUpdate(
         owned(userId, id),
         {
           $set: {
             ...changes,
             ...(isDone !== undefined && { completedAt: isDone ? new Date() : null }),
+            ...(isNew && { reminder }),
+            ...(isNew && remindedBy && { remindedBy }),
           },
-          // An open task was not completed by anyone.
-          ...(isDone === false && { $unset: { completedBy: '' } }),
+          ...(Object.keys(unset).length > 0 && { $unset: unset }),
         },
         { returnDocument: 'after' },
       );
@@ -155,7 +207,10 @@ export function createTasksRepository(db: Db): TasksRepository {
     complete: async (userId, id, completedBy) => {
       const completed = await tasks.findOneAndUpdate(
         { ...owned(userId, id), isDone: false },
-        { $set: { isDone: true, completedAt: new Date(), completedBy } },
+        {
+          $set: { isDone: true, completedAt: new Date(), completedBy },
+          $unset: { reminder: '' },
+        },
         { returnDocument: 'after' },
       );
       return completed ? toStored(completed) : undefined;
@@ -209,8 +264,76 @@ export function createTasksRepository(db: Db): TasksRepository {
         .toArray();
       return found.map(toStored);
     },
+
+    remindedBy: async (userId, messageId) => {
+      const found = await tasks
+        .find({ ...ownedBy(userId), 'remindedBy.messageId': messageId })
+        .sort({ createdAt: 1 })
+        .toArray();
+      return found.map(toStored);
+    },
+
+    dueReminders: async (now, userId) => {
+      await ensureIndexes();
+      const found = await tasks
+        .find({
+          ...(userId !== undefined && ownedBy(userId)),
+          ...{ isDone: false, 'reminder.wakeAt': { $lte: now } },
+        })
+        .sort({ 'reminder.wakeAt': 1 })
+        .limit(DUE_LIMIT)
+        .toArray();
+      return found.flatMap(({ _id, userId: owner, reminder }) =>
+        reminder ? { owner: owner.toHexString(), id: _id, reminder } : [],
+      );
+    },
+
+    ringing: async (userId) => {
+      const found = await tasks
+        .find({
+          ...ownedBy(userId),
+          isDone: false,
+          'reminder.ring.id': { $exists: true },
+        })
+        .toArray();
+      return found.flatMap((task) =>
+        task.reminder ? { ...toStored(task), schedule: task.reminder } : [],
+      );
+    },
+
+    nextReminder: async (userId) => {
+      const next = await tasks
+        .find({
+          ...ownedBy(userId),
+          ...{ isDone: false, 'reminder.wakeAt': { $type: 'date' } },
+        })
+        .sort({ 'reminder.wakeAt': 1 })
+        .limit(1)
+        .next();
+      return next?.reminder?.wakeAt ?? undefined;
+    },
+
+    replaceReminder: async (userId, id, before, after) => {
+      const { matchedCount } = await tasks.updateOne(
+        {
+          ...owned(userId, id),
+          ...{ isDone: false, 'reminder.version': before.version },
+        },
+        after === 'finished'
+          ? {
+              $set: { isDone: true, completedAt: new Date() },
+              $unset: { reminder: '' },
+            }
+          : { $set: { reminder: after } },
+      );
+      return matchedCount === 1;
+    },
   };
 }
+
+const originOf = ({ messageId, textHash, answerId }: Origin): Origin => ({
+  ...{ messageId, textHash, answerId },
+});
 
 const URGENCY = { high: 0, medium: 1, low: 2 };
 
@@ -225,6 +348,7 @@ function byDue(a: TaskDocument, b: TaskDocument): number {
 
 function toStored(document: TaskDocument): StoredTask {
   const { _id, title, due, priority, isDone, addedBy, completedBy } = document;
+  const { reminder: schedule, remindedBy } = document;
   return {
     id: _id,
     title,
@@ -233,5 +357,12 @@ function toStored(document: TaskDocument): StoredTask {
     isDone,
     ...(addedBy && { addedBy }),
     ...(completedBy && { completedBy }),
+    ...(remindedBy && { remindedBy }),
+    ...(schedule && { schedule, reminder: toReminder(schedule) }),
+    ...(schedule?.wakeAt && { remindsAt: schedule.wakeAt.toISOString() }),
   };
 }
+
+const toReminder = ({ day, time, timeZone, weekdays }: Schedule): Reminder => ({
+  ...{ day, time, timeZone, weekdays },
+});

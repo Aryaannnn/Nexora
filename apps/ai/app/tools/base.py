@@ -16,6 +16,7 @@ ToolName = Literal[
     "list_tasks",
     "add_task",
     "complete_task",
+    "set_reminder",
     "draft_email",
     "make_study_plan",
     "search_documents",
@@ -52,7 +53,7 @@ class Arguments(BaseModel):
 
 @dataclass(frozen=True)
 class ToolContext:
-    """What a tool may know about the person. It never includes the chat.
+    """What a tool may know about the person.
 
     The model sees nothing of this, and cannot choose any of it.
     """
@@ -67,6 +68,8 @@ class ToolContext:
     tool_number: int = 1  # Counts the tools in this answer.
     documents: ChatDocuments | None = None  # Whose files, and which of them.
     memory: ChatMemory | None = None
+    # What the person wrote last. Only to check that a time really comes from them.
+    said: str = field(default="", repr=False)
 
     @property
     def today(self) -> date:

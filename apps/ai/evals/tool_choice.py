@@ -1,9 +1,10 @@
-"""Asks the real model 23 questions and counts how often it chose the right tool.
+"""Asks the real model 29 questions and counts how often it chose the right tool.
 
 The tests use a fake model, so they show that our code works. This shows how well the
-real model does. It needs Ollama and the internet, and takes about 25 minutes. The
+real model does. It needs Ollama and the internet, and takes about 30 minutes. The
 tasks are made up and live only in this script, so your own tasks are never touched. To
-ask only the task questions, add the word "tasks" at the end, "cards" for the
+ask only the task questions, add the word "tasks" at the end, "reminders" for those
+about reminders, "cards" for the
 questions about email drafts and study plans, and "files" for those about documents. From
 the main folder of the project, while the containers are running:
 
@@ -32,6 +33,7 @@ from app.tools.current_time import CurrentTime
 from app.tools.documents import SearchDocuments, SearchDocumentsArguments
 from app.tools.draft_email import DraftEmail
 from app.tools.memory import SuggestMemory
+from app.tools.reminders import SetReminder
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import CheckedCall, Toolbox
@@ -60,6 +62,15 @@ TASK_QUESTIONS: list[tuple[str, set[str]]] = [
     ("Some day I really should learn to play the guitar.", set()),
     ("How do I write a good to-do list?", set()),
 ]
+REMINDER_QUESTIONS: list[tuple[str, set[str]]] = [
+    ("Remind me tomorrow at 9 to practise SQL.", {"set_reminder"}),
+    ("remind me every monday and thursday at 6 pm to go to the gym", {"set_reminder"}),
+    ("Can you remind me in 20 minutes to take out the pizza?", {"set_reminder"}),
+    ("Remind me every day at 8 in the evening to drink water.", {"set_reminder"}),
+    # There is no time, so Nexora must ask for it and set nothing.
+    ("Remind me to call mum tomorrow.", set()),
+    ("How can I remember birthdays better? One sentence, please.", set()),
+]
 CARD_QUESTIONS: list[tuple[str, set[str]]] = [
     (
         "Draft an email to my landlord Ravi: the heating has been broken since Monday.",
@@ -83,6 +94,8 @@ FILE_QUESTIONS: list[tuple[str, set[str]]] = [
 ]
 # A sum on top of the date is good work, not a mistake. So is looking before changing.
 ALSO_FINE = {
+    "Remind me to call mum tomorrow.": {"set_reminder"},
+    "Remind me every day at 8 in the evening to drink water.": {"current_time"},
     "Some day I really should learn to play the guitar.": {"suggest_memory"},
     "How many hours are left until midnight?": {"calculate"},
     "I watered the plants, tick it off.": {"list_tasks"},
@@ -93,6 +106,22 @@ TIME_ZONE = ZoneInfo("Asia/Kolkata")
 TODAY = datetime.now(TIME_ZONE).date()
 FRIDAY = TODAY + timedelta(days=(4 - TODAY.weekday()) % 7)
 # The right tool with a wrong day or title is still a mistake.
+# What is missing here depends on the moment of the test.
+REMINDERS: dict[str, dict[str, object]] = {
+    "Remind me tomorrow at 9 to practise SQL.": {
+        **{"words": ["sql"], "time": "09:00", "weekdays": []},
+        "day": (TODAY + timedelta(days=1)).isoformat(),
+    },
+    "remind me every monday and thursday at 6 pm to go to the gym": {
+        **{"words": ["gym"], "time": "18:00", "weekdays": [1, 4]},
+    },
+    "Can you remind me in 20 minutes to take out the pizza?": {
+        **{"words": ["pizza"], "weekdays": []},
+    },
+    "Remind me every day at 8 in the evening to drink water.": {
+        **{"words": ["water"], "time": "20:00", "weekdays": [1, 2, 3, 4, 5, 6, 7]},
+    },
+}
 CHANGES: dict[str, dict[str, object]] = {
     "Add a task to call the bank tomorrow.": {
         **{"words": ["bank"], "due": (TODAY + timedelta(days=1)).isoformat()},
@@ -114,6 +143,9 @@ class MadeUpTasks:
     def answer(self, request: httpx.Request) -> httpx.Response:
         given = json.loads(request.content)
         day = TODAY.isoformat()
+        tasks: list[dict[str, object]]
+        plants: dict[str, object]
+        rent: dict[str, object]
         plants = {"title": "Water the plants", "due": day, "priority": "medium"}
         rent = {"title": "Pay the rent", "due": day, "priority": "high"}
         if request.url.path.endswith("/list"):
@@ -125,11 +157,18 @@ class MadeUpTasks:
                 priority = given["priority"] or "medium"
                 task = {"title": given["title"], "due": given["due"]}
                 outcome, tasks = "added", [{**task, "priority": priority}]
+            if request.url.path.endswith("/remind"):
+                parts = ("day", "time", "timeZone", "weekdays")
+                reminder = {part: given[part] for part in parts}
+                new = {"title": given["title"], "due": None, "priority": "medium"}
+                outcome, tasks = "reminder-set", [{**new, "reminder": reminder}]
         listed = [{**task, "isDone": outcome == "completed"} for task in tasks]
         body = {"outcome": outcome, "total": len(listed), "tasks": listed}
         return httpx.Response(200, json=body)
 
     def are_right(self, question: str) -> bool:
+        if question in REMINDERS:
+            return self.is_reminder(REMINDERS[question])
         wanted = CHANGES.get(question)
         if wanted is None:
             return not self.changes
@@ -146,6 +185,24 @@ class MadeUpTasks:
             and all(word in title for word in words)
             and change["due"] in days
             and change.get("priority") == wanted.get("priority")
+        )
+
+    def is_reminder(self, wanted: dict[str, object]) -> bool:
+        if len(self.changes) != 1:
+            return False
+        [given] = self.changes
+        words, title = wanted["words"], str(given["title"]).lower()
+        if "time" not in wanted:  # "In 20 minutes", and the model needs some of them.
+            at = datetime.fromisoformat(f"{given['day']}T{given['time']}")
+            left = at.replace(tzinfo=TIME_ZONE) - datetime.now(TIME_ZONE)
+            is_soon = timedelta(minutes=10) < left <= timedelta(minutes=21)
+        else:
+            is_soon = True
+        return (
+            is_soon
+            and isinstance(words, list)
+            and all(word in title for word in words)
+            and all(given[key] == wanted[key] for key in wanted if key != "words")
         )
 
 
@@ -200,7 +257,7 @@ class WatchedToolbox(Toolbox):
         super().__init__(
             [
                 *(Calculate(), CurrentTime(), Weather(http)),
-                *(ListTasks(api), AddTask(api), CompleteTask(api)),
+                *(ListTasks(api), AddTask(api), CompleteTask(api), SetReminder(api)),
                 *(DraftEmail(), MakeStudyPlan(), SuggestMemory(shown), EmptyShelf()),
             ]
         )
@@ -214,9 +271,12 @@ class WatchedToolbox(Toolbox):
 async def main() -> None:
     model = os.environ.get("OLLAMA_CHAT_MODEL", "qwen3.5:4b")
     address = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-    questions = QUESTIONS + TASK_QUESTIONS + CARD_QUESTIONS + FILE_QUESTIONS
+    questions = QUESTIONS + TASK_QUESTIONS + REMINDER_QUESTIONS
+    questions += CARD_QUESTIONS + FILE_QUESTIONS
     if "tasks" in sys.argv:
         questions = TASK_QUESTIONS
+    if "reminders" in sys.argv:
+        questions = REMINDER_QUESTIONS
     if "cards" in sys.argv:
         questions = CARD_QUESTIONS
     if "files" in sys.argv:

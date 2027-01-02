@@ -35,6 +35,7 @@ from app.tools.current_time import CurrentTime
 from app.tools.documents import SearchDocuments
 from app.tools.draft_email import DraftEmail
 from app.tools.memory import SuggestMemory
+from app.tools.reminders import SetReminder
 from app.tools.study_plan import MakeStudyPlan
 from app.tools.tasks import AddTask, CompleteTask, ListTasks
 from app.tools.toolbox import Toolbox
@@ -134,6 +135,7 @@ def create_production_app() -> FastAPI:
             [
                 *(Calculate(), CurrentTime(), Weather(weather_http)),
                 *(ListTasks(tasks), AddTask(tasks), CompleteTask(tasks)),
+                SetReminder(tasks),
                 *(DraftEmail(), MakeStudyPlan(), SuggestMemory(MemoriesApi(api_http))),
             ]
         ),

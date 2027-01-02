@@ -17,6 +17,11 @@ import type { Dependency } from './modules/health/health.service.js';
 import { memoryRoutes, memoryToolRoutes } from './modules/memories/memories.routes.js';
 import type { MemoriesService } from './modules/memories/memories.service.js';
 import type { MemoryTools } from './modules/memories/memory-tools.js';
+import {
+  reminderClockRoutes,
+  reminderRoutes,
+} from './modules/reminders/reminders.routes.js';
+import type { RemindersService } from './modules/reminders/reminders.service.js';
 import { speechRoutes } from './modules/speech/speech.routes.js';
 import type { SpeechService } from './modules/speech/speech.service.js';
 import { voiceRoutes } from './modules/speech/voice.routes.js';
@@ -37,6 +42,7 @@ export interface AppDependencies {
   jobs: Pick<DocumentJobs, 'claim' | 'report'>;
   memories: MemoriesService;
   memoryTools: Pick<MemoryTools, 'suggest'>;
+  reminders: RemindersService;
   speech: SpeechService;
   tasks: TasksService;
   taskTools: TaskTools;
@@ -64,6 +70,7 @@ export function createApp({
   jobs,
   memories,
   memoryTools,
+  reminders,
   speech,
   tasks,
   taskTools,
@@ -86,6 +93,7 @@ export function createApp({
   app.use('/api/v1/conversations', voiceRoutes(auth, voice));
   app.use('/api/v1/documents', documentRoutes(auth, documents));
   app.use('/api/v1/memories', memoryRoutes(auth, memories));
+  app.use('/api/v1/reminders', reminderRoutes(auth, reminders));
   app.use('/api/v1/speech', speechRoutes(auth, speech));
   app.use('/api/v1/tasks', taskRoutes(auth, tasks));
   // The web server passes on only /api, so browsers do not get here. Even if one did,
@@ -93,6 +101,7 @@ export function createApp({
   app.use('/internal/tasks', taskToolRoutes(taskTools));
   app.use('/internal/memories', memoryToolRoutes(memoryTools));
   app.use('/internal/jobs', jobRoutes(jobs, serviceSecret));
+  app.use('/internal/reminders', reminderClockRoutes(reminders, serviceSecret));
 
   app.use(notFound); // Reached only when nothing above answered.
   app.use(errorHandler); // Last, so that it catches errors from everything above.

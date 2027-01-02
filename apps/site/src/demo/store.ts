@@ -1,5 +1,13 @@
 import type { Conversation, Memory, Message, Task } from '@assistant/contracts';
+import {
+  ringNow,
+  seenAt,
+  startReminder,
+  type Schedule,
+} from '../../../api/src/modules/reminders/schedule';
+import { browserTimeZone } from '../../../web/src/features/chat/time-zone';
 import { FILES, type SampleFile } from './files';
+import { toDay } from '../../../web/src/features/tasks/days';
 import { answerTo, inDays } from './prepared';
 import { finishedAnswer } from './writer';
 
@@ -7,9 +15,14 @@ export interface DemoChat extends Conversation {
   messages: Message[];
 }
 
+/** With the same schedule as in our database. */
+export interface DemoTask extends Task {
+  schedule?: Schedule;
+}
+
 export interface DemoData {
   chats: DemoChat[];
-  tasks: Task[];
+  tasks: DemoTask[];
   deletedFiles: string[];
   memories: Memory[];
   isMemoryOn: boolean;
@@ -23,7 +36,7 @@ export function load(): DemoData {
     const saved = sessionStorage.getItem(KEY);
     if (saved) {
       // A tab from before may not have everything.
-      const data = { ...firstData(), ...(JSON.parse(saved) as DemoData) };
+      const data = { ...firstData(), ...(JSON.parse(saved, withDates) as DemoData) };
       // Whatever was being written ended with the old page.
       data.chats.forEach((chat) => (chat.isAnswering = false));
       return data;
@@ -33,6 +46,11 @@ export function load(): DemoData {
   }
   return firstData();
 }
+
+/** JSON has no dates, and the schedule of a reminder needs them. */
+const MOMENTS = ['next', 'again', 'wakeAt', 'at'];
+const withDates = (key: string, value: unknown) =>
+  MOMENTS.includes(key) && typeof value === 'string' ? new Date(value) : value;
 
 export function save(data: DemoData): void {
   try {
@@ -65,11 +83,21 @@ function firstData(): DemoData {
     id: string,
     title: string,
     days: number,
-    rest: Partial<Task> = {},
-  ): Task => ({
+    rest: Partial<DemoTask> = {},
+  ): DemoTask => ({
     ...{ id, title, due: inDays(days), priority: 'medium', isDone: false },
     ...rest,
   });
+  // One was missed this morning, or last night, and one comes every day.
+  const timeZone = browserTimeZone();
+  const early = new Date();
+  early.setHours(early.getHours() - 3);
+  const at = (time: string, weekdays: number[]) => ({
+    ...{ day: toDay(early), time, timeZone, weekdays },
+  });
+  const before = new Date(early.getTime() - 60_000);
+  const missed = startReminder(at(early.toTimeString().slice(0, 5), []), before);
+  const daily = startReminder(at('20:00', [1, 2, 3, 4, 5, 6, 7]), new Date());
   const memory = (text: string, type: Memory['type']): Memory => ({
     ...{ id: crypto.randomUUID(), text, type, createdAt },
     ...{ isPaused: false, changedAt: null },
@@ -90,7 +118,12 @@ function firstData(): DemoData {
     ],
     tasks: [
       task('task-1', 'Return the library books', 0, { priority: 'high' }),
-      task('task-2', 'Buy soil for the balcony', 0),
+      task('task-2', 'Buy soil for the balcony', 0, {
+        ...(missed && { schedule: seenAt(ringNow(missed, new Date()), new Date()) }),
+      }),
+      task('task-6', 'Water the balcony plants', 0, {
+        ...(daily && { due: null, schedule: daily }),
+      }),
       task('task-3', 'Call the dentist', 2),
       task('task-4', 'Sort the holiday photos', 6, { priority: 'low' }),
       task('task-5', 'Pay the garden fee', -1, { isDone: true }),

@@ -1,5 +1,7 @@
 import type { ToolSearch, ToolUse } from '@assistant/contracts';
 import {
+  Bell,
+  BellPlus,
   Bookmark,
   Calculator,
   CircleCheck,
@@ -17,6 +19,7 @@ import { Link } from 'react-router';
 import { LINK } from '../../components/controls';
 import { ProblemHelp } from '../documents/DocumentSearch';
 import { filterFor, toDay, writeDay } from '../tasks/days';
+import { describeReminder } from '../reminders/words';
 import { PRIORITIES } from '../tasks/priorities';
 import { EmailCard } from './EmailCard';
 import { MemoryCard, MemoryPageLink } from './MemoryCard';
@@ -30,6 +33,7 @@ const TOOLS: Record<ToolUse['name'], { title: string; icon: LucideIcon }> = {
   list_tasks: { title: 'Your tasks', icon: ListTodo },
   add_task: { title: 'Add a task', icon: ListPlus },
   complete_task: { title: 'Complete a task', icon: CircleCheck },
+  set_reminder: { title: 'Set a reminder', icon: BellPlus },
   draft_email: { title: 'Email draft', icon: Mail },
   make_study_plan: { title: 'Study plan', icon: CalendarDays },
   search_documents: { title: 'Your documents', icon: FileSearch },
@@ -49,7 +53,11 @@ const CHANGES: Record<Change['kind'], { text: string; colour: string }> = {
   updated: { text: 'Updated', colour: 'text-good' },
   completed: { text: 'Completed', colour: 'text-good' },
   'already-completed': { text: 'Already completed', colour: 'text-soft' },
+  'reminder-set': { text: 'Reminder set', colour: 'text-good' },
+  'reminder-changed': { text: 'Reminder changed', colour: 'text-good' },
+  'reminder-already-set': { text: 'Already set', colour: 'text-soft' },
 };
+const CHANGING: ToolUse['name'][] = ['add_task', 'complete_task', 'set_reminder'];
 const NO_CHANGE = { text: 'Nothing changed', colour: 'text-warn' };
 const READ = { text: 'Read', colour: 'text-good' }; // "Done" could mean the tasks.
 
@@ -62,7 +70,7 @@ export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) 
   if (plan) return <PlanCard plan={plan} place={place} />;
 
   const { title, icon: Icon } = TOOLS[name];
-  const isChanging = name === 'add_task' || name === 'complete_task';
+  const isChanging = CHANGING.includes(name);
   const noChange = isChanging ? NO_CHANGE : name === 'list_tasks' ? READ : undefined;
   const result = change
     ? CHANGES[change.kind]
@@ -98,6 +106,13 @@ export function ToolCard({ tool, place }: { tool: ToolUse; place?: CardPlace }) 
         <p className="mt-0.5 pl-7 text-soft">
           {change.task.due ? writeDay(change.task.due) : 'No date'},{' '}
           {PRIORITIES[change.task.priority].toLowerCase()} priority
+        </p>
+      )}
+      {change?.task.reminder && (
+        <p className="mt-0.5 flex items-start gap-1.5 pl-7">
+          <Bell className="mt-0.5 size-4 shrink-0 text-cyan" aria-hidden="true" />
+          {/* The date itself: an old card must not say "tomorrow". */}
+          {describeReminder(change.task.reminder, '')}
         </p>
       )}
       {(isChanging || name === 'list_tasks') && status !== 'running' && (

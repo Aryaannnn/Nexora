@@ -61,6 +61,7 @@ function createServer() {
     const isValid = state.accepted !== null && /^Bearer token-\d+$/.test(token ?? '');
     if (!isValid) return refuse();
     if (input.endsWith('/documents')) return Response.json([]);
+    if (input.endsWith('/reminders')) return Response.json({ due: [], nextAt: null });
     return Response.json(input.endsWith('/conversations') ? [chat] : state.owner);
   });
   return { state, fetch, sessionNow };

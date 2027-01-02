@@ -4,6 +4,7 @@ import type {
   PreparingDocument,
   ToolSearch,
 } from '@assistant/contracts';
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import messageContract from '@assistant/contracts/schemas/message.schema.json' with { type: 'json' };
 import sourceContract from '@assistant/contracts/schemas/source.schema.json' with { type: 'json' };
@@ -45,6 +46,7 @@ const isMessage = new Ajv2020({
   allowUnionTypes: true,
   formats: { uuid: /^[0-9a-f-]{36}$/, 'date-time': (v: string) => !!Date.parse(v) },
 })
+  .addSchema(reminderSchema, 'reminder.schema.json')
   .addSchema(sourceContract, 'source.schema.json')
   .addSchema(receiptContract, 'receipt.schema.json')
   .addSchema(memoryCardSchema, 'memory-card.schema.json')

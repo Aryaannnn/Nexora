@@ -1,8 +1,7 @@
 import type { ClaimJob, ReadResult, ReportJob } from '@assistant/contracts';
 import { Router } from 'express';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { AppError } from '../../shared/app-error.js';
+import { onlyOurServices } from '../../middleware/only-our-services.js';
 import { parse } from '../../shared/parse.js';
 import type { DocumentJobs } from './document-jobs.js';
 
@@ -41,15 +40,7 @@ export function jobRoutes(
   secret: string,
 ): Router {
   const router = Router();
-  const expected = digest(`Bearer ${secret}`);
-
-  router.use((req, _res, next) => {
-    // An ordinary comparison stops at the first difference, and that timing leaks.
-    if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) {
-      throw new AppError(401, 'NOT_ALLOWED', 'This address is only for our own worker.');
-    }
-    next();
-  });
+  router.use(onlyOurServices(secret));
 
   router.post('/:id/claim', async (req, res) => {
     const id = parse(idSchema, req.params.id);
@@ -65,5 +56,3 @@ export function jobRoutes(
 
   return router;
 }
-
-const digest = (text: string) => createHash('sha256').update(text).digest();

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DueReminders",
+  "description": "What the bell shows.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["due", "nextAt"],
+  "properties": {
+    "due": {
+      "type": "array",
+      "items": {
+        "title": "DueReminder",
+        "description": "A reminder that has come and was not answered yet.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "at", "times", "isMissed", "isRepeating"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "New each time that the reminder comes, so an old button cannot answer a new one."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was due."
+          },
+          "times": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How often it came since the last answer."
+          },
+          "isMissed": {
+            "type": "boolean",
+            "description": "True if Nexora was not open when it was due."
+          },
+          "isRepeating": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "nextAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When the next one comes, so that the page can look again at that moment."
+    }
+  }
+}

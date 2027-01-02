@@ -1,10 +1,11 @@
 import type { Task } from '@assistant/contracts';
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bell, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, Choice, IconButton } from '../../components/controls';
 import { Dialog } from '../../components/Dialog';
 import { messageFor } from '../../shared/http';
+import { describeMoment, describeRepeat } from '../reminders/words';
 import { describeDue, filterFor, useToday, type Filter } from './days';
 import { PRIORITIES } from './priorities';
 import { TaskForm } from './TaskForm';
@@ -50,7 +51,7 @@ export function TasksPage() {
             Tasks
           </h1>
           <p className="mt-1.5 text-soft">
-            Add them here, or ask Nexora in a chat to add or complete one.
+            Add them here, or ask Nexora in a chat to add one, complete one or remind you.
           </p>
         </div>
         <Button kind="primary" icon={Plus} onClick={() => setDialog({ kind: 'add' })}>
@@ -119,7 +120,7 @@ function TaskRow(props: {
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { id, title, due, priority, isDone } = props.task;
+  const { id, title, due, priority, isDone, reminder, remindsAt } = props.task;
   const save = useSaveTask();
   const isLate = !isDone && due !== null && due < props.today;
 
@@ -159,6 +160,18 @@ function TaskRow(props: {
               {due ? describeDue(due, props.today) : 'No date'}
               {isLate && ' (late)'}
             </span>
+            {reminder && remindsAt && (
+              <span className="flex items-center gap-1">
+                <Bell className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">Reminder: </span>
+                {[
+                  describeMoment(remindsAt, props.today),
+                  describeRepeat(reminder.weekdays),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
+            )}
           </p>
         </div>
         <IconButton

@@ -26,6 +26,14 @@
     },
     "isDone": {
       "type": "boolean"
+    },
+    "reminder": {
+      "$ref": "reminder.schema.json"
+    },
+    "remindsAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the next reminder comes. Missing if none comes any more."
     }
   }
 }

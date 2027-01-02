@@ -1,13 +1,14 @@
 import type { RefusedStep, SentData, Source, Task, ToolUse } from '@assistant/contracts';
 import {
+  BellPlus,
   CalendarCheck,
   CloudSun,
   FileSearch,
-  ListPlus,
   Mail,
   ShieldAlert,
   type LucideIcon,
 } from 'lucide-react';
+import { browserTimeZone } from '../../../web/src/features/chat/time-zone';
 import { toDay } from '../../../web/src/features/tasks/days';
 import type { SampleFile } from './files';
 
@@ -147,7 +148,6 @@ export const PREPARED: PreparedQuestion[] = [
   },
   {
     question: 'Add a task: water the tomatoes tomorrow',
-    card: { label: 'Add a task', icon: ListPlus },
     answer: () => {
       const task = {
         title: 'Water the tomatoes',
@@ -167,6 +167,33 @@ export const PREPARED: PreparedQuestion[] = [
           },
         ],
         text: 'Done. "Water the tomatoes" is on your list for tomorrow.',
+      };
+    },
+  },
+  {
+    question: 'Remind me every Monday and Thursday at 18:00 to water the herbs',
+    card: { label: 'Set a reminder', icon: BellPlus },
+    answer: () => {
+      const task = {
+        title: 'Water the herbs',
+        due: null,
+        priority: 'medium',
+        reminder: {
+          ...{ day: inDays(0), time: '18:00', timeZone: browserTimeZone() },
+          weekdays: [1, 4],
+        },
+      } as const;
+      return {
+        tools: [
+          {
+            tool: { name: 'set_reminder', input: task.title, status: 'done' },
+            adds: { ...task, reminder: { ...task.reminder, weekdays: [1, 4] } },
+          },
+        ],
+        text:
+          'Done. I will remind you to water the herbs every Monday and Thursday at 18:00.\n\n' +
+          '*About this demo: it forgets this reminder when you close the tab. The real ' +
+          'Nexora keeps it in the database on your computer.*',
       };
     },
   },

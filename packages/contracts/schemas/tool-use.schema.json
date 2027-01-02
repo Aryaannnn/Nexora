@@ -20,6 +20,7 @@
         "list_tasks",
         "add_task",
         "complete_task",
+        "set_reminder",
         "draft_email",
         "make_study_plan",
         "search_documents",
@@ -47,7 +48,16 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["added", "already-added", "updated", "completed", "already-completed"]
+          "enum": [
+            "added",
+            "already-added",
+            "updated",
+            "completed",
+            "already-completed",
+            "reminder-set",
+            "reminder-changed",
+            "reminder-already-set"
+          ]
         },
         "task": {
           "title": "ChangedTask",
@@ -68,6 +78,9 @@
             "priority": {
               "type": "string",
               "enum": ["low", "medium", "high"]
+            },
+            "reminder": {
+              "$ref": "reminder.schema.json"
             }
           }
         }

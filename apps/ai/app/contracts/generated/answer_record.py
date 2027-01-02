@@ -36,7 +36,14 @@ class RefusedStep(BaseModel):
         extra='forbid',
         populate_by_name=True,
     )
-    what: Literal['add_task', 'complete_task', 'weather', 'request', 'suggest_memory']
+    what: Literal[
+        'add_task',
+        'complete_task',
+        'set_reminder',
+        'weather',
+        'request',
+        'suggest_memory',
+    ]
     """
     A tool, or "request" for a request that the door did not let out.
     """
@@ -63,6 +70,7 @@ class AnswerRecord(BaseModel):
             'list_tasks',
             'add_task',
             'complete_task',
+            'set_reminder',
             'draft_email',
             'make_study_plan',
             'search_documents',

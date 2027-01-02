@@ -3,19 +3,39 @@ import type {
   AddTask,
   AnswerEvent,
   AnswerPlan,
+  AnswerReminder,
   ChangeMemory,
+  ChangeTask,
+  DueReminders,
   EditPlan,
   EmailDraft,
   Memory,
   MemorySettings,
+  Reminder,
   Message,
   SendMessage,
   Task,
 } from '@assistant/contracts';
 import { findSecret } from '../../../api/src/modules/memories/secrets';
+import {
+  doneForNow,
+  ringNow,
+  seenAt,
+  startReminder,
+  tenMinutesLater,
+  tomorrow,
+  type Schedule,
+} from '../../../api/src/modules/reminders/schedule';
 import { searchFiles } from './files';
 import { answerTo } from './prepared';
-import { filesOf, load, save, type DemoChat, type DemoData } from './store';
+import {
+  filesOf,
+  load,
+  save,
+  type DemoChat,
+  type DemoData,
+  type DemoTask,
+} from './store';
 import { messageFrom, sampleReceipt, toolAt, type Progress } from './writer';
 
 const BASE = '/api/v1';
@@ -23,6 +43,16 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 const done = () => new Response(null, { status: 204 });
 const problem = (status: number, code: string, message: string) =>
   json({ code, message, requestId: 'demo' }, status);
+const isOver = () =>
+  problem(400, 'REMINDER_TIME', 'Choose a time that is still to come.');
+const reminderOf = ({ day, time, timeZone, weekdays }: Schedule): Reminder => ({
+  ...{ day, time, timeZone, weekdays },
+});
+function toTask({ schedule, ...task }: DemoTask): Task {
+  if (!schedule) return task;
+  const remindsAt = schedule.wakeAt?.toISOString();
+  return { ...task, reminder: reminderOf(schedule), ...(remindsAt && { remindsAt }) };
+}
 const missing = () => problem(404, 'NOT_FOUND', 'This is not there (any more).');
 const isOld = () =>
   problem(409, 'CARD_CHANGED', 'This card has changed meanwhile. Look at it again.');
@@ -45,6 +75,7 @@ export function createFakeApi(pace = 1) {
       .slice(1)
       .map(decodeURIComponent);
     if (area === 'conversations') return chats(method, id, rest, body);
+    if (area === 'reminders') return reminders(id, body);
     if (area === 'tasks') return tasks(method, id, body);
     if (area === 'memories') return memories(method, id, body);
     if (area === 'documents') return documents(method, id, rest, path, body);
@@ -205,15 +236,23 @@ export function createFakeApi(pace = 1) {
   }
 
   /** The ID of the question becomes the ID of the task, so a new answer adds no second one. */
-  function addOnce(
-    questionId: string,
-    { title, due, priority }: Omit<Task, 'id' | 'isDone'>,
-  ) {
+  function addOnce(questionId: string, asked: Omit<Task, 'id' | 'isDone'>) {
+    const { title, due, priority } = asked;
+    const schedule = asked.reminder && startReminder(asked.reminder, new Date());
+    const task = { title, due, priority, ...(schedule && { schedule }) };
     const isThere = data.tasks.some(({ id }) => id === questionId);
-    if (!isThere)
-      data.tasks.push({ id: questionId, title, due, priority, isDone: false });
-    const kind = isThere ? ('already-added' as const) : ('added' as const);
-    return { change: { kind, task: { title, due, priority } } };
+    if (!isThere) data.tasks.push({ id: questionId, ...task, isDone: false });
+    const kind = schedule
+      ? isThere
+        ? ('reminder-already-set' as const)
+        : ('reminder-set' as const)
+      : isThere
+        ? ('already-added' as const)
+        : ('added' as const);
+    const reminder = schedule && reminderOf(schedule);
+    return {
+      change: { kind, task: { title, due, priority, ...(reminder && { reminder }) } },
+    };
   }
 
   function changeCard(chat: DemoChat, messageId: string, card: string[], body: unknown) {
@@ -247,21 +286,68 @@ export function createFakeApi(pace = 1) {
   }
 
   function tasks(method: string, id: string | undefined, body: unknown) {
-    if (method === 'GET') return json(data.tasks);
+    if (method === 'GET') return json(data.tasks.map(toTask));
     if (method === 'POST') {
-      const { title, due, priority } = body as AddTask;
-      const task: Task = {
+      const { title, due, priority, reminder } = body as AddTask;
+      const schedule = reminder && startReminder(reminder, new Date());
+      if (reminder && !schedule) return isOver();
+      const task: DemoTask = {
         ...{ id: crypto.randomUUID(), title: title.trim(), due: due ?? null },
         ...{ priority: priority ?? 'medium', isDone: false },
+        ...(schedule && { schedule }),
       };
       data.tasks.push(task);
-      return json(task, 201);
+      return json(toTask(task), 201);
     }
     const task = data.tasks.find((one) => one.id === id);
     if (!task) return missing();
-    if (method === 'PATCH') return json(Object.assign(task, body));
+    if (method === 'PATCH') {
+      const { reminder, ...change } = body as ChangeTask;
+      const schedule = reminder && startReminder(reminder, new Date());
+      if (reminder && !schedule) return isOver();
+      if (reminder !== undefined || change.isDone !== undefined) delete task.schedule;
+      return json(toTask(Object.assign(task, change, schedule && { schedule })));
+    }
     data.tasks = data.tasks.filter((one) => one !== task);
     return done();
+  }
+
+  /** The same steps as in our API, but in this page. */
+  function reminders(ringId: string | undefined, body: unknown) {
+    const moment = new Date();
+    for (const task of data.tasks) {
+      const { schedule } = task;
+      if (!schedule) continue;
+      if (schedule.wakeAt && schedule.wakeAt <= moment)
+        task.schedule = seenAt(ringNow(schedule, moment), moment);
+      if (!schedule.ring || schedule.ring.id !== ringId) continue;
+      const { action } = body as AnswerReminder;
+      if (action === 'later') task.schedule = tenMinutesLater(schedule, moment);
+      if (action === 'tomorrow') task.schedule = tomorrow(schedule, moment);
+      if (action === 'done') {
+        if (schedule.weekdays.length > 0) task.schedule = doneForNow(schedule);
+        else {
+          task.isDone = true;
+          delete task.schedule;
+        }
+      }
+    }
+    const due = data.tasks.flatMap(({ title, schedule }) => {
+      if (!schedule?.ring) return [];
+      const { id, at, times, isMissed } = schedule.ring;
+      const isRepeating = schedule.weekdays.length > 0;
+      return {
+        id,
+        title,
+        at: at.toISOString(),
+        times,
+        isMissed: !!isMissed,
+        isRepeating,
+      };
+    });
+    const next = data.tasks.flatMap(({ schedule }) => schedule?.wakeAt ?? []);
+    const nextAt = next.sort((a, b) => a.getTime() - b.getTime())[0];
+    return json({ due, nextAt: nextAt?.toISOString() ?? null } satisfies DueReminders);
   }
 
   function memories(method: string, id: string | undefined, body: unknown) {

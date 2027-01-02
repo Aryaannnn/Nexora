@@ -111,6 +111,8 @@ async def answer_with_tools(
     has_text = False
     may_use_tools = True
     question = chat[-1].content
+    asked = [turn.content for turn in chat if turn.role == "user"]
+    said = "\n".join(asked[-3:])  # A time may be the answer to "At what time?".
     sources = Sources()
     citations = Citations(sources, question)
     search_first = context.documents is not None and context.documents.must_search
@@ -207,7 +209,7 @@ async def answer_with_tools(
                 record.now().used(call.tool.name)
                 yield card(tools_used, call, "running")
                 async with asyncio.timeout_at(deadline):
-                    numbered = replace(context, tool_number=tools_used)
+                    numbered = replace(context, tool_number=tools_used, said=said)
                     outcome = await toolbox.run(call, numbered)
                 if outcome.places:
                     result, search, letters_left = read_places(

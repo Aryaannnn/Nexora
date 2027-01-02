@@ -23,7 +23,7 @@ const INTRO =
 /** The real screens of apps/web. Login is missing, because the demo has no accounts. */
 export const routes: RouteObject[] = [
   {
-    element: <Layout canLogOut={false} canSpeak={false} />,
+    element: <Layout canLogOut={false} canSpeak={false} canNotify={false} />,
     children: [
       {
         path: '/',

@@ -1,4 +1,4 @@
-import type { Memory, Message, Receipt, Task } from '@assistant/contracts';
+import type { DueReminders, Memory, Message, Receipt, Task } from '@assistant/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
@@ -381,4 +381,54 @@ describe('the real screens', () => {
 
 it('finds a question also with other punctuation', () => {
   expect(answerTo(' can i bring my dog to the garden ', FILES).sources).toHaveLength(1);
+});
+
+describe('reminders', () => {
+  const QUESTION = 'Remind me every Monday and Thursday at 18:00 to water the herbs';
+  const bell = () => apiGet<DueReminders>('/reminders');
+  const answer = (id: string, action: string) =>
+    apiSend<DueReminders>('POST', `/reminders/${id}/answer`, { action });
+
+  it('shows a missed one with its buttons, and offers no notification', async () => {
+    open('/');
+    expect(await screen.findByText(/^Missed: /)).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Reminders/ })[0]!);
+    const list = within(await screen.findByRole('dialog', { name: 'Reminders' }));
+    expect(await list.findByText('Water the balcony plants')).toBeInTheDocument();
+    expect(list.queryByText('Browser notifications')).toBeNull();
+  });
+
+  it('answers the buttons, and keeps that after a refresh', async () => {
+    const [missed] = (await bell()).due;
+    expect((await answer(missed!.id, 'later')).due).toEqual([]);
+    enterDemo(NO_WAITING);
+    const { due, nextAt } = await bell();
+    expect(due).toEqual([]);
+    expect(Date.parse(nextAt!) - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+  });
+
+  it('finishes the task with "Done"', async () => {
+    const [missed] = (await bell()).due;
+    await answer(missed!.id, 'done');
+    const done = (await tasks()).find(({ title }) => title === missed!.title);
+    expect(done).toMatchObject({ isDone: true });
+    expect(done).not.toHaveProperty('reminder');
+  });
+
+  it('sets one from a chat, and not twice', async () => {
+    const { chatId, answer: first } = await ask(QUESTION);
+    expect(first.tools[0]?.change).toMatchObject({
+      ...{ kind: 'reminder-set', task: { reminder: { weekdays: [1, 4] } } },
+    });
+    expect(first.receipt?.changed).toEqual([{ kind: 'reminder-set', count: 1 }]);
+    const again = `/conversations/${chatId}/messages/${first.id}/regenerate`;
+    for await (const event of apiStream(
+      again,
+      { timeZone: 'UTC' },
+      new AbortController().signal,
+    ))
+      void event;
+    const herbs = (await tasks()).filter(({ title }) => title === 'Water the herbs');
+    expect(herbs).toMatchObject([{ remindsAt: expect.any(String) }]);
+  });
 });

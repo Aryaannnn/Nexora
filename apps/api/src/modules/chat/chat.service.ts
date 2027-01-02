@@ -521,7 +521,11 @@ const tooLong = () =>
 function finalTools(seen: ReadonlyMap<number, ToolUse>, changes: Changes): ToolUse[] {
   const tools = new Map(seen);
   for (const [id, change] of changes) {
-    const name = change.kind.endsWith('completed') ? 'complete_task' : 'add_task';
+    const name = change.kind.startsWith('reminder')
+      ? 'set_reminder'
+      : change.kind.endsWith('completed')
+        ? 'complete_task'
+        : 'add_task';
     const tool = tools.get(id) ?? { id, name, input: change.task.title };
     tools.set(id, { ...tool, status: 'done', change });
   }

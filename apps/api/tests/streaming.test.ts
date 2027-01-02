@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
+import reminderSchema from '@assistant/contracts/schemas/reminder.schema.json' with { type: 'json' };
 import memoryCardSchema from '@assistant/contracts/schemas/memory-card.schema.json' with { type: 'json' };
 import type { AddressInfo } from 'node:net';
 import answerEventSchema from '@assistant/contracts/schemas/answer-event.schema.json' with { type: 'json' };
@@ -53,6 +54,7 @@ import { connectTestDatabase } from './test-database.js';
 
 const isAnswerEvent = new Ajv2020({
   schemas: {
+    'reminder.schema.json': reminderSchema,
     'message.schema.json': messageSchema,
     'tool-use.schema.json': toolSchema,
     'source.schema.json': sourceSchema,

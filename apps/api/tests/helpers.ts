@@ -8,6 +8,7 @@ import type { DocumentsService } from '../src/modules/documents/documents.servic
 import type { Dependency } from '../src/modules/health/health.service.js';
 import type { MemoriesService } from '../src/modules/memories/memories.service.js';
 import type { ChatMemories } from '../src/modules/memories/memory-tools.js';
+import type { RemindersService } from '../src/modules/reminders/reminders.service.js';
 import type { SpeechService } from '../src/modules/speech/speech.service.js';
 import type { VoiceService } from '../src/modules/speech/voice.service.js';
 import type { TaskTools } from '../src/modules/tasks/task-tools.js';
@@ -93,6 +94,13 @@ export const noMemories: MemoriesService = {
   setOn: notAvailable,
 };
 
+/** For tests that are not about reminders. */
+export const noReminders: RemindersService = {
+  ringDue: notAvailable,
+  list: notAvailable,
+  answer: notAvailable,
+};
+
 /** For tests that are not about speaking. */
 export const noSpeech: SpeechService = {
   transcribe: notAvailable,
@@ -151,6 +159,7 @@ export const noTaskTools: TaskTools = {
   list: notAvailable,
   add: notAvailable,
   complete: notAvailable,
+  remind: notAvailable,
 };
 
 export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {}) {
@@ -165,6 +174,7 @@ export function buildApp(overrides: Partial<Parameters<typeof createApp>[0]> = {
     jobs: { claim: notAvailable, report: notAvailable },
     memories: noMemories,
     memoryTools: { suggest: notAvailable },
+    reminders: noReminders,
     speech: noSpeech,
     tasks: noTasks,
     taskTools: noTaskTools,

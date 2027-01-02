@@ -69,6 +69,7 @@ const eventSchema = z.discriminatedUnion('type', [
       'list_tasks',
       'add_task',
       'complete_task',
+      'set_reminder',
       'draft_email',
       'make_study_plan',
       'search_documents',
@@ -124,6 +125,7 @@ const recordSchema = z.object({
       'list_tasks',
       'add_task',
       'complete_task',
+      'set_reminder',
       'draft_email',
       'make_study_plan',
       'search_documents',
@@ -141,7 +143,14 @@ const recordSchema = z.object({
   ),
   refused: z.array(
     z.object({
-      what: z.enum(['add_task', 'complete_task', 'weather', 'request', 'suggest_memory']),
+      what: z.enum([
+        'add_task',
+        'complete_task',
+        'set_reminder',
+        'weather',
+        'request',
+        'suggest_memory',
+      ]),
       reason: z.enum(['after-reading', 'limit', 'address']),
       count,
     }),
